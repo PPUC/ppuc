@@ -17,6 +17,7 @@
 #include "dmd/DmdCanvas.h"
 #include "doctest.h"
 #include "game/GameEvent.h"
+#include "runtime/GameRulesBridge.h"
 
 using ppuc_test::TempLua;
 
@@ -59,7 +60,8 @@ class GameApiHarness
     REQUIRE_MESSAGE(loaded, error);
   }
 
-  // Drains GameCore's events into the rules engine, as ppuc.cpp does.
+  // Drains GameCore's events into the rules engine through the shared event
+  // table, as every host does.
   void Pump()
   {
     m_game.Update();
@@ -97,26 +99,7 @@ class GameApiHarness
   std::vector<std::string> said;
 
  private:
-  void Dispatch(const GameEvent& event)
-  {
-    switch (event.type)
-    {
-      case GameEventType::GameStart: m_engine.CallGameHandler("onGameStart", {event.value}); break;
-      case GameEventType::BallStart: m_engine.CallGameHandler("onBallStart", {event.player, event.ball}); break;
-      case GameEventType::BallEnd: m_engine.CallGameHandler("onBallEnd", {event.player, event.ball}); break;
-      case GameEventType::BonusCount: m_engine.CallGameHandler("onBonusCount", {event.player, event.ball}); break;
-      case GameEventType::Score:
-        m_engine.CallGameHandler("onScore", {event.player, event.value, event.total});
-        break;
-      case GameEventType::StartRejected:
-        m_engine.CallGameHandler("onStartRejected", {StartRejectReasonName(event.reason)});
-        break;
-      case GameEventType::GameEnd:
-        m_engine.CallGameHandler("onGameEnd", {event.player, event.value, event.total});
-        break;
-      default: break;
-    }
-  }
+  void Dispatch(const GameEvent& event) { DispatchGameEventToRules(m_engine, event); }
 
   uint64_t m_nowMs = 10000;
   GameHarness m_game;

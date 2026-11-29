@@ -373,6 +373,11 @@ add_executable(ppuc-pinmame
    src/game/GameConfigYaml.cpp
    src/game/GameCore.cpp
    src/game/PlayfieldAssist.cpp
+   src/runtime/GameRulesBridge.cpp
+   src/runtime/InterceptorOutputs.cpp
+   src/runtime/MachineAdjustments.cpp
+   src/runtime/MachineStore.cpp
+   src/runtime/RulesScripts.cpp
    ${PPUC_LUA_SOURCES}
    src/SpeechCliSupport.cpp
    src/SpeechService.cpp
@@ -907,6 +912,11 @@ if(PPUC_BUILD_TESTS)
       src/game/GameConfigYaml.cpp
       src/game/GameCore.cpp
       src/game/PlayfieldAssist.cpp
+      src/runtime/GameRulesBridge.cpp
+      src/runtime/InterceptorOutputs.cpp
+      src/runtime/MachineAdjustments.cpp
+      src/runtime/MachineStore.cpp
+      src/runtime/RulesScripts.cpp
       ${PPUC_LUA_SOURCES}
       tests/main.cpp
       tests/GameFixture.h
@@ -944,6 +954,10 @@ if(PPUC_BUILD_TESTS)
       tests/test_board_type_check.cpp
       tests/test_uf2_image.cpp
       tests/test_scoreboard.cpp
+      tests/test_interceptor_outputs.cpp
+      tests/test_game_rules_bridge.cpp
+      tests/test_rules_scripts.cpp
+      tests/test_machine_adjustments.cpp
    )
 
    target_include_directories(ppuc_tests PRIVATE ${PPUC_INCLUDE_DIRS} tests)

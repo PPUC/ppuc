@@ -88,6 +88,11 @@
 #include "LuaGameApi.h"
 #include "game/GameCore.h"
 #include "game/PlayfieldAssist.h"
+#include "runtime/GameRulesBridge.h"
+#include "runtime/InterceptorOutputs.h"
+#include "runtime/MachineAdjustments.h"
+#include "runtime/MachineStore.h"
+#include "runtime/RulesScripts.h"
 #include "SDL3/SDL.h"
 #include "SDL3/SDL_filesystem.h"
 #include "SDL3_image/SDL_image.h"
@@ -691,10 +696,10 @@ std::vector<std::string> g_ruleScripts;
 // What the machine keeps on the USB stick, in the game folder's state/ (see
 // MachineState.h): the operator's adjustments, the rules' machine memory and
 // the switch report. Written by the main thread only.
-Adjustments g_adjustments;
-MachineMemory g_machineMemory;
-SwitchReport g_switchReport;
-std::string g_stateDirectory;
+MachineStore g_machineStore;
+Adjustments& g_adjustments = g_machineStore.adjustments;
+MachineMemory& g_machineMemory = g_machineStore.machineMemory;
+SwitchReport& g_switchReport = g_machineStore.switchReport;
 // The four coin door buttons, decided on the switch thread (CoinDoor.h).
 CoinDoorRouter g_coinDoor;
 const char* opt_coin_door_buttons = nullptr;
@@ -779,200 +784,17 @@ static void DriveSolenoid(PPUC* controller, int number, uint8_t state)
   controller->SetSolenoidState(number, state);
 }
 
-struct InterceptorOutputOverrides
+// The boards, as the interceptor sees them. Coils go through DriveSolenoid so
+// the coil monitor and the bench see what the boards are told.
+struct PpucInterceptorSink final : InterceptorOutputs::Sink
 {
-  struct CoilPulse
-  {
-    std::chrono::steady_clock::time_point until{};
-  };
-
-  struct LampBlink
-  {
-    uint32_t onMs = 250;
-    uint32_t offMs = 250;
-    bool outputOn = false;
-    std::chrono::steady_clock::time_point nextToggle{};
-  };
-
-  std::unordered_map<int, uint8_t> engineCoils;
-  std::unordered_map<int, uint8_t> engineLamps;
-  std::unordered_map<int, CoilPulse> coilPulses;
-  // Coils a rule holds on (ppuc.setCoil) until it releases them.
-  std::unordered_set<int> coilHolds;
-  std::unordered_map<int, LampBlink> lampBlinks;
-  std::mutex mutex;
-
-  // Set by main() to route a rules-injected switch into whichever engine is
-  // running. Keeps this struct free of any engine header.
-  std::function<void(int, uint8_t)> sendSwitch;
-
-  // `drive` false records what the engine wanted without putting it on the
-  // wire: a rule has taken this coil over for the moment. The record still
-  // has to be kept, because a pulse expiring later restores the engine's
-  // intent and a stale one would restore the wrong thing.
-  void ApplyEngineCoil(PPUC* controller, int number, uint8_t state, bool drive = true)
-  {
-    std::lock_guard<std::mutex> lock(mutex);
-    engineCoils[number] = state == 0 ? 0 : 1;
-    if (!drive)
-    {
-      return;
-    }
-    const auto now = std::chrono::steady_clock::now();
-    const auto pulseIt = coilPulses.find(number);
-    if (coilHolds.count(number) != 0 || (pulseIt != coilPulses.end() && now < pulseIt->second.until))
-    {
-      DriveSolenoid(controller, number, 1);
-      return;
-    }
-    DriveSolenoid(controller, number, state == 0 ? 0 : 1);
-  }
-
-  void ApplyEngineLamp(PPUC* controller, int number, uint8_t state)
-  {
-    std::lock_guard<std::mutex> lock(mutex);
-    engineLamps[number] = state == 0 ? 0 : 1;
-    if (lampBlinks.find(number) != lampBlinks.end())
-    {
-      return;
-    }
-    controller->SetLampState(number, state == 0 ? 0 : 1);
-  }
-
-  void PulseCoil(PPUC* controller, int number, uint32_t durationMs)
-  {
-    std::lock_guard<std::mutex> lock(mutex);
-    const auto now = std::chrono::steady_clock::now();
-    auto& pulse = coilPulses[number];
-    const auto until = now + std::chrono::milliseconds(durationMs == 0 ? 1 : durationMs);
-    if (until > pulse.until)
-    {
-      pulse.until = until;
-    }
-    DriveSolenoid(controller, number, 1);
-  }
-
-  // A held coil stays on until released, whatever the engine or a pulse ends
-  // in the meantime. Releasing ends a running pulse too: the rule said off.
-  void SetCoil(PPUC* controller, int number, uint8_t state)
-  {
-    std::lock_guard<std::mutex> lock(mutex);
-    if (state != 0)
-    {
-      coilHolds.insert(number);
-      DriveSolenoid(controller, number, 1);
-      return;
-    }
-    coilHolds.erase(number);
-    coilPulses.erase(number);
-    const uint8_t restore = engineCoils.count(number) == 0 ? 0 : engineCoils[number];
-    DriveSolenoid(controller, number, restore);
-  }
-
-  void StartBlinkLamp(PPUC* controller, int number, uint32_t onMs, uint32_t offMs)
-  {
-    std::lock_guard<std::mutex> lock(mutex);
-    const uint32_t normalizedOnMs = onMs == 0 ? 250 : onMs;
-    const uint32_t normalizedOffMs = offMs == 0 ? 250 : offMs;
-    const auto existing = lampBlinks.find(number);
-    if (existing != lampBlinks.end())
-    {
-      existing->second.onMs = normalizedOnMs;
-      existing->second.offMs = normalizedOffMs;
-      return;
-    }
-
-    auto& blink = lampBlinks[number];
-    blink.onMs = normalizedOnMs;
-    blink.offMs = normalizedOffMs;
-    blink.outputOn = true;
-    blink.nextToggle = std::chrono::steady_clock::now() + std::chrono::milliseconds(blink.onMs);
-    controller->SetLampState(number, 1);
-  }
-
-  void StopBlinkLamp(PPUC* controller, int number)
-  {
-    std::lock_guard<std::mutex> lock(mutex);
-    lampBlinks.erase(number);
-    const uint8_t restore = engineLamps.count(number) == 0 ? 0 : engineLamps[number];
-    controller->SetLampState(number, restore);
-  }
-
-  void Service(PPUC* controller)
-  {
-    std::lock_guard<std::mutex> lock(mutex);
-    const auto now = std::chrono::steady_clock::now();
-
-    auto coilIt = coilPulses.begin();
-    while (coilIt != coilPulses.end())
-    {
-      if (now >= coilIt->second.until)
-      {
-        const int number = coilIt->first;
-        coilIt = coilPulses.erase(coilIt);
-        if (coilHolds.count(number) != 0)
-        {
-          continue;                         // still held by a rule
-        }
-        const uint8_t restore = engineCoils.count(number) == 0 ? 0 : engineCoils[number];
-        DriveSolenoid(controller, number, restore);
-      }
-      else
-      {
-        ++coilIt;
-      }
-    }
-
-    for (auto& entry : lampBlinks)
-    {
-      LampBlink& blink = entry.second;
-      if (now < blink.nextToggle)
-      {
-        continue;
-      }
-
-      blink.outputOn = !blink.outputOn;
-      blink.nextToggle = now + std::chrono::milliseconds(blink.outputOn ? blink.onMs : blink.offMs);
-      controller->SetLampState(entry.first, blink.outputOn ? 1 : 0);
-    }
-  }
-
-  void HandleAction(PPUC* controller, const RulesAction& action)
-  {
-    switch (action.type)
-    {
-      case RulesActionType::SendSwitchToCpu:
-        if (sendSwitch)
-        {
-          sendSwitch(action.number, action.state);
-        }
-        break;
-      case RulesActionType::PulseCoil:
-        PulseCoil(controller, action.number, action.durationMs);
-        break;
-      case RulesActionType::SetCoil:
-        SetCoil(controller, action.number, action.state);
-        break;
-      case RulesActionType::StartBlinkLamp:
-        StartBlinkLamp(controller, action.number, action.onMs, action.offMs);
-        break;
-      case RulesActionType::StopBlinkLamp:
-        StopBlinkLamp(controller, action.number);
-        break;
-      case RulesActionType::GrantBallSave:
-      {
-        std::lock_guard<std::mutex> lock(g_playfieldAssistMutex);
-        g_playfieldAssist.GrantBallSave(action.durationMs);
-        break;
-      }
-      case RulesActionType::HoldBallSearch:
-        g_ballSearchHeld.store(action.state != 0, std::memory_order_release);
-        break;
-    }
-  }
+  explicit PpucInterceptorSink(PPUC* c) : controller(c) {}
+  void DriveSolenoid(int number, uint8_t state) const override { ::DriveSolenoid(controller, number, state); }
+  void SetLamp(int number, uint8_t state) const override { controller->SetLampState(number, state); }
+  PPUC* controller;
 };
 
-InterceptorOutputOverrides g_interceptorOutputs;
+InterceptorOutputs g_interceptorOutputs;
 
 static uint64_t CurrentUnixMs()
 {
@@ -1211,18 +1033,6 @@ static std::optional<std::filesystem::path> FindFirstExistingPath(
   return std::nullopt;
 }
 
-// A file the operating system left behind, rather than content someone put
-// there. macOS writes an AppleDouble sidecar called "._<name>" beside every
-// file it copies onto a FAT volume - a USB stick, say - and that sidecar
-// carries the same extension as the file it shadows, so filtering by extension
-// lets it straight through. It holds a few KB of resource fork, so loading one
-// as an mp3 or a Lua script fails, and on a game folder copied from a Mac that
-// is every file. .DS_Store and other dot files fall out of the same rule.
-static bool IsOperatingSystemMetadata(const std::filesystem::path& path)
-{
-  const std::string name = path.filename().string();
-  return !name.empty() && name.front() == '.';
-}
 
 // Titles and credits for the music, as the config tool exported them.
 //
@@ -1307,63 +1117,6 @@ static std::string CollectMusicFilesCsv(const std::filesystem::path& musicDirect
     csv += file.string();
   }
   return csv;
-}
-
-static bool CollectRulesScripts(const char* pathArg, std::vector<std::string>& scripts, std::string& error)
-{
-  scripts.clear();
-  error.clear();
-
-  if (!HasOptionValue(pathArg))
-  {
-    error = "Rules path is empty";
-    return false;
-  }
-
-  std::error_code ec;
-  const std::filesystem::path rulesPath(pathArg);
-  if (std::filesystem::is_regular_file(rulesPath, ec))
-  {
-    scripts.push_back(rulesPath.string());
-    return true;
-  }
-
-  if (std::filesystem::is_directory(rulesPath, ec))
-  {
-    for (const std::filesystem::directory_entry& entry : std::filesystem::directory_iterator(rulesPath, ec))
-    {
-      if (ec)
-      {
-        error = "Unable to read Lua rules directory";
-        return false;
-      }
-      if (!entry.is_regular_file(ec))
-      {
-        ec.clear();
-        continue;
-      }
-      const std::filesystem::path filePath = entry.path();
-      if (IsOperatingSystemMetadata(filePath))
-      {
-        continue;
-      }
-      if (filePath.extension() == ".lua")
-      {
-        scripts.push_back(filePath.string());
-      }
-    }
-
-    std::sort(scripts.begin(), scripts.end());
-    if (scripts.empty())
-    {
-      error = "Lua rules directory contains no .lua files";
-      return false;
-    }
-    return true;
-  }
-
-  error = "Rules path is not a file or directory";
-  return false;
 }
 
 static const char* kAnsiStrikeOn = "\033[9m";
@@ -3205,7 +2958,6 @@ static bool g_volumeEditing = false;
 
 // Defined with the machine state further down; the tools only call them.
 static void OnAdjustmentChanged(const std::string& name);
-static void SaveSwitchReportNow();
 
 // One section of the screen: a background of its own, a heading, and as many
 // columns of rows as fit.
@@ -3744,7 +3496,7 @@ static void FireSelectedTestOutput()
     {
         const BenchOutputStep& step = g_serviceTest.steps[index];
         printf("PPUC: test firing %s (%d)\n", step.description.c_str(), step.number);
-        g_interceptorOutputs.PulseCoil(pPpuc, step.number, static_cast<uint32_t>(std::max(1, step.onDurationMs)));
+        g_interceptorOutputs.PulseCoil(PpucInterceptorSink(pPpuc), step.number, static_cast<uint32_t>(std::max(1, step.onDurationMs)));
         MonitorEntry& row = g_serviceTest.rows[index];
         row.lastActivationMs = SDL_GetTicks();
         row.lastChangeMs = row.lastActivationMs;
@@ -4342,7 +4094,7 @@ static void FireSelectedCoil()
     printf("PPUC: monitor firing coil %d (%s)\n", entry.number, entry.description.c_str());
     // Through the interceptor, so the pulse behaves exactly like one a rule
     // asks for: the engine's own state for this coil is restored afterwards.
-    g_interceptorOutputs.PulseCoil(pPpuc, entry.number, TestPulseMsFor(entry.type));
+    g_interceptorOutputs.PulseCoil(PpucInterceptorSink(pPpuc), entry.number, TestPulseMsFor(entry.type));
 }
 
 static void CloseOverlay()
@@ -4549,7 +4301,7 @@ static void PerformPendingAction()
             g_pendingAction = OverlayAction::None;
             printf("PPUC: switch report reset from the tools menu\n");
             g_switchReport.Reset();
-            SaveSwitchReportNow();
+            g_machineStore.SaveSwitchReport();
             g_switchReport.TakeDirty();
             g_overlay = OverlayScreen::SwitchReport;
             return;
@@ -6254,198 +6006,47 @@ static void ServiceNvramSave(GameEngine* pEngine)
 // with its flush can take a USB stick tens of milliseconds, and the switch
 // thread must never wait for one.
 
-static const char* const kAdjustmentsFile = "adjustments.txt";
-static const char* const kMachineMemoryFile = "memory.txt";
-static const char* const kSwitchReportFile = "switch-report.txt";
-// The rules may set machine memory as often as they like. Outside a game it is
-// written at most this often; during one, only once the game is over, so a
-// rule cannot make the screens wait for the stick mid-ball.
-static constexpr uint64_t kMachineMemoryWriteMs = 5000;
-static uint64_t g_machineMemoryWriteAtMs = 0;
-static bool g_machineMemoryPending = false;
-static bool g_lastGameInProgressForState = false;
-
-static std::string StateFilePath(const char* file)
-{
-  if (g_stateDirectory.empty())
-  {
-    return {};
-  }
-  return (std::filesystem::path(g_stateDirectory) / file).string();
-}
-
-static void LoadStateFile(const char* file, const std::function<void(const StateEntries&)>& apply)
-{
-  const std::string path = StateFilePath(file);
-  std::string content;
-  std::string error;
-  // A file that is not there is a machine that never kept anything yet.
-  if (path.empty() || !MachineState::ReadFile(path, &content, &error))
-  {
-    return;
-  }
-  int bad = 0;
-  apply(MachineState::Parse(content, &bad));
-  if (bad != 0)
-  {
-    printf("PPUC: skipped %d unreadable line(s) in %s\n", bad, path.c_str());
-  }
-}
-
-static void WriteStateFile(const char* file, const StateEntries& entries, const char* header)
-{
-  const std::string path = StateFilePath(file);
-  if (path.empty())
-  {
-    return;
-  }
-  std::string error;
-  if (!MachineState::WriteFileAtomically(path, MachineState::Format(entries, header), &error))
-  {
-    printf("PPUC: could not save %s: %s\n", file, error.c_str());
-  }
-}
-
-static void SaveAdjustmentsNow()
-{
-  WriteStateFile(kAdjustmentsFile, g_adjustments.Save(),
-                 "PPUC adjustments, as set at the machine. Only values that differ from\n"
-                 "the default are listed; delete a line to go back to the default.");
-}
-
-static void SaveSwitchReportNow()
-{
-  WriteStateFile(kSwitchReportFile, g_switchReport.Save(),
-                 "PPUC switch report: games counted, and per switch seen working the\n"
-                 "games it has sat through since it last changed.");
-}
-
-static void SaveMachineMemoryNow()
-{
-  WriteStateFile(kMachineMemoryFile, g_machineMemory.Save(),
-                 "PPUC machine memory: what the game's rules keep (ppuc.nvSet).");
-}
+static void SaveAdjustmentsNow() { g_machineStore.SaveAdjustments(); }
 
 static void SetUpMachineState()
 {
-  g_stateDirectory = MachineState::StateDirectory(HasOptionValue(opt_game_folder) ? opt_game_folder : "");
-  if (g_stateDirectory.empty())
-  {
-    printf("PPUC: no game folder, so adjustments, machine memory and the switch report last only this session\n");
-    return;
-  }
-  LoadStateFile(kAdjustmentsFile, [](const StateEntries& entries) { g_adjustments.Load(entries); });
-  LoadStateFile(kMachineMemoryFile, [](const StateEntries& entries) { g_machineMemory.Load(entries); });
-  LoadStateFile(kSwitchReportFile, [](const StateEntries& entries) { g_switchReport.Load(entries); });
-  printf("PPUC: machine state in %s\n", g_stateDirectory.c_str());
+  g_machineStore.Open(HasOptionValue(opt_game_folder) ? opt_game_folder : "");
 }
 
-static void DefineMachineNumber(const char* name, const char* label, const char* about, double defaultValue, double min,
-                                double max, const char* unit)
+static MachineBaseConfig MachineBase()
 {
-  Adjustments::Definition d;
-  d.name = name;
-  d.label = label;
-  d.about = about;
-  d.group = "Machine";
-  d.kind = Adjustments::Kind::Number;
-  d.min = min;
-  d.max = max;
-  d.step = 1;
-  d.unit = unit;
-  d.defaultValue = StateValue::Number(std::clamp(defaultValue, min, max));
-  std::string error;
-  if (!g_adjustments.Define(d, &error))
-  {
-    printf("PPUC: %s\n", error.c_str());
-  }
+  MachineBaseConfig base;
+  base.playfieldAssist = g_playfieldAssistEnabled;
+  base.tilt = g_baseTiltAssist;
+  base.ballSave = g_baseBallSave;
+  base.hasGameConfig = g_hasGameConfig;
+  base.game = g_baseGameConfig;
+  return base;
 }
 
-static void DefineMachineFlag(const char* name, const char* label, const char* about, bool defaultValue)
-{
-  Adjustments::Definition d;
-  d.name = name;
-  d.label = label;
-  d.about = about;
-  d.group = "Machine";
-  d.kind = Adjustments::Kind::Boolean;
-  d.defaultValue = StateValue::Boolean(defaultValue);
-  std::string error;
-  if (!g_adjustments.Define(d, &error))
-  {
-    printf("PPUC: %s\n", error.c_str());
-  }
-}
-
-// PPUC's own adjustments, for what PPUC does whatever the game: only those that
-// mean something on this machine. The defaults are what the game folder's files
-// say, so a machine nobody adjusted runs exactly as configured.
-static void DefineMachineAdjustments()
-{
-  if (g_playfieldAssistEnabled && g_baseBallSave.enabled)
-  {
-    DefineMachineNumber("ball_save_seconds", "Ball save", "How long a drained ball is given back. 0 turns it off.",
-                        std::round(g_baseBallSave.durationMs / 1000.0), 0, 30, "s");
-  }
-  if (g_playfieldAssistEnabled && !g_baseTiltAssist.switches.empty())
-  {
-    DefineMachineNumber("tilt_warnings", "Tilt warnings", "Hits on the tilt bob allowed before the ball tilts.",
-                        g_baseTiltAssist.warnings, 0, 5, "");
-  }
-  if (g_hasGameConfig)
-  {
-    DefineMachineNumber("balls_per_game", "Balls per game", "Takes effect with the next game.",
-                        g_baseGameConfig.ballsPerGame, 1, 10, "");
-    DefineMachineNumber("max_players", "Players", "Most players one game can have.", g_baseGameConfig.maxPlayers, 1,
-                        std::max<int>(1, g_baseGameConfig.maxPlayers), "");
-    DefineMachineFlag("free_play", "Free play", "Start without credits.", g_baseGameConfig.freePlay);
-    DefineMachineFlag("match", "Match", "The match at the end of a game.", g_baseGameConfig.match.enabled);
-  }
-  DefineMachineNumber("switch_report_games", "Switch report after",
-                      "Games a switch may sit still before it is reported. 0 turns the report off.", 10, 0, 50,
-                      "games");
-}
+static void DefineMachineAdjustments() { ::DefineMachineAdjustments(g_adjustments, MachineBase()); }
 
 // The machine adjustments into what they adjust. Returns the game core's
 // configuration as adjusted; at startup the caller hands it to the engine, later
 // it goes to the switch thread, which applies it between games.
 static GameConfig ApplyMachineAdjustments(bool startup)
 {
+  const AdjustedMachineConfig adjusted = ::ApplyMachineAdjustments(g_adjustments, MachineBase());
   if (g_playfieldAssistEnabled)
   {
-    TiltAssistConfig tilt = g_baseTiltAssist;
-    BallSaveConfig ballSave = g_baseBallSave;
-    if (g_adjustments.Has("tilt_warnings"))
-    {
-      tilt.warnings = static_cast<uint8_t>(g_adjustments.GetNumber("tilt_warnings", tilt.warnings));
-    }
-    if (g_adjustments.Has("ball_save_seconds"))
-    {
-      const double seconds = g_adjustments.GetNumber("ball_save_seconds", ballSave.durationMs / 1000.0);
-      ballSave.enabled = seconds > 0;
-      ballSave.durationMs = static_cast<uint32_t>(seconds * 1000.0);
-    }
     std::lock_guard<std::mutex> lock(g_playfieldAssistMutex);
-    g_playfieldAssist.SetTiltConfig(tilt);
-    g_playfieldAssist.SetBallSaveConfig(ballSave);
+    g_playfieldAssist.SetTiltConfig(adjusted.tilt);
+    g_playfieldAssist.SetBallSaveConfig(adjusted.ballSave);
   }
-  g_switchReport.SetThresholdGames(static_cast<uint32_t>(g_adjustments.GetNumber("switch_report_games", 10)));
+  g_switchReport.SetThresholdGames(adjusted.switchReportGames);
 
-  GameConfig game = g_baseGameConfig;
-  if (g_hasGameConfig)
+  if (g_hasGameConfig && !startup)
   {
-    game.ballsPerGame = static_cast<uint8_t>(g_adjustments.GetNumber("balls_per_game", game.ballsPerGame));
-    game.maxPlayers = static_cast<uint8_t>(g_adjustments.GetNumber("max_players", game.maxPlayers));
-    game.freePlay = g_adjustments.GetBoolean("free_play", game.freePlay);
-    game.match.enabled = g_adjustments.GetBoolean("match", game.match.enabled);
-    if (!startup)
-    {
-      std::lock_guard<std::mutex> lock(g_pendingGameConfigMutex);
-      g_pendingGameConfig = std::make_unique<GameConfig>(game);
-      g_gameConfigPending.store(true, std::memory_order_release);
-    }
+    std::lock_guard<std::mutex> lock(g_pendingGameConfigMutex);
+    g_pendingGameConfig = std::make_unique<GameConfig>(adjusted.game);
+    g_gameConfigPending.store(true, std::memory_order_release);
   }
-  return game;
+  return adjusted.game;
 }
 
 // An adjustment changed at the machine: into effect, onto the stick, and to the
@@ -6455,29 +6056,10 @@ static void OnAdjustmentChanged(const std::string& name)
   ApplyMachineAdjustments(false);
   SaveAdjustmentsNow();
   g_adjustments.TakeDirty();
-  const StateValue value = g_adjustments.Get(name);
   printf("PPUC: adjustment %s = %s\n", name.c_str(), g_adjustments.Display(name).c_str());
   if (pLuaRulesEngine)
   {
-    switch (value.type)
-    {
-      case StateValue::Type::Number:
-        if (std::floor(value.number) == value.number)
-        {
-          pLuaRulesEngine->CallGameHandler("onAdjustmentChanged", {name, static_cast<long long>(value.number)});
-        }
-        else
-        {
-          pLuaRulesEngine->CallGameHandler("onAdjustmentChanged", {name, value.number});
-        }
-        break;
-      case StateValue::Type::Boolean:
-        pLuaRulesEngine->CallGameHandler("onAdjustmentChanged", {name, value.boolean});
-        break;
-      case StateValue::Type::String:
-        pLuaRulesEngine->CallGameHandler("onAdjustmentChanged", {name, value.text});
-        break;
-    }
+    NotifyAdjustmentChanged(*pLuaRulesEngine, name, g_adjustments.Get(name));
   }
 }
 
@@ -6528,45 +6110,7 @@ static void SetUpSwitchReport()
 // `force` at exit writes everything still pending.
 static void ServiceMachineState(bool force)
 {
-  const uint64_t nowMs = SDL_GetTicks();
-  const bool gameRunning = g_gameInProgress.load(std::memory_order_acquire);
-  bool gameEnded = false;
-  if (gameRunning != g_lastGameInProgressForState)
-  {
-    g_lastGameInProgressForState = gameRunning;
-    if (gameRunning)
-    {
-      g_switchReport.NoteGameStarted(nowMs);
-    }
-    else
-    {
-      gameEnded = true;
-      for (const auto& entry : g_switchReport.NoteGameEnded(nowMs))
-      {
-        printf("PPUC: switch report: switch %d (%s) has not changed in %u games\n", entry.number,
-               entry.description.c_str(), entry.idleGames);
-      }
-    }
-  }
-
-  if (g_adjustments.TakeDirty())
-  {
-    SaveAdjustmentsNow();
-  }
-  if ((gameEnded || force) && g_switchReport.TakeDirty())
-  {
-    SaveSwitchReportNow();
-  }
-  if (g_machineMemory.TakeDirty())
-  {
-    g_machineMemoryPending = true;
-  }
-  if (g_machineMemoryPending && (force || gameEnded || (!gameRunning && nowMs >= g_machineMemoryWriteAtMs)))
-  {
-    SaveMachineMemoryNow();
-    g_machineMemoryPending = false;
-    g_machineMemoryWriteAtMs = nowMs + kMachineMemoryWriteMs;
-  }
+  g_machineStore.Service(g_gameInProgress.load(std::memory_order_acquire), SDL_GetTicks(), force);
 }
 
 // Every switch state the ROM engine is told about goes through here, so that a
@@ -8543,7 +8087,7 @@ struct PpucEngineHost final : GameEngineHost
   // event would announce a game over into an attract screen.
   void OnCoilStateSync(uint16_t number, uint8_t state) override
   {
-    g_interceptorOutputs.ApplyEngineCoil(pPpuc, number, state, true);
+    g_interceptorOutputs.ApplyEngineCoil(PpucInterceptorSink(pPpuc), number, state, true);
 
     for (const PPUCCoilGiMapping& mapping : pPpuc->GetCoilGiMappings())
     {
@@ -8574,7 +8118,7 @@ struct PpucEngineHost final : GameEngineHost
       driveCoil = pLuaRulesEngine->ProcessCoilState(number, state).forwardToBoard;
     }
 
-    g_interceptorOutputs.ApplyEngineCoil(pPpuc, number, state, driveCoil);
+    g_interceptorOutputs.ApplyEngineCoil(PpucInterceptorSink(pPpuc), number, state, driveCoil);
 
     for (const PPUCCoilGiMapping& mapping : pPpuc->GetCoilGiMappings())
     {
@@ -8799,135 +8343,24 @@ struct PpucEngineHost final : GameEngineHost
   }
 };
 
-// Translates a GameCore event into the matching `ppuc.on*` handler.
-//
-// Kept as an explicit table rather than a generated name, because the argument
-// list is part of the API and a rules author reads it here.
+// The event table and the assist step are shared with the VPX plugin; see
+// runtime/GameRulesBridge.h. These wrappers hand them this process's globals.
 static void DispatchGameEventToRules(const GameEvent& event)
 {
-  if (pLuaRulesEngine == nullptr)
+  if (pLuaRulesEngine != nullptr)
   {
-    return;
-  }
-
-  switch (event.type)
-  {
-    case GameEventType::AttractStart: pLuaRulesEngine->CallGameHandler("onAttractStart"); break;
-    case GameEventType::AttractEnd: pLuaRulesEngine->CallGameHandler("onAttractEnd"); break;
-    case GameEventType::GameStart: pLuaRulesEngine->CallGameHandler("onGameStart", {event.value}); break;
-    case GameEventType::PlayerAdded: pLuaRulesEngine->CallGameHandler("onPlayerAdded", {event.player}); break;
-    case GameEventType::StartRejected:
-      pLuaRulesEngine->CallGameHandler("onStartRejected", {StartRejectReasonName(event.reason)});
-      break;
-    case GameEventType::BallStart:
-      pLuaRulesEngine->CallGameHandler("onBallStart", {event.player, event.ball});
-      break;
-    case GameEventType::BallServed:
-      pLuaRulesEngine->CallGameHandler("onBallServed", {event.player, event.ball});
-      break;
-    case GameEventType::BallServeFailed:
-      pLuaRulesEngine->CallGameHandler("onBallServeFailed", {event.value});
-      break;
-    case GameEventType::BallStuck:
-      pLuaRulesEngine->CallGameHandler("onBallStuck", {event.player, event.ball});
-      break;
-    case GameEventType::BallEnd: pLuaRulesEngine->CallGameHandler("onBallEnd", {event.player, event.ball}); break;
-    case GameEventType::BonusCount:
-      // Must reach ppuc.game.bonusDone(), or the bonus times out and the game
-      // continues anyway. A rules bug does not brick the machine.
-      pLuaRulesEngine->CallGameHandler("onBonusCount", {event.player, event.ball});
-      break;
-    case GameEventType::ExtraBall: pLuaRulesEngine->CallGameHandler("onExtraBall", {event.player}); break;
-    case GameEventType::Score:
-      pLuaRulesEngine->CallGameHandler("onScore", {event.player, event.value, event.total});
-      break;
-    case GameEventType::TiltWarning:
-      pLuaRulesEngine->CallGameHandler("onTiltWarning", {event.player, event.value, event.total});
-      break;
-    case GameEventType::Tilt: pLuaRulesEngine->CallGameHandler("onTilt", {event.player, event.ball}); break;
-    case GameEventType::SlamTilt: pLuaRulesEngine->CallGameHandler("onSlamTilt"); break;
-    case GameEventType::Replay: pLuaRulesEngine->CallGameHandler("onReplay", {event.player, event.value}); break;
-    case GameEventType::Match: pLuaRulesEngine->CallGameHandler("onMatch", {event.value, event.total}); break;
-    case GameEventType::GameEnd:
-      pLuaRulesEngine->CallGameHandler("onGameEnd", {event.player, event.value, event.total});
-      break;
-    case GameEventType::CreditsChanged:
-      pLuaRulesEngine->CallGameHandler("onCreditsChanged", {event.value});
-      break;
+    ::DispatchGameEventToRules(*pLuaRulesEngine, event);
   }
 }
 
-// Applies whatever tilt warnings and ball save asked for this tick.
-//
-// The tilt decision reaches the engines differently, and deliberately so:
-// PlayfieldAssist already forwarded the bob switch for the hit that tilts, so a
-// ROM tilts itself; GameCore does not watch the bob at all and is told directly.
-static void ServicePlayfieldAssist(GameEngine* pEngine)
+static void ServicePlayfieldAssist(GameEngine* /*pEngine*/)
 {
   if (!g_playfieldAssistEnabled)
   {
     return;
   }
-
-  std::vector<PlayfieldAssist::Action> actions;
-  std::vector<PlayfieldAssist::Event> events;
-  {
-    std::lock_guard<std::mutex> lock(g_playfieldAssistMutex);
-    g_playfieldAssist.Update();
-    actions = g_playfieldAssist.TakeActions();
-    events = g_playfieldAssist.TakeEvents();
-  }
-
-  for (const PlayfieldAssist::Action& action : actions)
-  {
-    switch (action.type)
-    {
-      case PlayfieldAssist::ActionType::PulseCoil:
-        g_interceptorOutputs.PulseCoil(pPpuc, action.number, action.durationMs);
-        break;
-      case PlayfieldAssist::ActionType::SetLamp:
-        g_interceptorOutputs.ApplyEngineLamp(pPpuc, action.number, action.value);
-        break;
-    }
-  }
-
-  for (const PlayfieldAssist::Event& event : events)
-  {
-    switch (event.type)
-    {
-      case PlayfieldAssist::EventType::TiltWarning:
-        printf("Tilt warning %lld of %lld for player %u\n", static_cast<long long>(event.value),
-               static_cast<long long>(event.value + event.total), event.player);
-        if (pLuaRulesEngine != nullptr)
-        {
-          pLuaRulesEngine->CallGameHandler("onTiltWarning", {event.player, event.value, event.total});
-        }
-        break;
-      case PlayfieldAssist::EventType::Tilt:
-        if (g_pGameCore != nullptr)
-        {
-          g_pGameCore->Tilt();
-        }
-        break;
-      case PlayfieldAssist::EventType::SlamTilt:
-        if (g_pGameCore != nullptr)
-        {
-          g_pGameCore->SlamTilt();
-        }
-        break;
-      case PlayfieldAssist::EventType::BallSaved:
-        printf("Ball saved (%lld this ball)\n", static_cast<long long>(event.value));
-        if (pLuaRulesEngine != nullptr)
-        {
-          pLuaRulesEngine->CallGameHandler("onBallSaved", {event.player, event.value});
-        }
-        break;
-      case PlayfieldAssist::EventType::BallSaveArmed:
-      case PlayfieldAssist::EventType::BallSaveExpired:
-      case PlayfieldAssist::EventType::TiltWarningsAwarded:
-        break;
-    }
-  }
+  ServicePlayfieldAssist(g_playfieldAssist, g_playfieldAssistMutex, g_interceptorOutputs, PpucInterceptorSink(pPpuc),
+                         pLuaRulesEngine.get(), g_pGameCore);
 }
 
 #ifndef PPUC_USE_KMSDMD
@@ -9224,7 +8657,7 @@ static void PollEngineOutputs(GameEngine* pEngine, std::vector<GameEngineOutputC
       pMediaPluginHost->QueueEvent('L', lampNo, lampState);
     }
 
-    g_interceptorOutputs.ApplyEngineLamp(pPpuc, static_cast<int>(lampNo), lampState);
+    g_interceptorOutputs.ApplyEngineLamp(PpucInterceptorSink(pPpuc), static_cast<int>(lampNo), lampState);
 
     if (pLuaRulesEngine)
     {
@@ -9519,7 +8952,7 @@ static void RunSwitchThread(GameEngine* pEngine, BallSearchRunner& ballSearchRun
     {
       ServicePlayfieldAssist(pEngine);
     }
-    g_interceptorOutputs.Service(pPpuc);
+    g_interceptorOutputs.Service(PpucInterceptorSink(pPpuc));
     stallWatch.Phase("outputs");
   }
 }
@@ -11334,12 +10767,21 @@ int main(int argc, char** argv)
       pLuaRulesEngine->SetScoreboardFeed(&g_scoreboardFeed);
     }
     pLuaRulesEngine->SetSwitchGroups(pPpuc->GetSwitchGroups());
+    // The two rules actions the interceptor does not own itself. Set here, with
+    // the action callback, so they work from the moment the rules load.
+    g_interceptorOutputs.grantBallSave = [](uint32_t durationMs)
+    {
+      std::lock_guard<std::mutex> lock(g_playfieldAssistMutex);
+      g_playfieldAssist.GrantBallSave(durationMs);
+    };
+    g_interceptorOutputs.holdBallSearch = [](bool held)
+    { g_ballSearchHeld.store(held, std::memory_order_release); };
     pLuaRulesEngine->SetActionCallback(
         [](const RulesAction& action)
         {
           if (pPpuc != nullptr)
           {
-            g_interceptorOutputs.HandleAction(pPpuc, action);
+            g_interceptorOutputs.HandleAction(PpucInterceptorSink(pPpuc), action);
           }
         });
     // A path relative to the game folder, and only inside it: a rules file is
@@ -11487,7 +10929,7 @@ int main(int argc, char** argv)
 
     std::vector<std::string> ruleScripts;
     std::string error;
-    if (!CollectRulesScripts(opt_rules, ruleScripts, error))
+    if (!CollectRulesScripts(HasOptionValue(opt_rules) ? opt_rules : "", ruleScripts, error))
     {
       printf("%s: %s\n", error.c_str(), opt_rules);
       return 1;
@@ -11783,11 +11225,11 @@ int main(int argc, char** argv)
     // rule can override a GameCore-driven output the same way it can override a
     // PinMAME-driven one.
     machineIo.pulseCoil = [](int number, uint32_t durationMs)
-    { g_interceptorOutputs.PulseCoil(pPpuc, number, durationMs); };
+    { g_interceptorOutputs.PulseCoil(PpucInterceptorSink(pPpuc), number, durationMs); };
     machineIo.setCoil = [](int number, uint8_t state)
-    { g_interceptorOutputs.ApplyEngineCoil(pPpuc, number, state); };
+    { g_interceptorOutputs.ApplyEngineCoil(PpucInterceptorSink(pPpuc), number, state); };
     machineIo.setLamp = [](int number, uint8_t state)
-    { g_interceptorOutputs.ApplyEngineLamp(pPpuc, number, state); };
+    { g_interceptorOutputs.ApplyEngineLamp(PpucInterceptorSink(pPpuc), number, state); };
     machineIo.setGi = [](int giString, uint8_t level) { pPpuc->SetGIState(giString, level); };
     machineIo.setTiltInhibit = [](int number, uint8_t state)
     {
