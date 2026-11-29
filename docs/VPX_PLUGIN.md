@@ -19,8 +19,11 @@ Phase 2 (`src/vpxplugin/`):
 
 Next, in this order (phases 3-5 below, reordered for the milestone):
 
-1. A Trinity game folder for VPX (Trinity `tools/vpx.sh`: `game.yaml`,
-   assembled `rules/`, `scoreboard/`) and the table script change.
+1. [x] A Trinity game folder for VPX (Trinity `tools/vpx.sh`: `game.yaml`,
+   assembled `rules/`, `scoreboard/`) and the table script change (Trinity
+   `tools/vpx_table.py`, written as `<table>.vbs` beside the untouched
+   `.vpx`). Through the plugin, Trinity starts, serves a ball and runs its
+   rules; not yet run in VPX itself.
 2. The scoreboard on a VPX window (see "Scoreboard" below).
 3. Sound: effects, music and speech as an audio source; AltSound, PUP and
    Serum through a published controller.
@@ -197,14 +200,15 @@ before the plugin depends on it. The PinMAME engine path stays in `ppuc.cpp`.
 
 ### 5. Converting the table
 
-The `.vpx` is not committed here. It belongs with the game (`ppuc_games`) or
-is distributed as a patch to the original, with its author's permission. The
-script changes are:
+Done in Trinity: `tools/vpx_table.py` reads the script out of the table and
+writes `<table>.vbs` beside it, which VPX runs in place of the embedded
+script. The `.vpx` is not changed or committed anywhere, and only the edits
+live in the repository. The changes:
 
 ```vbs
 ' instead of: LoadVPM "01560000", "WPC.VBS", 3.36
-LoadPPUC "WPC.VBS", 3.36   ' small Sub in the table: LoadController "VPM"-equivalent,
-                           ' then Set Controller = CreateObject("PPUC.Controller")
+LoadPPUC "WPC.VBS", 3.36   ' LoadVBSFiles, Set Controller = CreateObject("PPUC.Controller"),
+                           ' IsPluginPinMAME = True
 Const cGameName = "trinity"
 ```
 
@@ -226,5 +230,5 @@ separate, non-code task.
 2. The scoreboard is part of the first milestone.
 3. The game lives in `game.yaml`, apart from the wiring (done).
 
-Open: where the converted table and its script patch live
-(`ppuc_games/trinity`, or the Trinity repo).
+4. The table conversion lives in the Trinity repo, as edits applied to the
+   user's own copy of the table.
