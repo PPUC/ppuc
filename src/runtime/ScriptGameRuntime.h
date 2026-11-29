@@ -74,7 +74,11 @@ class ScriptGameRuntime
   {
     // The game folder: sounds and state/ live under it.
     std::string gameDir;
-    // Its io-boards.yaml, for the emGame:, tilt: and ballSave: blocks.
+    // The game's definition: emGame:, tilt:, ballSave:. Usually
+    // <gameDir>/game.yaml.
+    std::string gameYaml;
+    // The machine's wiring, only to check the game's device numbers against.
+    // A simulator has none: leave it empty.
     std::string ioBoardsYaml;
     // A rules file or a folder of them. Empty runs the game without rules.
     std::string rulesPath;

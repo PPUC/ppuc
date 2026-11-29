@@ -83,6 +83,10 @@ class ScriptEngine final : public GameEngine
   void SetDmdDrawCallback(std::function<void()> draw);
   void SetBuiltinScreenEnabled(bool enabled) { m_builtinScreen = enabled; }
 
+  // One clock, milliseconds, for the game and the DMD's frame pacing. A host
+  // that drives time itself (a simulator, a test) sets it before Start().
+  void SetClock(std::function<uint64_t()> clock);
+
  private:
   void ApplyActions();
   void DispatchEvents();

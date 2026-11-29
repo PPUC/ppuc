@@ -74,3 +74,121 @@ TEST_CASE("a game-on solenoid of 0 declares no coil 0")
   REQUIRE_MESSAGE(Load(Machine("0", "0"), &config, &error), error);
   CHECK(config.gameOnCoil == 0);
 }
+
+// ---- game.yaml ----------------------------------------------------------------
+
+namespace
+{
+class GameDir
+{
+ public:
+  GameDir()
+  {
+    static int counter = 0;
+    m_path = fs::temp_directory_path() / ("ppuc_game_yaml_" + std::to_string(counter++));
+    fs::remove_all(m_path);
+    fs::create_directories(m_path);
+  }
+  ~GameDir()
+  {
+    std::error_code ec;
+    fs::remove_all(m_path, ec);
+  }
+  std::string Write(const char* name, const std::string& text) const
+  {
+    std::ofstream(m_path / name) << text;
+    return (m_path / name).string();
+  }
+  std::string Path(const char* name) const { return (m_path / name).string(); }
+
+ private:
+  fs::path m_path;
+};
+
+const char* kWiring =
+    "gameOnSolenoid: 31\n"
+    "switches:\n"
+    "  - {number: 13, board: 1, port: 1}\n"
+    "  - {number: 32, board: 1, port: 2}\n"
+    "pwmOutput:\n"
+    "  - {number: 1, board: 1, port: 3, type: coil}\n";
+
+const char* kGame =
+    "emGame:\n"
+    "  startSwitch: 13\n"
+    "  gameOnCoil: 31\n"
+    "  trough: {switches: [32], kickCoil: 1}\n"
+    "tilt:\n"
+    "  switches: [13]\n";
+}  // namespace
+
+TEST_CASE("game.yaml beside io-boards.yaml is the game")
+{
+  GameDir dir;
+  const std::string wiring = dir.Write("io-boards.yaml", kWiring);
+  dir.Write("game.yaml", kGame);
+  CHECK(GameYamlBeside(wiring) == dir.Path("game.yaml"));
+
+  GameDefinition definition;
+  std::string error;
+  REQUIRE_MESSAGE(LoadGameDefinition(GameYamlBeside(wiring), wiring, true, &definition, &error), error);
+  CHECK(definition.source == dir.Path("game.yaml"));
+  CHECK(definition.game.enabled);
+  CHECK(definition.game.startSwitch == 13);
+  CHECK(definition.tilt.switches == std::vector<int>{13});
+}
+
+TEST_CASE("a game folder from before game.yaml still loads from io-boards.yaml")
+{
+  GameDir dir;
+  const std::string wiring = dir.Write("io-boards.yaml", std::string(kWiring) + kGame);
+  GameDefinition definition;
+  std::string error;
+  REQUIRE_MESSAGE(LoadGameDefinition(GameYamlBeside(wiring), wiring, true, &definition, &error), error);
+  CHECK(definition.source == wiring);
+  CHECK(definition.game.trough.kickCoil == 1);
+}
+
+TEST_CASE("the same block in game.yaml and io-boards.yaml is refused")
+{
+  GameDir dir;
+  const std::string wiring = dir.Write("io-boards.yaml", std::string(kWiring) + "tilt:\n  switches: [13]\n");
+  dir.Write("game.yaml", kGame);
+  GameDefinition definition;
+  std::string error;
+  CHECK_FALSE(LoadGameDefinition(GameYamlBeside(wiring), wiring, true, &definition, &error));
+  CHECK(error.find("tilt: is in both") != std::string::npos);
+}
+
+TEST_CASE("game.yaml is checked against the wiring when there is one, and taken as given when not")
+{
+  GameDir dir;
+  const std::string game = dir.Write("game.yaml", std::string(kGame) + "  slamSwitches: [99]\n");
+  GameDefinition definition;
+  std::string error;
+
+  // A simulator: no machine file, no check.
+  REQUIRE_MESSAGE(LoadGameDefinition(game, "", true, &definition, &error), error);
+  CHECK(definition.tilt.slamSwitches == std::vector<int>{99});
+
+  // A cabinet: switch 99 is not wired.
+  const std::string wiring = dir.Write("io-boards.yaml", kWiring);
+  CHECK_FALSE(LoadGameDefinition(game, wiring, true, &definition, &error));
+  CHECK(error.find("tilt.slamSwitches references switch 99") != std::string::npos);
+  CHECK(error.find("game.yaml") != std::string::npos);
+}
+
+TEST_CASE("a ROM game reads tilt and ball save but not emGame, and no file is no error")
+{
+  GameDir dir;
+  const std::string game = dir.Write("game.yaml", kGame);
+  GameDefinition definition;
+  std::string error;
+  REQUIRE(LoadGameDefinition(game, "", false, &definition, &error));
+  CHECK_FALSE(definition.game.enabled);
+  CHECK(definition.tilt.switches == std::vector<int>{13});
+
+  REQUIRE(LoadGameDefinition(dir.Path("missing.yaml"), "", true, &definition, &error));
+  CHECK(definition.source.empty());
+  CHECK_FALSE(definition.game.enabled);
+}

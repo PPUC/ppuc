@@ -34,6 +34,8 @@ host and you have moved the machine.
 ```
 flash/
   io-boards.yaml     which board drives which switch, coil and lamp
+  game.yaml          the game: tilt warnings, ball save, and for a Lua game
+                     the trough, start button and balls per game
   ppuc.ini           settings for this machine
   pinmame/           the ROM and its NVRAM
   rules/             Lua rules: ball save, multiball, anything the ROM cannot do
@@ -124,7 +126,8 @@ tools, in the same font and colours. A card shows the game's
 
 The selector finds these three buttons on its own: in the first game folder's
 `io-boards.yaml` it looks for the switches described as the left and right
-flipper buttons and the start button (or, for a Lua game, `emGame.startSwitch`).
+flipper buttons and the start button (or, for a Lua game, `emGame.startSwitch`
+from `game.yaml`).
 It then talks to the boards with only those three switches configured, so while
 it runs nothing on the playfield moves or lights up and the flippers are dead.
 Pressing start hands the boards over to the game, which configures them in full.

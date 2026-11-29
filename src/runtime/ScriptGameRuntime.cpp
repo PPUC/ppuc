@@ -159,13 +159,13 @@ bool ScriptGameRuntime::Start(const Options& options, ScriptRuntimeHost& host, s
   m_host = &host;
   error.clear();
 
-  if (!LoadMachineBaseConfig(options.ioBoardsYaml, true, &m_base, &error))
+  if (!LoadMachineBaseConfig(options.gameYaml, options.ioBoardsYaml, true, &m_base, &error))
   {
     return false;
   }
   if (!m_base.hasGameConfig)
   {
-    error = options.ioBoardsYaml + " has no enabled emGame: block, so there is no ROM-less game to run";
+    error = options.gameYaml + " has no enabled emGame: block, so there is no ROM-less game to run";
     return false;
   }
 
@@ -212,7 +212,7 @@ bool ScriptGameRuntime::Start(const Options& options, ScriptRuntimeHost& host, s
   m_engine = std::make_unique<ScriptEngine>(options.engine, adjusted.game, std::move(io));
   if (options.clock)
   {
-    m_engine->Game().SetClock(options.clock);
+    m_engine->SetClock(options.clock);
   }
   // Before the scripts load: this is what makes ppuc.game and ppuc.dmd exist.
   AttachRulesToScriptEngine(*m_engine, m_rules.get());

@@ -88,7 +88,7 @@ bool ScriptEngine::Start(std::string& error)
   const GameConfig& config = m_game.GetConfig();
   if (!config.enabled)
   {
-    error = "no emGame configuration found; a ROM-less game needs an emGame block in its io-boards.yaml";
+    error = "no emGame configuration found; a ROM-less game needs an emGame block in its game.yaml";
     return false;
   }
 
@@ -250,4 +250,10 @@ bool ScriptEngine::HasCapability(Capability capability) const
       return false;
   }
   return false;
+}
+
+void ScriptEngine::SetClock(std::function<uint64_t()> clock)
+{
+  m_game.SetClock(clock);
+  m_renderer.SetClock(std::move(clock));
 }

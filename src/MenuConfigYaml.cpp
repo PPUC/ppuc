@@ -3,6 +3,7 @@
 #include <yaml-cpp/yaml.h>
 
 #include <exception>
+#include <filesystem>
 #include <fstream>
 #include <set>
 
@@ -107,9 +108,21 @@ bool LoadMenuSwitches(const std::string& configPath, std::vector<SwitchInfo>* pS
       sw.drivesOutput = fastFlipSwitches.count(sw.number) != 0;
     }
 
-    if (const YAML::Node emGame = root["emGame"]; emGame && emGame.IsMap() && pEmGameStart != nullptr)
+    // The start button of a ROM-less game: from game.yaml beside the machine
+    // file, or from io-boards.yaml for a game folder from before game.yaml.
+    if (pEmGameStart != nullptr)
     {
-      *pEmGameStart = Read<uint32_t>(emGame, "startSwitch", 0);
+      YAML::Node definition = root;
+      const std::filesystem::path gameYaml = std::filesystem::path(configPath).parent_path() / "game.yaml";
+      std::error_code ec;
+      if (std::filesystem::is_regular_file(gameYaml, ec))
+      {
+        definition = YAML::LoadFile(gameYaml.string());
+      }
+      if (const YAML::Node emGame = definition["emGame"]; emGame && emGame.IsMap())
+      {
+        *pEmGameStart = Read<uint32_t>(emGame, "startSwitch", 0);
+      }
     }
   }
   catch (const std::exception& ex)

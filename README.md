@@ -55,6 +55,7 @@ standard files and media folders from that one path:
 games/
   t2/
     io-boards.yaml
+    game.yaml          # tilt:, ballSave:, and emGame: for a ROM-less game
     ppuc.ini
     t2_l8.directb2s
     translite-on.png
@@ -97,6 +98,7 @@ games/
 With `--game`, defaults are:
 
 * IO board config: `<game>/io-boards.yaml`
+* game definition: `<game>/game.yaml` (`emGame:`, `tilt:`, `ballSave:`), when present
 * runtime INI: `<game>/ppuc.ini`, when present
 * Lua rules: `<game>/rules/*.lua`, when `Runtime.Rules=true`
 * background music: supported audio files in `<game>/music/`, in filename order
@@ -157,7 +159,7 @@ Dedicated command-line options override values from the game folder and INI.
 * --bench
     * no boards: a ball model answers the coils, so a game runs on a desk (implies `--no-serial`)
     * a trough kick rolls a ball into the shooter lane, a launch coil sends it onto the playfield, a hole's coil kicks its ball out
-    * needs an `emGame:` or a `bench:` block in `io-boards.yaml`, see [docs/EM_GAMES.md](docs/EM_GAMES.md#playing-on-a-desk)
+    * needs an `emGame:` block in `game.yaml` or a `bench:` block in `io-boards.yaml`, see [docs/EM_GAMES.md](docs/EM_GAMES.md#playing-on-a-desk)
     * optional
 * --bench-play file
     * with `--bench` (implied): a script of what the player does, `start`, `tap`, `press`, `release`, `hole`, `launch`, `drain`, one step per line
@@ -452,7 +454,11 @@ pwmOutput:
 `ppuc-pinmame` can drive a machine that has no game ROM at all — an
 electro-mechanical machine, or a homebrew one. A C++ game core owns players, ball
 flow, scoring, tilt and attract, configured by an `emGame:` block in the game's
-`io-boards.yaml`, and the scores are rendered to a DMD.
+`game.yaml`, and the scores are rendered to a DMD. `game.yaml` sits beside
+`io-boards.yaml` and holds the game, not the wiring: `emGame:`, and the `tilt:`
+and `ballSave:` blocks that work under either engine. A game folder from before
+`game.yaml` may keep these blocks in `io-boards.yaml`; the same block in both
+files is refused at startup.
 
 Select it with `--engine script` or `[Game] Engine = script`. The default is
 `pinmame`.

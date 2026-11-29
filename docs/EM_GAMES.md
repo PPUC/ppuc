@@ -37,12 +37,21 @@ has always had.
 
 ## The `emGame:` block
 
-Configuration lives in a new `emGame:` block in the game's `io-boards.yaml`,
-alongside the wiring it refers to. libppuc ignores root keys it does not name, so
-this needs no libppuc schema change — but `ppuc-pinmame` cross-checks every
-number in the block against the devices declared in the same file. A role that
-names a switch the machine does not have fails at startup with the number in the
-message, rather than becoming "I press start and nothing happens".
+Configuration lives in an `emGame:` block in the game's `game.yaml`, beside the
+machine's `io-boards.yaml`. The split is deliberate: `io-boards.yaml` is the
+wiring (boards, ports, the serial line), `game.yaml` is the game, and only the
+game travels to a simulator such as the VPX plugin (docs/VPX_PLUGIN.md), which
+has no boards at all.
+
+Where an `io-boards.yaml` exists, `ppuc-pinmame` cross-checks every number in
+`game.yaml` against the devices it declares. A role that names a switch the
+machine does not have fails at startup with the number in the message, rather
+than becoming "I press start and nothing happens". Without one, the numbers are
+taken as given.
+
+A game folder from before `game.yaml` keeps the block in `io-boards.yaml`, and
+that still loads. The same block in both files is refused: one place for the
+game, or nobody can tell which one runs.
 
 ```yaml
 emGame:
@@ -133,7 +142,7 @@ is the one place a false positive costs the player a ball.
 ## Tilt warnings and ball save
 
 These two are **not** part of `emGame:`. They live in top-level `tilt:` and
-`ballSave:` blocks and work under **both** engines — giving an early-electronic
+`ballSave:` blocks of `game.yaml` and work under **both** engines — giving an early-electronic
 ROM warnings and a ball saver it was never written to have is much of why they
 exist.
 
@@ -504,5 +513,6 @@ both sides.
 
 - Score reels, chimes and segment displays are not driven. `PWM_TYPE_MOTOR` and
   `stopSwitches` are the right primitives when that lands.
-- `emGame:` is validated by `ppuc-pinmame`, not by libppuc, and config-tool
-  cannot author it yet.
+- `emGame:` is validated by `ppuc-pinmame`, not by libppuc. config-tool still
+  exports `emGame:`, `tilt:` and `ballSave:` into `io-boards.yaml`, the
+  location from before `game.yaml`.

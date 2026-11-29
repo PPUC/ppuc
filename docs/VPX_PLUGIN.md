@@ -16,7 +16,12 @@ used by `ppuc-pinmame`:
 - [x] `ScriptGameRuntime` + `ScriptRuntimeHost`: the complete ROM-less game
       for a host other than ppuc-pinmame, with one injected clock driving
       GameCore, rules, assist, interceptor and store; tested end to end
+- [x] `game.yaml`: the game's definition apart from the wiring, so a game
+      runs without an `io-boards.yaml`; older game folders still load
+- [x] Trinity (`config/game.yaml`, assembled rules) starts and plays a ball
+      in `ScriptGameRuntime` without any board file
 - [ ] Bench check of `ppuc-pinmame` on a ROM-less game (Trinity) and a ROM game
+- [ ] config-tool exports `game.yaml` instead of the blocks in `io-boards.yaml`
 
 `ppuc-pinmame` does **not** run `ScriptGameRuntime` itself, deliberately. Its
 switch thread serves both engines and interleaves hardware steps (ball search,
@@ -118,8 +123,10 @@ before the plugin depends on it. The PinMAME engine path stays in `ppuc.cpp`.
   1. `<table dir>/ppuc/<game>/`
   2. the `GamesPath` plugin setting
   
-  The folder holds `config/io-boards.yaml` (for its `emGame` block) and the
-  assembled `rules/`. For Trinity that is `out/rules` from `tools/assemble.sh`.
+  The folder holds `game.yaml` (the game: `emGame:`, `tilt:`, `ballSave:`)
+  and the assembled `rules/`; no `io-boards.yaml`, since VPX has no boards.
+  For Trinity that is `config/game.yaml` and `out/rules` from
+  `tools/assemble.sh`.
 - Machine memory and adjustments go to a per-game `state/` folder beside the
   game, as on the machine.
 

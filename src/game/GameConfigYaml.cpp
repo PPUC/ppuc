@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <exception>
+#include <filesystem>
 
 namespace
 {
@@ -165,9 +166,11 @@ bool Declared(const std::vector<int>& declared, int number)
   return std::find(declared.begin(), declared.end(), number) != declared.end();
 }
 
-void RequireDevice(const std::vector<int>& declared, int number, const char* kind, const char* what)
+// `known` false: there is no machine file to check against (a simulator), so
+// every number is taken as given.
+void RequireDevice(bool known, const std::vector<int>& declared, int number, const char* kind, const char* what)
 {
-  if (number == 0)
+  if (number == 0 || !known)
   {
     return;  // 0 always means "not fitted"
   }
@@ -178,8 +181,8 @@ void RequireDevice(const std::vector<int>& declared, int number, const char* kin
   }
 }
 
-void ReadNames(const YAML::Node& parent, const char* key, const std::vector<int>& declared, const char* kind,
-               std::unordered_map<std::string, int>* pOut)
+void ReadNames(const YAML::Node& parent, const char* key, bool known, const std::vector<int>& declared,
+               const char* kind, std::unordered_map<std::string, int>* pOut)
 {
   const YAML::Node node = parent[key];
   if (!node || node.IsNull())
@@ -195,35 +198,17 @@ void ReadNames(const YAML::Node& parent, const char* key, const std::vector<int>
   {
     const std::string name = entry.first.as<std::string>();
     const int number = entry.second.as<int>();
-    RequireDevice(declared, number, kind, ("emGame.names." + std::string(key) + "." + name).c_str());
+    RequireDevice(known, declared, number, kind, ("emGame.names." + std::string(key) + "." + name).c_str());
     (*pOut)[name] = number;
   }
 }
 }  // namespace
 
-bool LoadGameConfigFromYaml(const std::string& path, GameConfig* pConfig, std::string* pError)
+namespace
 {
-  if (pConfig == nullptr)
-  {
-    if (pError) *pError = "output config missing";
-    return false;
-  }
-
+bool ParseGameConfig(const YAML::Node& root, const MachineDevices& devices, GameConfig* pConfig, std::string* pError)
+{
   *pConfig = GameConfig{};
-
-  YAML::Node root;
-  try
-  {
-    root = YAML::LoadFile(path);
-  }
-  catch (const std::exception& ex)
-  {
-    if (pError) *pError = std::string("failed to parse ") + path + ": " + ex.what();
-    return false;
-  }
-
-  const MachineDevices devices = CollectDeclaredDevices(root);
-
   const YAML::Node em = root["emGame"];
   if (!em || em.IsNull())
   {
@@ -326,36 +311,37 @@ bool LoadGameConfigFromYaml(const std::string& path, GameConfig* pConfig, std::s
 
     if (const YAML::Node names = em["names"]; names && names.IsMap())
     {
-      ReadNames(names, "coils", devices.coils, "coil", &config.names.coils);
-      ReadNames(names, "switches", devices.switches, "switch", &config.names.switches);
-      ReadNames(names, "lamps", devices.lamps, "lamp", &config.names.lamps);
+      ReadNames(names, "coils", devices.known, devices.coils, "coil", &config.names.coils);
+      ReadNames(names, "switches", devices.known, devices.switches, "switch", &config.names.switches);
+      ReadNames(names, "lamps", devices.known, devices.lamps, "lamp", &config.names.lamps);
     }
 
     // ---- Cross-reference every number against the declared machine ----
-    RequireDevice(devices.switches, config.startSwitch, "switch", "emGame.startSwitch");
-    RequireDevice(devices.switches, config.serviceCreditSwitch, "switch", "emGame.serviceCreditSwitch");
+    RequireDevice(devices.known, devices.switches, config.startSwitch, "switch", "emGame.startSwitch");
+    RequireDevice(devices.known, devices.switches, config.serviceCreditSwitch, "switch", "emGame.serviceCreditSwitch");
     for (int number : config.coinSwitches)
     {
-      RequireDevice(devices.switches, number, "switch", "emGame.coinSwitches");
+      RequireDevice(devices.known, devices.switches, number, "switch", "emGame.coinSwitches");
     }
     for (int number : config.trough.switches)
     {
-      RequireDevice(devices.switches, number, "switch", "emGame.trough.switches");
+      RequireDevice(devices.known, devices.switches, number, "switch", "emGame.trough.switches");
     }
-    RequireDevice(devices.switches, config.shooterLane.laneSwitch, "switch", "emGame.shooterLane.switch");
+    RequireDevice(devices.known, devices.switches, config.shooterLane.laneSwitch, "switch",
+                  "emGame.shooterLane.switch");
 
-    RequireDevice(devices.coils, config.trough.kickCoil, "coil", "emGame.trough.kickCoil");
-    RequireDevice(devices.coils, config.knockerCoil, "coil", "emGame.knockerCoil");
-    RequireDevice(devices.coils, config.gameOnCoil, "coil", "emGame.gameOnCoil");
+    RequireDevice(devices.known, devices.coils, config.trough.kickCoil, "coil", "emGame.trough.kickCoil");
+    RequireDevice(devices.known, devices.coils, config.knockerCoil, "coil", "emGame.knockerCoil");
+    RequireDevice(devices.known, devices.coils, config.gameOnCoil, "coil", "emGame.gameOnCoil");
 
-    RequireDevice(devices.lamps, config.gameOverLamp, "lamp", "emGame.gameOverLamp");
-    RequireDevice(devices.lamps, config.tiltLamp, "lamp", "emGame.tiltLamp");
-    RequireDevice(devices.lamps, config.ballInPlayLamp, "lamp", "emGame.ballInPlayLamp");
-    RequireDevice(devices.lamps, config.shootAgainLamp, "lamp", "emGame.shootAgainLamp");
-    RequireDevice(devices.lamps, config.matchLamp, "lamp", "emGame.matchLamp");
+    RequireDevice(devices.known, devices.lamps, config.gameOverLamp, "lamp", "emGame.gameOverLamp");
+    RequireDevice(devices.known, devices.lamps, config.tiltLamp, "lamp", "emGame.tiltLamp");
+    RequireDevice(devices.known, devices.lamps, config.ballInPlayLamp, "lamp", "emGame.ballInPlayLamp");
+    RequireDevice(devices.known, devices.lamps, config.shootAgainLamp, "lamp", "emGame.shootAgainLamp");
+    RequireDevice(devices.known, devices.lamps, config.matchLamp, "lamp", "emGame.matchLamp");
     for (int number : config.playerUpLamps)
     {
-      RequireDevice(devices.lamps, number, "lamp", "emGame.playerUpLamps");
+      RequireDevice(devices.known, devices.lamps, number, "lamp", "emGame.playerUpLamps");
     }
 
     // The tilt inhibit switch is deliberately NOT cross-referenced: it is a
@@ -390,30 +376,11 @@ bool LoadGameConfigFromYaml(const std::string& path, GameConfig* pConfig, std::s
   }
 }
 
-bool LoadPlayfieldAssistFromYaml(const std::string& path, TiltAssistConfig* pTilt, BallSaveConfig* pBallSave,
-                                 std::string* pError)
+bool ParsePlayfieldAssist(const YAML::Node& root, const MachineDevices& devices, TiltAssistConfig* pTilt,
+                          BallSaveConfig* pBallSave, std::string* pError)
 {
-  if (pTilt == nullptr || pBallSave == nullptr)
-  {
-    if (pError) *pError = "output config missing";
-    return false;
-  }
-
   *pTilt = TiltAssistConfig{};
   *pBallSave = BallSaveConfig{};
-
-  YAML::Node root;
-  try
-  {
-    root = YAML::LoadFile(path);
-  }
-  catch (const std::exception& ex)
-  {
-    if (pError) *pError = std::string("failed to parse ") + path + ": " + ex.what();
-    return false;
-  }
-
-  const MachineDevices devices = CollectDeclaredDevices(root);
 
   try
   {
@@ -432,13 +399,13 @@ bool LoadPlayfieldAssistFromYaml(const std::string& path, TiltAssistConfig* pTil
 
       for (int number : pTilt->switches)
       {
-        RequireDevice(devices.switches, number, "switch", "tilt.switches");
+        RequireDevice(devices.known, devices.switches, number, "switch", "tilt.switches");
       }
       for (int number : pTilt->slamSwitches)
       {
-        RequireDevice(devices.switches, number, "switch", "tilt.slamSwitches");
+        RequireDevice(devices.known, devices.switches, number, "switch", "tilt.slamSwitches");
       }
-      RequireDevice(devices.lamps, pTilt->warningLamp, "lamp", "tilt.warningLamp");
+      RequireDevice(devices.known, devices.lamps, pTilt->warningLamp, "lamp", "tilt.warningLamp");
 
       // A tilt switch that is also a slam switch would both warn and end the
       // game on the same closure, and the machine's behaviour would depend on
@@ -478,15 +445,16 @@ bool LoadPlayfieldAssistFromYaml(const std::string& path, TiltAssistConfig* pTil
 
       for (int number : pBallSave->drainSwitches)
       {
-        RequireDevice(devices.switches, number, "switch", "ballSave.drainSwitches");
+        RequireDevice(devices.known, devices.switches, number, "switch", "ballSave.drainSwitches");
       }
       for (int number : pBallSave->playfieldSwitches)
       {
-        RequireDevice(devices.switches, number, "switch", "ballSave.playfieldSwitches");
+        RequireDevice(devices.known, devices.switches, number, "switch", "ballSave.playfieldSwitches");
       }
-      RequireDevice(devices.switches, pBallSave->shooterLaneSwitch, "switch", "ballSave.shooterLaneSwitch");
-      RequireDevice(devices.coils, pBallSave->kickCoil, "coil", "ballSave.kickCoil");
-      RequireDevice(devices.lamps, pBallSave->lamp, "lamp", "ballSave.lamp");
+      RequireDevice(devices.known, devices.switches, pBallSave->shooterLaneSwitch, "switch",
+                    "ballSave.shooterLaneSwitch");
+      RequireDevice(devices.known, devices.coils, pBallSave->kickCoil, "coil", "ballSave.kickCoil");
+      RequireDevice(devices.known, devices.lamps, pBallSave->lamp, "lamp", "ballSave.lamp");
 
       if (pBallSave->enabled)
       {
@@ -510,4 +478,143 @@ bool LoadPlayfieldAssistFromYaml(const std::string& path, TiltAssistConfig* pTil
     if (pError) *pError = ex.what();
     return false;
   }
+}
+
+bool LoadRoot(const std::string& path, YAML::Node* pRoot, std::string* pError)
+{
+  try
+  {
+    *pRoot = YAML::LoadFile(path);
+    return true;
+  }
+  catch (const std::exception& ex)
+  {
+    if (pError) *pError = std::string("failed to parse ") + path + ": " + ex.what();
+    return false;
+  }
+}
+
+bool FileExists(const std::string& path)
+{
+  std::error_code ec;
+  return !path.empty() && std::filesystem::is_regular_file(path, ec);
+}
+}  // namespace
+
+bool LoadGameConfigFromYaml(const std::string& path, GameConfig* pConfig, std::string* pError)
+{
+  if (pConfig == nullptr)
+  {
+    if (pError) *pError = "output config missing";
+    return false;
+  }
+  *pConfig = GameConfig{};
+  YAML::Node root;
+  if (!LoadRoot(path, &root, pError))
+  {
+    return false;
+  }
+  return ParseGameConfig(root, CollectDeclaredDevices(root), pConfig, pError);
+}
+
+bool LoadPlayfieldAssistFromYaml(const std::string& path, TiltAssistConfig* pTilt, BallSaveConfig* pBallSave,
+                                 std::string* pError)
+{
+  if (pTilt == nullptr || pBallSave == nullptr)
+  {
+    if (pError) *pError = "output config missing";
+    return false;
+  }
+  *pTilt = TiltAssistConfig{};
+  *pBallSave = BallSaveConfig{};
+  YAML::Node root;
+  if (!LoadRoot(path, &root, pError))
+  {
+    return false;
+  }
+  return ParsePlayfieldAssist(root, CollectDeclaredDevices(root), pTilt, pBallSave, pError);
+}
+
+std::string GameYamlBeside(const std::string& ioBoardsYaml)
+{
+  if (ioBoardsYaml.empty())
+  {
+    return {};
+  }
+  return (std::filesystem::path(ioBoardsYaml).parent_path() / "game.yaml").string();
+}
+
+bool LoadGameDefinition(const std::string& gameYaml, const std::string& ioBoardsYaml, bool loadGame,
+                        GameDefinition* pDefinition, std::string* pError)
+{
+  if (pDefinition == nullptr)
+  {
+    if (pError) *pError = "output definition missing";
+    return false;
+  }
+  *pDefinition = GameDefinition{};
+
+  YAML::Node machine;
+  MachineDevices devices;
+  devices.known = false;
+  if (FileExists(ioBoardsYaml))
+  {
+    if (!LoadRoot(ioBoardsYaml, &machine, pError))
+    {
+      return false;
+    }
+    devices = CollectDeclaredDevices(machine);
+  }
+
+  YAML::Node root;
+  if (FileExists(gameYaml))
+  {
+    if (!LoadRoot(gameYaml, &root, pError))
+    {
+      return false;
+    }
+    // One place for the game, or nobody can tell which one runs.
+    for (const char* key : {"emGame", "tilt", "ballSave"})
+    {
+      if (machine && machine[key])
+      {
+        if (pError)
+        {
+          *pError = std::string(key) + ": is in both " + gameYaml + " and " + ioBoardsYaml + "; keep it in " +
+                    gameYaml + " only";
+        }
+        return false;
+      }
+    }
+    pDefinition->source = gameYaml;
+  }
+  else if (machine)
+  {
+    // Before game.yaml, the game lived in the machine's file.
+    root = machine;
+    pDefinition->source = ioBoardsYaml;
+  }
+  else
+  {
+    return true;  // nothing configured: a ROM game without tilt or ball save
+  }
+
+  if (!root.IsMap() && !root.IsNull())
+  {
+    if (pError) *pError = pDefinition->source + " must be a map of blocks (emGame:, tilt:, ballSave:)";
+    return false;
+  }
+
+  const std::string where = " (" + pDefinition->source + ")";
+  if (loadGame && !ParseGameConfig(root, devices, &pDefinition->game, pError))
+  {
+    if (pError) *pError += where;
+    return false;
+  }
+  if (!ParsePlayfieldAssist(root, devices, &pDefinition->tilt, &pDefinition->ballSave, pError))
+  {
+    if (pError) *pError += where;
+    return false;
+  }
+  return true;
 }

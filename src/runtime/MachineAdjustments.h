@@ -23,11 +23,13 @@ struct MachineBaseConfig
   GameConfig game;
 };
 
-// Reads the game folder's io-boards.yaml: the `emGame:` block when the game is
-// ROM-less (`romLess`), and the `tilt:` and `ballSave:` blocks for either
-// engine. False, with `error` naming the problem, when a block is present but
-// wrong; a machine without them is not an error.
-bool LoadMachineBaseConfig(const std::string& ioBoardsYaml, bool romLess, MachineBaseConfig* base, std::string* error);
+// Reads the game's definition (see LoadGameDefinition): game.yaml, or the
+// blocks in io-boards.yaml for a game folder from before game.yaml. emGame: is
+// read only when the game is ROM-less (`romLess`); tilt: and ballSave: for
+// either engine. `ioBoardsYaml` may be empty (a simulator): then no device
+// numbers are checked. False, with `error`, when a block is present but wrong.
+bool LoadMachineBaseConfig(const std::string& gameYaml, const std::string& ioBoardsYaml, bool romLess,
+                           MachineBaseConfig* base, std::string* error);
 
 // One line each for the tilt warnings and the ball save the machine runs with.
 void LogPlayfieldAssist(const TiltAssistConfig& tilt, const BallSaveConfig& ballSave);

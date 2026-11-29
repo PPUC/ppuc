@@ -9940,7 +9940,11 @@ int main(int argc, char** argv)
   MachineBaseConfig machineBase;
   {
     std::string machineConfigError;
-    if (!LoadMachineBaseConfig(config_file, useScriptEngine, &machineBase, &machineConfigError))
+    // The game's own definition is game.yaml beside the machine file; a game
+    // folder from before game.yaml keeps it in io-boards.yaml.
+    const std::string ioBoardsYaml = config_file != nullptr ? config_file : "";
+    if (!LoadMachineBaseConfig(GameYamlBeside(ioBoardsYaml), ioBoardsYaml, useScriptEngine, &machineBase,
+                               &machineConfigError))
     {
       printf("%s\n", machineConfigError.c_str());
       return 1;

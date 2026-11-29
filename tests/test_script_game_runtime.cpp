@@ -22,16 +22,9 @@ namespace
 {
 namespace fs = std::filesystem;
 
-// Free play, one ball, start button 13, trough switch 32 kicked by coil 1.
-const char* kMachineYaml = R"(gameOnSolenoid: 31
-switches:
-  - {number: 13, board: 1, port: 1}
-  - {number: 32, board: 1, port: 2}
-  - {number: 40, board: 1, port: 3}
-pwmOutput:
-  - {number: 1, board: 1, port: 4, type: coil}
-  - {number: 5, board: 1, port: 5, type: coil}
-emGame:
+// The game alone, as a simulator has it: free play, one ball, start button 13,
+// trough switch 32 kicked by coil 1, high power on coil 31. No io-boards.yaml.
+const char* kGameYaml = R"(emGame:
   enabled: true
   freePlay: true
   ballsPerGame: 3
@@ -59,7 +52,7 @@ class GameFolder
              ("ppuc_runtime_" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()) + "_" +
               std::to_string(counter++));
     fs::create_directories(m_path / "rules");
-    std::ofstream(m_path / "io-boards.yaml") << kMachineYaml;
+    std::ofstream(m_path / "game.yaml") << kGameYaml;
     std::ofstream(m_path / "rules" / "rules.lua") << kRules;
   }
   ~GameFolder()
@@ -77,7 +70,7 @@ class GameFolder
     ScriptGameRuntime::Options options;
     options.clock = [this] { return nowMs; };
     options.gameDir = m_path.string();
-    options.ioBoardsYaml = (m_path / "io-boards.yaml").string();
+    options.gameYaml = (m_path / "game.yaml").string();
     options.rulesPath = (m_path / "rules").string();
     options.engine.gameId = "test";
     return options;
@@ -212,8 +205,8 @@ TEST_CASE("a broken rules script or a game without emGame does not start")
 
   ScriptGameRuntime::Options options = folder.Options();
   const fs::path plain = fs::path(options.gameDir) / "plain.yaml";
-  std::ofstream(plain) << "switches:\n  - {number: 13, board: 1, port: 1}\n";
-  options.ioBoardsYaml = plain.string();
+  std::ofstream(plain) << "tilt:\n  switches: [14]\n";
+  options.gameYaml = plain.string();
   ScriptGameRuntime runtime;
   CHECK_FALSE(runtime.Start(options, host, error));
   CHECK(error.find("no enabled emGame") != std::string::npos);
@@ -236,4 +229,21 @@ TEST_CASE("without rules the game still runs and every start is allowed")
   runtime.OnSwitch(13, 0);
   TickFor(runtime, folder, 20);
   CHECK_FALSE(runtime.Game()->IsAttract());
+}
+
+TEST_CASE("on a machine, the game's numbers are checked against its wiring")
+{
+  GameFolder folder;
+  Host host;
+  ScriptGameRuntime::Options options = folder.Options();
+  const fs::path machine = fs::path(options.gameDir) / "io-boards.yaml";
+  // Wiring without switch 32: the trough the game names is not there.
+  std::ofstream(machine) << "switches:\n  - {number: 13, board: 1, port: 1}\n"
+                            "pwmOutput:\n  - {number: 1, board: 1, port: 4, type: coil}\n"
+                            "gameOnSolenoid: 31\n";
+  options.ioBoardsYaml = machine.string();
+  ScriptGameRuntime runtime;
+  std::string error;
+  CHECK_FALSE(runtime.Start(options, host, error));
+  CHECK(error.find("emGame.trough.switches references switch 32") != std::string::npos);
 }

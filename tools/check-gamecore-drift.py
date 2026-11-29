@@ -80,15 +80,15 @@ PHP_RELATIVE = "web/modules/custom/ppuc_games/src/Controller/GamesController.php
 # Each block: the C++ function and local it is read from, and the PHP function
 # that writes it.
 #
-# The C++ function matters: `tilt` is a local in BOTH LoadGameConfigFromYaml
-# (the GameCore-only emGame.tilt sub-block) and LoadPlayfieldAssistFromYaml (the
-# shared top-level tilt block). Comparing them against each other would report
+# The C++ function matters: `tilt` is a local in BOTH ParseGameConfig (the
+# GameCore-only emGame.tilt sub-block) and ParsePlayfieldAssist (the shared
+# top-level tilt block). Comparing them against each other would report
 # drift that does not exist and hide drift that does.
 BLOCKS = {
-    "emGame": ("LoadGameConfigFromYaml", "em", "buildEmGameYaml"),
-    "emGame.tilt": ("LoadGameConfigFromYaml", "tilt", "buildEmGameYaml:tilt"),
-    "tilt": ("LoadPlayfieldAssistFromYaml", "tilt", "buildTiltYaml"),
-    "ballSave": ("LoadPlayfieldAssistFromYaml", "save", "buildBallSaveYaml"),
+    "emGame": ("ParseGameConfig", "em", "buildEmGameYaml"),
+    "emGame.tilt": ("ParseGameConfig", "tilt", "buildEmGameYaml:tilt"),
+    "tilt": ("ParsePlayfieldAssist", "tilt", "buildTiltYaml"),
+    "ballSave": ("ParsePlayfieldAssist", "save", "buildBallSaveYaml"),
 }
 
 # Sub-blocks the exporter builds inline. Their keys are read from a different

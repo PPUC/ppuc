@@ -47,21 +47,25 @@ void DefineFlag(Adjustments& adjustments, const char* name, const char* label, c
 }
 }  // namespace
 
-bool LoadMachineBaseConfig(const std::string& ioBoardsYaml, bool romLess, MachineBaseConfig* base, std::string* error)
+bool LoadMachineBaseConfig(const std::string& gameYaml, const std::string& ioBoardsYaml, bool romLess,
+                           MachineBaseConfig* base, std::string* error)
 {
   *base = MachineBaseConfig{};
-  if (romLess && !LoadGameConfigFromYaml(ioBoardsYaml, &base->game, error))
+  GameDefinition definition;
+  if (!LoadGameDefinition(gameYaml, ioBoardsYaml, romLess, &definition, error))
   {
     return false;
   }
+  if (!definition.source.empty())
+  {
+    printf("Game definition: %s\n", definition.source.c_str());
+  }
+  base->game = definition.game;
   base->hasGameConfig = romLess && base->game.enabled;
-
-  // Tilt warnings and ball save are loaded for BOTH engines. Giving an
+  base->tilt = definition.tilt;
+  base->ballSave = definition.ballSave;
+  // Tilt warnings and ball save work under BOTH engines. Giving an
   // early-electronic ROM features it never had is much of the point.
-  if (!LoadPlayfieldAssistFromYaml(ioBoardsYaml, &base->tilt, &base->ballSave, error))
-  {
-    return false;
-  }
   base->playfieldAssist = !base->tilt.switches.empty() || !base->tilt.slamSwitches.empty() || base->ballSave.enabled;
   return true;
 }
