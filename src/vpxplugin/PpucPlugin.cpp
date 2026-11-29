@@ -8,6 +8,7 @@
 //
 // See docs/VPX_PLUGIN.md.
 
+#include <algorithm>
 #include <cstring>
 #include <filesystem>
 #include <memory>
@@ -23,6 +24,9 @@ using namespace std::string_literals;
 #include "plugins/MsgPlugin.h"
 #include "plugins/ScriptablePlugin.h"
 #include "plugins/VPXPlugin.h"
+#ifdef PPUC_VPX_SCOREBOARD
+#include "vpxplugin/ScoreboardPainter.h"
+#endif
 #include "vpxplugin/SideLoad.h"
 #include "vpxplugin/VpxGameController.h"
 
@@ -110,6 +114,9 @@ class Controller
   void Stop();
   bool GetRunning() const { return m_game.IsRunning(); }
   VpxGameController& GameController() { return m_game; }
+#ifdef PPUC_VPX_SCOREBOARD
+  ScoreboardPainter& Scoreboard() { return m_scoreboard; }
+#endif
   bool GetPause() const { return m_game.IsPaused(); }
   void SetPause(bool pause) { m_game.SetPaused(pause); }
   void SetTimeFence(double) {}  // the game keeps its own time
@@ -162,6 +169,9 @@ class Controller
   static DisplayFrame MSGPIAPI GetRenderFrame(void* context);
 
   VpxGameController m_game;
+#ifdef PPUC_VPX_SCOREBOARD
+  ScoreboardPainter m_scoreboard;
+#endif
   int32_t m_solMask = 0;
   string m_splash;
   string m_b2sName;
@@ -174,9 +184,23 @@ class Controller
 
 static Controller* controller = nullptr;
 
-// The DMD on VPX's ScoreView window (see "DMD window" below).
+// The DMD on VPX's ScoreView window and the scoreboard on its Backglass window
+// (see "DMD window" and "Scoreboard window" below).
 static void AnnounceRenderers();
 static void ReleaseDmdTexture();
+static void ReleaseScoreboardTexture();
+// The game's and the scoreboard's messages, from their threads.
+static void LogMessage(bool error, const std::string& message)
+{
+  if (error)
+  {
+    LPI_LOGE_CPP(message);
+  }
+  else
+  {
+    LPI_LOGI_CPP(message);
+  }
+}
 
 #define PSC_VAR_SET_PPUC_GameSettings(variant, value) PSC_VAR_SET_object(GameSettings, variant, value)
 PSC_CLASS_START(PPUC_GameSettings, GameSettings)
@@ -268,18 +292,11 @@ PSC_CLASS_END()
 // Controller
 
 Controller::Controller()
-    : m_game(
-          [](bool error, const std::string& message)
-          {
-            if (error)
-            {
-              LPI_LOGE_CPP(message);
-            }
-            else
-            {
-              LPI_LOGI_CPP(message);
-            }
-          })
+    : m_game(LogMessage)
+#ifdef PPUC_VPX_SCOREBOARD
+      ,
+      m_scoreboard(LogMessage)
+#endif
 {
 }
 
@@ -340,12 +357,21 @@ void Controller::Run(int32_t, int)
     return;
   }
   PublishDisplay();
+#ifdef PPUC_VPX_SCOREBOARD
+  if (m_game.HasScoreboard())
+  {
+    m_scoreboard.Start(m_game.ScoreboardLayout(), m_game.ScoreboardFolder(), m_game.ScoreboardFeed());
+  }
+#endif
   AnnounceRenderers();
 }
 
 void Controller::Stop()
 {
   WithdrawDisplay();
+#ifdef PPUC_VPX_SCOREBOARD
+  m_scoreboard.Stop();  // before the game: it reads the game's feed
+#endif
   m_game.Stop();
   AnnounceRenderers();
 }
@@ -441,18 +467,88 @@ static int MSGPIAPI RenderDmd(VPXRenderContext2D* ctx, void*)
 
 static AncillaryRendererDef dmdRenderer{"PPUC_DMD", "PPUC DMD", "The DMD of the running PPUC game", nullptr, RenderDmd};
 
+///////////////////////////////////////////////////////////////////////////////
+// Scoreboard window
+//
+// A game with a scoreboard/scoreboard.yaml shows its scoreboard on VPX's
+// Backglass window, where a ROM table has its B2S backglass. ScoreboardPainter
+// draws it on a thread of its own into a picture of the layout's size; the
+// renderer uploads a new picture when there is one and draws it as large as
+// fits, in the middle (black bars on a screen of another shape, as
+// ppuc-pinmame does).
+
+#ifdef PPUC_VPX_SCOREBOARD
+static VPXTexture scoreboardTexture = nullptr;
+static std::vector<uint8_t> scoreboardFrame;
+
+static int MSGPIAPI RenderScoreboard(VPXRenderContext2D* ctx, void*)
+{
+  if (controller == nullptr || !controller->GetRunning() || !controller->Scoreboard().IsRunning())
+  {
+    return 0;
+  }
+  VPXPluginAPI* vpxApi = nullptr;
+  msgApi->BroadcastMsg(endpointId, getVpxApiMsgId, &vpxApi);
+  if (vpxApi == nullptr)
+  {
+    return 0;
+  }
+  ScoreboardPainter& painter = controller->Scoreboard();
+  const int w = painter.Width();
+  const int h = painter.Height();
+  if (painter.TakeFrame(scoreboardFrame) && scoreboardFrame.size() == static_cast<size_t>(w) * h * 4)
+  {
+    vpxApi->UpdateTexture(&scoreboardTexture, w, h, VPXTEXFMT_sRGBA8, scoreboardFrame.data());
+  }
+  if (scoreboardTexture == nullptr || ctx->outWidth <= 0.f || ctx->outHeight <= 0.f)
+  {
+    return 0;  // nothing drawn yet: let another renderer have the window
+  }
+  ctx->srcWidth = ctx->outWidth;
+  ctx->srcHeight = ctx->outHeight;
+  const float scale = std::min(ctx->outWidth / static_cast<float>(w), ctx->outHeight / static_cast<float>(h));
+  const float dw = static_cast<float>(w) * scale;
+  const float dh = static_cast<float>(h) * scale;
+  ctx->DrawImage(ctx, scoreboardTexture, 1.f, 1.f, 1.f, 1.f,
+                 // the whole picture
+                 0.f, 0.f, static_cast<float>(w), static_cast<float>(h),
+                 // not rotated
+                 0.f, 0.f, 0.f,
+                 // as large as fits, in the middle
+                 (ctx->outWidth - dw) * 0.5f, (ctx->outHeight - dh) * 0.5f, dw, dh);
+  return 1;
+}
+
+static AncillaryRendererDef scoreboardRenderer{"PPUC_Scoreboard", "PPUC Scoreboard",
+                                               "The scoreboard of the running PPUC game", nullptr, RenderScoreboard};
+#endif
+
+static void AddRenderer(GetAncillaryRendererMsg* msg, const AncillaryRendererDef& renderer)
+{
+  if (msg->count < msg->maxEntryCount)
+  {
+    msg->entries[msg->count] = renderer;
+  }
+  msg->count++;
+}
+
 static void MSGPIAPI OnGetAuxRenderer(const unsigned int, void*, void* msgData)
 {
   auto* msg = static_cast<GetAncillaryRendererMsg*>(msgData);
-  if (msg->window != VPXWINDOW_ScoreView || controller == nullptr || !controller->GetRunning())
+  if (controller == nullptr || !controller->GetRunning())
   {
     return;
   }
-  if (msg->count < msg->maxEntryCount)
+  if (msg->window == VPXWINDOW_ScoreView)
   {
-    msg->entries[msg->count] = dmdRenderer;
+    AddRenderer(msg, dmdRenderer);
   }
-  msg->count++;
+#ifdef PPUC_VPX_SCOREBOARD
+  else if (msg->window == VPXWINDOW_Backglass && controller->Scoreboard().IsRunning())
+  {
+    AddRenderer(msg, scoreboardRenderer);
+  }
+#endif
 }
 
 // Tells VPX the renderers on offer changed: a game started or stopped.
@@ -478,6 +574,24 @@ static void ReleaseDmdTexture()
   }
   dmdTexture = nullptr;
   dmdFrameId = 0;
+}
+
+static void ReleaseScoreboardTexture()
+{
+#ifdef PPUC_VPX_SCOREBOARD
+  if (scoreboardTexture == nullptr)
+  {
+    return;
+  }
+  VPXPluginAPI* vpxApi = nullptr;
+  msgApi->BroadcastMsg(endpointId, getVpxApiMsgId, &vpxApi);
+  if (vpxApi != nullptr)
+  {
+    vpxApi->DeleteTexture(scoreboardTexture);
+  }
+  scoreboardTexture = nullptr;
+  scoreboardFrame.clear();
+#endif
 }
 
 ///////////////////////////////////////////////////////////////////////////////
@@ -612,6 +726,7 @@ MSGPI_EXPORT void MSGPIAPI PPUCPluginUnload()
   msgApi->UnsubscribeMsg(onGameEndMsgId, OnGameEnd, nullptr);
   msgApi->UnsubscribeMsg(getAuxRendererMsgId, OnGetAuxRenderer, nullptr);
   ReleaseDmdTexture();
+  ReleaseScoreboardTexture();
   AnnounceRenderers();
   msgApi->ReleaseMsgID(getAuxRendererMsgId);
   msgApi->ReleaseMsgID(auxRendererChangedMsgId);

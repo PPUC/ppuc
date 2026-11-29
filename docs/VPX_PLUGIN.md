@@ -1,6 +1,6 @@
 # PPUC as a Visual Pinball X plugin
 
-Status: **phase 2 done, phase 3 next**, branch `vpx-plugin`.
+Status: **phase 2 done, the scoreboard shown in VPX; sound next**, branch `vpx-plugin`.
 
 **Goal of the first milestone:** Trinity playable in VPX on the Dirty Harry
 table as it looks today, with Trinity's Full HD scoreboard on a VPX window.
@@ -26,7 +26,9 @@ Next, in this order (phases 3-5 below, reordered for the milestone):
    from the Trinity repository. Through the plugin, Trinity starts, serves a
    ball and runs its rules, and it starts in VPX 10.8.1 on the unchanged
    table; play-testing in VPX is next.
-2. The scoreboard on a VPX window (see "Scoreboard" below).
+2. [x] The scoreboard on VPX's Backglass window (see "Scoreboard" below):
+   the game folder's `scoreboard/scoreboard.yaml`, drawn with live scores
+   from the game. Layering it over PUP's scene videos is still open.
 3. Sound: effects, music and speech as an audio source; AltSound, PUP and
    Serum through a published controller.
 
@@ -189,16 +191,56 @@ before the plugin depends on it. The PinMAME engine path stays in `ppuc.cpp`.
   These go onto VPX's bus instead of libvpxhost's.
 - Sound effects, music and speech → `AudioMixer` → a CTLPI audio source.
   Flite links statically. eSpeak-ng is optional.
-- **Scoreboard** (needed for the first milestone). `scoreboard::Board`
-  draws through an `SDL_Renderer`. SDL3's software renderer draws into a
-  plain `SDL_Surface` with no window, so the plugin draws the unchanged
-  scoreboard into a 1920x1080 surface and registers an ancillary renderer
-  (`VPXPI_MSG_GET_AUX_RENDERER`) for VPX's Backglass (or ScoreView) window,
-  uploading the surface as a texture (`UpdateTexture`, `DrawImage`). For the
-  scene window, its `Render` first runs PUP's own renderer for that window,
-  then draws the scoreboard on top: the layering `MediaPluginHost` does on
-  the machine. SDL3, SDL3_ttf and SDL3_image are the ones VPX's own plugins
-  use (vpinball decides, as for PUP).
+- **Scoreboard** (done, without PUP). A game folder with
+  `scoreboard/scoreboard.yaml` shows its scoreboard on VPX's Backglass
+  window, through the ancillary renderer `PPUC_Scoreboard`
+  (`VPXPI_MSG_GET_AUX_RENDERER`). The pieces:
+  - `VpxGameController` loads the layout at `Run` and owns the
+    `scoreboard::Feed`. A broken layout is logged and the game plays
+    without it, as in ppuc-pinmame.
+  - `ScriptGameRuntime` takes the feed (`Options::scoreboardFeed`): the
+    rules' `ppuc.scoreboardSet` and `ppuc.scoreboardCallout` go there, and
+    `Tick` publishes GameCore's facts every 20 ms of game time
+    (`runtime/ScoreboardFacts`, the same facts ppuc-pinmame publishes).
+  - `ScoreboardPainter` draws the unchanged `scoreboard::Board` with SDL3's
+    software renderer into a plain `SDL_Surface` of the layout's size
+    (1920x1080), with no window, on a thread of its own. It draws only
+    when the feed changed or a callout moves (then at about 60 frames a
+    second), so neither the game's 1 kHz thread nor VPX's frames wait for
+    it.
+  - The Backglass renderer uploads a new picture when there is one
+    (`UpdateTexture`, `VPXTEXFMT_sRGBA8`) and draws it as large as fits, in
+    the middle (`DrawImage`), with black bars on a screen of another shape.
+
+  SDL3, SDL3_image and SDL3_ttf are VPX's own. The plugin is linked against
+  the staged headers and libraries by their `@rpath` names, like VPX's PUP
+  plugin, and none of them is copied beside it: its rpath finds VPX's
+  `Contents/Frameworks` both from `Contents/PlugIns/ppuc` and from a plugins
+  folder elsewhere (`@executable_path/../Frameworks`). On Linux, `$ORIGIN/../..`
+  is VPX's folder. Windows has no scoreboard yet (the plugin builds without
+  it there, and wherever SDL3_ttf is not staged).
+
+  To see it, VPX needs a Backglass window: `[Backglass] BackglassOutput = 2`
+  draws it inside the playfield window, like an embedded ScoreView DMD
+  (placed and sized in the in-game display settings). `1`, a window of its
+  own, works too, but on macOS it goes behind the playfield window as soon
+  as that has the focus. When another plugin (PUP, B2S) also offers a
+  Backglass renderer, `[Backglass] Priority.PPUC_Scoreboard` picks (higher
+  wins); PUP and B2S offer theirs but draw nothing for a side-loaded game.
+
+  Checked in VPX 10.8.1 (macOS arm64) on the Dirty Harry table with
+  Trinity's scoreboard, embedded: live scores, ball and player. The first
+  frame takes about 0.4 s (every glyph is burnt once); after that a frame
+  is about 1 ms on the painter thread (6 ms at most), and the plugin logs
+  those numbers every 30 s while the board changes.
+
+  Still open: **PUP's scene videos under the scoreboard.** On the machine,
+  `MediaPluginHost` draws the scoreboard over PUP's backglass screen, the
+  videos showing through the frame's window. In VPX that means the
+  scoreboard renderer first runs PUP's Backglass renderer and draws the
+  picture on top, with the window transparent (`Board::Draw` with
+  `fillWindow = false`); PUP must then be published a controller to bind to
+  (the ControllerDef provider above).
 
 ### 5. The table: side-loading, no changes
 

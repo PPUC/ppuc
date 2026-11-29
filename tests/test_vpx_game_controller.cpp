@@ -50,6 +50,12 @@ class Games
     fs::remove_all(m_root, ec);
   }
   std::string Root() const { return m_root.string(); }
+  fs::path Demo() const { return m_root / "demo"; }
+  void WriteScoreboard(const std::string& yaml) const
+  {
+    fs::create_directories(Demo() / "scoreboard");
+    std::ofstream(Demo() / "scoreboard" / "scoreboard.yaml") << yaml;
+  }
 
  private:
   fs::path m_root;
@@ -267,4 +273,58 @@ TEST_CASE("a side-loaded game folder wins over the search, whatever the game nam
   CHECK(h.game.FindGameFolder() == (fs::path(h.games.Root()) / "demo").string());
   h.Start();
   CHECK(h.game.GetGameName() == "dh_lx2");
+}
+
+TEST_CASE("a game folder's scoreboard is loaded and the game feeds it")
+{
+  Harness h;
+  h.games.WriteScoreboard(R"(scoreboard:
+  size: [1920, 1080]
+  font: font.ttf
+  fields:
+    - {type: text, text: "Ball {ball}", x: 960, y: 900, size: 60}
+)");
+  h.game.SetSwitch(32, true);
+  h.Start();
+  REQUIRE(h.game.HasScoreboard());
+  CHECK(h.game.ScoreboardLayout().width == 1920);
+  CHECK(h.game.ScoreboardLayout().fields.size() == 1);
+  CHECK(h.game.ScoreboardFolder() == (h.games.Demo() / "scoreboard").string());
+
+  h.Advance(600);
+  h.game.SetSwitch(13, true);
+  h.Advance(5);
+  h.game.SetSwitch(13, false);
+  h.Advance(50);
+  scoreboard::Snapshot snapshot;
+  REQUIRE(h.game.ScoreboardFeed().ReadIfNewer(UINT64_MAX, &snapshot));
+  CHECK(snapshot.facts.inGame);
+  CHECK(snapshot.facts.ball == 1);
+}
+
+TEST_CASE("without a scoreboard, or with a broken one, the game plays without it")
+{
+  {
+    Harness h;
+    h.Start();
+    CHECK_FALSE(h.game.HasScoreboard());
+  }
+  Harness h;
+  std::vector<std::string> errors;
+  VpxGameController logged(
+      [&errors](bool error, const std::string& message)
+      {
+        if (error)
+        {
+          errors.push_back(message);
+        }
+      });
+  logged.SetSearchFolders({h.games.Root()});
+  logged.SetGameName("demo");
+  h.games.WriteScoreboard("scoreboard: [not, a, layout\n");
+  std::string error;
+  REQUIRE_MESSAGE(logged.RunWithoutThread(&error, [] { return uint64_t{100'000}; }), error);
+  CHECK_FALSE(logged.HasScoreboard());
+  REQUIRE(errors.size() == 1);
+  CHECK(errors[0].find("Scoreboard not loaded") != std::string::npos);
 }

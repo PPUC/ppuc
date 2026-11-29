@@ -5,6 +5,7 @@
 #include <system_error>
 
 #include "game/GameCore.h"
+#include "scoreboard/ScoreboardYaml.h"
 
 namespace
 {
@@ -116,6 +117,11 @@ bool VpxGameController::StartRuntime(std::string* error, std::function<uint64_t(
   options.engine.dmdWidth = static_cast<uint16_t>(m_dmdWidth);
   options.engine.dmdHeight = static_cast<uint16_t>(m_dmdHeight);
   options.clock = std::move(clock);
+  LoadScoreboard(folder);
+  if (m_hasScoreboard)
+  {
+    options.scoreboardFeed = &m_scoreboardFeed;
+  }
 
   {
     std::lock_guard<std::mutex> lock(m_outputMutex);
@@ -143,6 +149,34 @@ bool VpxGameController::StartRuntime(std::string* error, std::function<uint64_t(
     m_switchQueue.emplace_back(number, closed);
   }
   return true;
+}
+
+// Like ppuc-pinmame: a broken layout is reported, and the game plays without
+// its scoreboard.
+void VpxGameController::LoadScoreboard(const std::string& gameFolder)
+{
+  m_hasScoreboard = false;
+  m_scoreboardLayout = {};
+  m_scoreboardFolder.clear();
+  const std::filesystem::path folder = std::filesystem::path(gameFolder) / "scoreboard";
+  const std::filesystem::path layoutPath = folder / "scoreboard.yaml";
+  if (!IsFile(layoutPath))
+  {
+    return;
+  }
+  std::string error;
+  if (!scoreboard::LoadLayout(layoutPath.string(), &m_scoreboardLayout, &error))
+  {
+    Log(true, "Scoreboard not loaded: " + error);
+    m_scoreboardLayout = {};
+    return;
+  }
+  m_hasScoreboard = true;
+  m_scoreboardFolder = folder.string();
+  m_scoreboardFeed.SetVars(m_scoreboardLayout.playerVarNames, m_scoreboardLayout.ballVarNames);
+  Log(false, "Scoreboard: " + layoutPath.string() + ", " + std::to_string(m_scoreboardLayout.width) + "x" +
+                 std::to_string(m_scoreboardLayout.height) + ", " + std::to_string(m_scoreboardLayout.fields.size()) +
+                 " fields");
 }
 
 bool VpxGameController::Run(std::string* error)

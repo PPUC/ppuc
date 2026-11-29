@@ -15,6 +15,7 @@
 #include "runtime/InterceptorOutputs.h"
 #include "runtime/MachineAdjustments.h"
 #include "runtime/MachineStore.h"
+#include "scoreboard/ScoreboardModel.h"
 
 // What a ROM-less game needs from wherever it runs. ppuc-pinmame drives
 // io-boards; the VPX plugin fills a controller's state tables. Coils and lamps
@@ -90,6 +91,12 @@ class ScriptGameRuntime
     // rules, the assist, the interceptor and the store, so a host that pauses
     // its clock pauses the game. Empty: a steady clock.
     std::function<uint64_t()> clock;
+    // The game's scoreboard, when it has one: what the rules set with
+    // ppuc.scoreboardSet and ppuc.scoreboardCallout goes there, and Tick
+    // publishes the game's facts (scores, ball, players, the layout's
+    // variables) every 20 ms. The host draws it on another thread. Must
+    // outlive the runtime; nullptr: no scoreboard.
+    scoreboard::Feed* scoreboardFeed = nullptr;
     bool debug = false;
   };
 
@@ -130,6 +137,7 @@ class ScriptGameRuntime
   RulesParts Parts();
   uint64_t NowMs() const;
   void ConfigureRules();
+  void PublishScoreboardFacts();
 
   Options m_options;
   ScriptRuntimeHost* m_host = nullptr;
@@ -143,4 +151,7 @@ class ScriptGameRuntime
   std::unique_ptr<ScriptEngine> m_engine;
   std::unique_ptr<GameConfig> m_pendingConfig;
   bool m_gameRunning = false;
+  scoreboard::Facts m_scoreboardFacts;
+  uint64_t m_scoreboardPublishedMs = 0;
+  bool m_scoreboardPublished = false;
 };

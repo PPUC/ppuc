@@ -5,6 +5,7 @@
 #include "game/GameCore.h"
 #include "runtime/GameRulesBridge.h"
 #include "runtime/RulesScripts.h"
+#include "runtime/ScoreboardFacts.h"
 
 // The engine's sinks. ScriptEngine calls them from Update(), i.e. from Tick(),
 // so they run on the runtime's thread.
@@ -114,6 +115,10 @@ void ScriptGameRuntime::ConfigureRules()
   m_rules->SetMachineMemory(&m_store.machineMemory);
   m_rules->SetSwitchReport(&m_store.switchReport);
   m_rules->SetSwitchGroups(m_options.switchGroups);
+  if (m_options.scoreboardFeed != nullptr)
+  {
+    m_rules->SetScoreboardFeed(m_options.scoreboardFeed);
+  }
 
   // The two rules actions the interceptor does not own. Ball search is the
   // host's (a simulated ball does not get stuck), so holding it does nothing.
@@ -157,6 +162,7 @@ bool ScriptGameRuntime::Start(const Options& options, ScriptRuntimeHost& host, s
   Stop();
   m_options = options;
   m_host = &host;
+  m_scoreboardPublished = false;
   error.clear();
 
   if (!LoadMachineBaseConfig(options.gameYaml, options.ioBoardsYaml, true, &m_base, &error))
@@ -305,5 +311,25 @@ void ScriptGameRuntime::Tick()
     ServicePlayfieldAssist(Parts());
   }
   m_outputs.Service(*m_host);
+  PublishScoreboardFacts();
   m_store.Service(m_gameRunning, NowMs(), false);
+}
+
+// Every 20 ms, as ppuc-pinmame does: nobody reads a score faster, and the feed
+// only takes its lock when something differs.
+void ScriptGameRuntime::PublishScoreboardFacts()
+{
+  if (m_options.scoreboardFeed == nullptr)
+  {
+    return;
+  }
+  const uint64_t nowMs = NowMs();
+  if (m_scoreboardPublished && nowMs - m_scoreboardPublishedMs < 20)
+  {
+    return;
+  }
+  m_scoreboardPublished = true;
+  m_scoreboardPublishedMs = nowMs;
+  CollectScoreboardFacts(m_engine->Game(), *m_options.scoreboardFeed, &m_scoreboardFacts);
+  m_options.scoreboardFeed->Publish(m_scoreboardFacts);
 }

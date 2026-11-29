@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "runtime/ScriptGameRuntime.h"
+#include "scoreboard/ScoreboardModel.h"
 
 // A ROM-less PPUC game seen the way a Visual Pinball X table sees a VPinMAME
 // controller: switches in, lamps, solenoids and GI out, as current states and
@@ -82,6 +83,16 @@ class VpxGameController final : public ScriptRuntimeHost
   // returns its id (0 before the first frame). Thread safe.
   unsigned int CopyDmdFrame(std::vector<float>& out) const;
 
+  // ---- The scoreboard ---------------------------------------------------
+  // The game folder's scoreboard/scoreboard.yaml, loaded by Run. A game without
+  // one, or with a broken one (logged), plays without it. Valid from Run until
+  // the next Run; the feed lives as long as this object, so a drawing thread
+  // may hold it until Stop.
+  bool HasScoreboard() const { return m_hasScoreboard; }
+  const scoreboard::Layout& ScoreboardLayout() const { return m_scoreboardLayout; }
+  const std::string& ScoreboardFolder() const { return m_scoreboardFolder; }
+  scoreboard::Feed& ScoreboardFeed() { return m_scoreboardFeed; }
+
   // For tests: runs one tick on the caller's thread instead of the game
   // thread. Only valid when started with RunWithoutThread.
   bool RunWithoutThread(std::string* error, std::function<uint64_t()> clock);
@@ -106,6 +117,7 @@ class VpxGameController final : public ScriptRuntimeHost
   };
 
   bool StartRuntime(std::string* error, std::function<uint64_t()> clock);
+  void LoadScoreboard(const std::string& gameFolder);
   void ThreadMain();
   void DrainSwitches();
   void SetSolenoidLocked(int number, int value) const;
@@ -147,6 +159,11 @@ class VpxGameController final : public ScriptRuntimeHost
   mutable std::mutex m_dmdMutex;
   std::vector<float> m_dmdFrame;
   unsigned int m_dmdFrameId = 0;
+
+  bool m_hasScoreboard = false;
+  scoreboard::Layout m_scoreboardLayout;
+  std::string m_scoreboardFolder;
+  scoreboard::Feed m_scoreboardFeed;
 
   bool m_reportedFatal = false;
 };

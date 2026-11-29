@@ -839,7 +839,9 @@ if(PPUC_BUILD_VPX_PLUGIN)
       src/runtime/MachineAdjustments.cpp
       src/runtime/MachineStore.cpp
       src/runtime/RulesScripts.cpp
+      src/runtime/ScoreboardFacts.cpp
       src/runtime/ScriptGameRuntime.cpp
+      src/scoreboard/ScoreboardYaml.cpp
    )
    add_library(PpucVpxPlugin MODULE
       ${PPUC_GAME_RUNTIME_SOURCES}
@@ -857,6 +859,22 @@ if(PPUC_BUILD_VPX_PLUGIN)
       target_link_libraries(PpucVpxPlugin PRIVATE ${PPUC_LUA_LIBRARY})
    endif()
    target_link_libraries(PpucVpxPlugin PRIVATE ${PPUC_YAML_CPP_LINK_LIBRARY})
+   # The scoreboard on VPX's Backglass window, drawn with SDL3, SDL3_image and
+   # SDL3_ttf. Those are VPX's own: the plugin is linked against the staged
+   # headers and libraries, but finds the ones in VPX at run time (rpath below)
+   # and so shares them with VPX and its plugins, PUP among them. None of them
+   # is copied beside the plugin.
+   if(PPUC_HAVE_SDL3_TTF AND NOT (PLATFORM STREQUAL "win" OR PLATFORM STREQUAL "win-mingw"))
+      target_sources(PpucVpxPlugin PRIVATE
+         src/scoreboard/BurnEffect.cpp
+         src/scoreboard/Scoreboard.cpp
+         src/vpxplugin/ScoreboardPainter.cpp
+      )
+      target_compile_definitions(PpucVpxPlugin PRIVATE PPUC_HAS_SDL3_TTF PPUC_VPX_SCOREBOARD)
+      target_link_libraries(PpucVpxPlugin PRIVATE SDL3 SDL3_image SDL3_ttf)
+   else()
+      message(STATUS "plugin-ppuc: no scoreboard (needs SDL3_ttf)")
+   endif()
    set(PPUC_VPX_PLUGIN_OUTPUT_NAME "plugin-ppuc")
    if(PLATFORM STREQUAL "win" AND ARCH STREQUAL "x64")
       set(PPUC_VPX_PLUGIN_OUTPUT_NAME "plugin-ppuc64")
@@ -868,10 +886,16 @@ if(PPUC_BUILD_VPX_PLUGIN)
    )
    if(PLATFORM STREQUAL "macos")
       # A MODULE library is a .so on macOS; plugin.cfg names .dylib, as every
-      # other plugin does. The libraries it needs sit beside it.
-      set_target_properties(PpucVpxPlugin PROPERTIES SUFFIX ".dylib" INSTALL_RPATH "@loader_path")
+      # other plugin does. yaml-cpp sits beside it; SDL is VPX's: in the app
+      # bundle's Frameworks, seen from Contents/PlugIns/ppuc as VPX's own
+      # plugins see it, or from the executable for a plugin in a plugins
+      # folder of its own (VPX's -PrefPath).
+      set_target_properties(PpucVpxPlugin PROPERTIES SUFFIX ".dylib"
+         INSTALL_RPATH "@loader_path;@loader_path/../../Frameworks;@executable_path/../Frameworks;@executable_path")
    elseif(NOT PLATFORM STREQUAL "win" AND NOT PLATFORM STREQUAL "win-mingw")
-      set_target_properties(PpucVpxPlugin PROPERTIES INSTALL_RPATH "$ORIGIN")
+      # VPX keeps its libraries beside the executable, the plugins in
+      # plugins/<name>/ below it.
+      set_target_properties(PpucVpxPlugin PROPERTIES INSTALL_RPATH "$ORIGIN;$ORIGIN/../..")
    endif()
    set(PPUC_VPX_PLUGIN_DIR "${CMAKE_BINARY_DIR}/plugins/ppuc")
    add_custom_command(TARGET PpucVpxPlugin POST_BUILD
@@ -941,6 +965,12 @@ if(PPUC_BUILD_TESTS)
       )
       target_include_directories(ppuc_vpx_plugin_smoke PRIVATE ${PPUC_INCLUDE_DIRS})
       target_link_libraries(ppuc_vpx_plugin_smoke PRIVATE vpxhost::vpxhost)
+      # The plugin draws its scoreboard with VPX's SDL, which it finds through
+      # the executable's rpath; here that is the staged SDL.
+      set_target_properties(ppuc_vpx_plugin_smoke PROPERTIES
+         BUILD_WITH_INSTALL_RPATH TRUE
+         INSTALL_RPATH "${CMAKE_CURRENT_SOURCE_DIR}/third-party/runtime-libs/${PLATFORM}-${ARCH}"
+      )
       add_dependencies(ppuc_vpx_plugin_smoke PpucVpxPlugin)
       add_test(NAME ppuc_vpx_plugin_smoke
          COMMAND ppuc_vpx_plugin_smoke "${CMAKE_BINARY_DIR}/plugins")
@@ -1005,7 +1035,9 @@ if(PPUC_BUILD_TESTS)
       src/runtime/MachineAdjustments.cpp
       src/runtime/MachineStore.cpp
       src/runtime/RulesScripts.cpp
+      src/runtime/ScoreboardFacts.cpp
       src/runtime/ScriptGameRuntime.cpp
+      src/scoreboard/ScoreboardYaml.cpp
       src/vpxplugin/SideLoad.cpp
       src/vpxplugin/VpxGameController.cpp
       ${PPUC_LUA_SOURCES}

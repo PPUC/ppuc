@@ -247,3 +247,38 @@ TEST_CASE("on a machine, the game's numbers are checked against its wiring")
   CHECK_FALSE(runtime.Start(options, host, error));
   CHECK(error.find("emGame.trough.switches references switch 32") != std::string::npos);
 }
+
+TEST_CASE("with a scoreboard feed, the game's facts and what the rules set reach it")
+{
+  GameFolder folder;
+  folder.WriteRules("function ppuc.onGameStart(players) ppuc.scoreboardSet('mode', 'Showdown') end\n");
+  Host host;
+  scoreboard::Feed feed;
+  ScriptGameRuntime::Options options = folder.Options();
+  options.scoreboardFeed = &feed;
+  ScriptGameRuntime runtime;
+  std::string error;
+  REQUIRE_MESSAGE(runtime.Start(options, host, error), error);
+
+  runtime.OnSwitch(32, 1);
+  TickFor(runtime, folder, 600);
+  scoreboard::Snapshot snapshot;
+  REQUIRE(feed.ReadIfNewer(UINT64_MAX, &snapshot));
+  CHECK(snapshot.facts.hasGame);
+  CHECK_FALSE(snapshot.facts.inGame);
+  CHECK(snapshot.facts.freePlay);
+
+  runtime.OnSwitch(13, 1);
+  runtime.OnSwitch(13, 0);
+  TickFor(runtime, folder, 40);  // at most 20 ms until the next publish
+  REQUIRE(feed.ReadIfNewer(snapshot.version, &snapshot));
+  CHECK(snapshot.facts.inGame);
+  CHECK(snapshot.facts.players == 1);
+  CHECK(snapshot.facts.current == 1);
+  CHECK(snapshot.facts.ball == 1);
+  CHECK(snapshot.values["mode"] == "Showdown");
+
+  // Nothing changed: nothing new for the drawing thread.
+  TickFor(runtime, folder, 100);
+  CHECK_FALSE(feed.ReadIfNewer(snapshot.version, &snapshot));
+}

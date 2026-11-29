@@ -1,0 +1,186 @@
+#include "vpxplugin/ScoreboardPainter.h"
+
+#include <algorithm>
+#include <chrono>
+#include <cstring>
+
+#include "SDL3/SDL.h"
+#include "scoreboard/Scoreboard.h"
+
+namespace
+{
+uint64_t SteadyMs()
+{
+  return static_cast<uint64_t>(
+      std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch())
+          .count());
+}
+
+// How often the thread looks at the feed. The game publishes every 20 ms; a
+// moving callout is drawn at about 60 frames a second.
+constexpr auto kFramePeriod = std::chrono::milliseconds(16);
+}  // namespace
+
+ScoreboardPainter::ScoreboardPainter(LogFn log) : m_log(std::move(log)) {}
+
+ScoreboardPainter::~ScoreboardPainter() { Stop(); }
+
+void ScoreboardPainter::Log(bool error, const std::string& message) const
+{
+  if (m_log)
+  {
+    m_log(error, message);
+  }
+}
+
+void ScoreboardPainter::Start(const scoreboard::Layout& layout, const std::string& folder, scoreboard::Feed& feed)
+{
+  Stop();
+  m_width = layout.width;
+  m_height = layout.height;
+  {
+    std::lock_guard<std::mutex> lock(m_frameMutex);
+    m_ready.clear();
+    m_hasNewFrame = false;
+  }
+  {
+    std::lock_guard<std::mutex> lock(m_wakeMutex);
+    m_stop = false;
+  }
+  m_thread = std::thread(&ScoreboardPainter::ThreadMain, this, layout, folder, &feed);
+}
+
+void ScoreboardPainter::Stop()
+{
+  if (!m_thread.joinable())
+  {
+    return;
+  }
+  {
+    std::lock_guard<std::mutex> lock(m_wakeMutex);
+    m_stop = true;
+  }
+  m_wake.notify_all();
+  m_thread.join();
+}
+
+bool ScoreboardPainter::TakeFrame(std::vector<uint8_t>& frame)
+{
+  std::lock_guard<std::mutex> lock(m_frameMutex);
+  if (!m_hasNewFrame)
+  {
+    return false;
+  }
+  frame.swap(m_ready);
+  m_hasNewFrame = false;
+  return true;
+}
+
+void ScoreboardPainter::ThreadMain(scoreboard::Layout layout, std::string folder, scoreboard::Feed* feed)
+{
+  const int w = layout.width;
+  const int h = layout.height;
+  // The board's textures belong to this renderer, and so to this thread.
+  SDL_Surface* surface = SDL_CreateSurface(w, h, SDL_PIXELFORMAT_RGBA32);
+  SDL_Renderer* renderer = surface != nullptr ? SDL_CreateSoftwareRenderer(surface) : nullptr;
+  if (renderer == nullptr)
+  {
+    Log(true, std::string("Scoreboard not shown: no software renderer: ") + SDL_GetError());
+    if (surface != nullptr)
+    {
+      SDL_DestroySurface(surface);
+    }
+    return;
+  }
+
+  {
+    scoreboard::Board board;
+    std::string error;
+    if (!board.Load(layout, folder, renderer, &error))
+    {
+      Log(true, "Scoreboard not shown: " + error);
+    }
+    else
+    {
+      scoreboard::Snapshot snapshot;
+      snapshot.version = UINT64_MAX;  // differs from any feed: the first pass draws
+      std::vector<scoreboard::Callout> callouts;
+      std::vector<uint8_t> back;
+      bool first = true;
+      // What drawing costs, said every 30 s while the board changes.
+      uint64_t statsSinceMs = SteadyMs();
+      unsigned int statsFrames = 0;
+      uint64_t statsTotalUs = 0;
+      uint64_t statsMaxUs = 0;
+      for (;;)
+      {
+        const uint64_t nowMs = SteadyMs();
+        const bool changed = feed->ReadIfNewer(snapshot.version, &snapshot);
+        const bool newCallouts = feed->HasCallouts();
+        // Nothing else on the board moves: a picture that did not change is
+        // one VPX already has.
+        if (changed || newCallouts || board.Animating(nowMs) || first)
+        {
+          feed->TakeCallouts(&callouts);
+          for (const scoreboard::Callout& callout : callouts)
+          {
+            board.StartCallout(callout, nowMs);
+          }
+          const auto started = std::chrono::steady_clock::now();
+          SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255);
+          SDL_RenderClear(renderer);
+          board.Draw(w, h, snapshot, true, nowMs);
+          SDL_FlushRenderer(renderer);
+
+          back.resize(static_cast<size_t>(w) * h * 4);
+          const auto* src = static_cast<const uint8_t*>(surface->pixels);
+          const size_t row = static_cast<size_t>(w) * 4;
+          for (int y = 0; y < h; ++y)
+          {
+            std::memcpy(back.data() + y * row, src + static_cast<size_t>(y) * surface->pitch, row);
+          }
+          {
+            std::lock_guard<std::mutex> lock(m_frameMutex);
+            back.swap(m_ready);
+            m_hasNewFrame = true;
+          }
+          const uint64_t us = static_cast<uint64_t>(
+              std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now() - started)
+                  .count());
+          if (first)
+          {
+            first = false;
+            Log(false, "Scoreboard: " + std::to_string(w) + "x" + std::to_string(h) + ", first frame drawn in " +
+                           std::to_string(us / 1000) + " ms, " + std::to_string(board.GlyphCount()) + " glyphs");
+          }
+          else
+          {
+            ++statsFrames;
+            statsTotalUs += us;
+            statsMaxUs = std::max(statsMaxUs, us);
+          }
+        }
+        if (statsFrames > 0 && nowMs - statsSinceMs >= 30'000)
+        {
+          Log(false, "Scoreboard: " + std::to_string(statsFrames) + " frames in the last " +
+                         std::to_string((nowMs - statsSinceMs) / 1000) + " s, " +
+                         std::to_string(statsTotalUs / statsFrames / 1000) + " ms each on average, " +
+                         std::to_string(statsMaxUs / 1000) + " ms at most");
+          statsSinceMs = nowMs;
+          statsFrames = 0;
+          statsTotalUs = 0;
+          statsMaxUs = 0;
+        }
+
+        std::unique_lock<std::mutex> lock(m_wakeMutex);
+        if (m_wake.wait_for(lock, kFramePeriod, [this] { return m_stop; }))
+        {
+          break;
+        }
+      }
+    }
+    board.Unload();
+  }
+  SDL_DestroyRenderer(renderer);
+  SDL_DestroySurface(surface);
+}
