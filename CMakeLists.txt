@@ -905,6 +905,7 @@ if(PPUC_BUILD_TESTS)
       src/ScriptObject.cpp
       src/SegmentDigitDecode.cpp
       src/Uf2Image.cpp
+      src/ScriptEngine.cpp
       src/dmd/DmdCanvas.cpp
       src/dmd/DmdDefaultScreen.cpp
       src/dmd/DmdRenderer.cpp
@@ -917,6 +918,7 @@ if(PPUC_BUILD_TESTS)
       src/runtime/MachineAdjustments.cpp
       src/runtime/MachineStore.cpp
       src/runtime/RulesScripts.cpp
+      src/runtime/ScriptGameRuntime.cpp
       ${PPUC_LUA_SOURCES}
       tests/main.cpp
       tests/GameFixture.h
@@ -958,6 +960,7 @@ if(PPUC_BUILD_TESTS)
       tests/test_game_rules_bridge.cpp
       tests/test_rules_scripts.cpp
       tests/test_machine_adjustments.cpp
+      tests/test_script_game_runtime.cpp
    )
 
    target_include_directories(ppuc_tests PRIVATE ${PPUC_INCLUDE_DIRS} tests)

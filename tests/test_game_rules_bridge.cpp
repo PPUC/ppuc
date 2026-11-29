@@ -133,7 +133,7 @@ TEST_CASE("the assist step routes its pulses through the interceptor and its eve
   // A warning hit: held back from the engine, reported to the rules.
   CHECK_FALSE(assist.ProcessSwitch(14, 1).forwardToEngine);
   b.said.clear();
-  ServicePlayfieldAssist(assist, mutex, outputs, sink, &b.rules, nullptr);
+  ServicePlayfieldAssist(RulesParts{&b.rules, &assist, &mutex, &outputs, &sink, nullptr});
   REQUIRE(b.said.size() == 1);
   CHECK(b.said[0] == "onTiltWarning:1,1,1");
   // The warning lamp went out as an engine lamp, through the interceptor.
@@ -141,5 +141,70 @@ TEST_CASE("the assist step routes its pulses through the interceptor and its eve
   CHECK(sink.out.front() == std::make_tuple('L', 60, uint8_t{1}));
 
   // With no rules and no game attached the step still runs.
-  ServicePlayfieldAssist(assist, mutex, outputs, sink, nullptr, nullptr);
+  ServicePlayfieldAssist(RulesParts{nullptr, &assist, &mutex, &outputs, &sink, nullptr});
+  ServicePlayfieldAssist(RulesParts{});
+}
+
+TEST_CASE("a switch reaches the engine only if the assist and the rules both let it")
+{
+  ppuc_test::TempLua script(R"(
+    function ppuc.onSwitchChanged(number, state)
+      if number == 30 then ppuc.suppressSwitch(30) end
+    end
+  )");
+  LuaRulesEngine rules;
+  std::string error;
+  REQUIRE_MESSAGE(rules.LoadScript(script.path(), error), error);
+
+  PlayfieldAssist assist;
+  uint64_t nowMs = 10'000;
+  assist.SetClock([&] { return nowMs; });
+  TiltAssistConfig tilt;
+  tilt.switches = {14};
+  assist.SetTiltConfig(tilt);
+  assist.SetCurrentPlayer(1);
+  assist.OnBallStart(1);
+  assist.SetPlayActive(true);
+  std::mutex mutex;
+
+  const RulesParts parts{&rules, &assist, &mutex, nullptr, nullptr, nullptr};
+  CHECK(ProcessSwitchForRules(parts, 25, 1));
+  CHECK_FALSE(ProcessSwitchForRules(parts, 30, 1));   // the rules suppressed it
+  CHECK_FALSE(ProcessSwitchForRules(parts, 14, 1));   // a tilt warning
+  CHECK_FALSE(ProcessSwitchForRules(parts, 205, 1));  // an io-boards custom switch
+  CHECK(ProcessSwitchForRules(parts, 243, 1));        // a ROM's negative switch
+  CHECK(ProcessSwitchForRules(RulesParts{}, 25, 1));  // nothing attached: straight through
+}
+
+TEST_CASE("ball, player and game state reach the rules and the assist")
+{
+  ppuc_test::TempLua script(R"(
+    function ppuc.onRulesUpdate()
+      ppuc.speech(tostring(ppuc.currentBall()) .. "/" .. tostring(ppuc.currentPlayer()) .. "/" ..
+                  tostring(ppuc.attractMode()))
+    end
+  )");
+  LuaRulesEngine rules;
+  std::vector<std::string> said;
+  rules.SetSpeechCallback([&](const std::string& text) { said.push_back(text); });
+  std::string error;
+  REQUIRE_MESSAGE(rules.LoadScript(script.path(), error), error);
+
+  PlayfieldAssist assist;
+  std::mutex mutex;
+  const RulesParts parts{&rules, &assist, &mutex, nullptr, nullptr, nullptr};
+
+  NoteGameRunning(parts, true);
+  NoteCurrentPlayer(parts, 2);
+  NoteCurrentBall(parts, 3);
+  NoteBallInPlay(parts, true);
+  rules.Update();
+  REQUIRE_FALSE(said.empty());
+  CHECK(said.back() == "3/2/false");
+  CHECK(assist.GetCurrentPlayer() == 2);
+
+  NoteGameRunning(parts, false);
+  NoteCurrentBall(parts, 0);
+  rules.Update();
+  CHECK(said.back() == "0/2/true");
 }

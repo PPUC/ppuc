@@ -65,3 +65,19 @@ bool CollectRulesScripts(const std::string& path, std::vector<std::string>& scri
   error = "Rules path is not a file or directory";
   return false;
 }
+
+bool ResolveGameFilePath(const std::string& gameDir, const std::string& relative, std::string* absolute)
+{
+  const std::filesystem::path path(relative);
+  bool inside = !gameDir.empty() && !path.empty() && path.is_relative() && !path.has_root_name();
+  for (const std::filesystem::path& part : path)
+  {
+    inside = inside && part != "..";
+  }
+  if (!inside)
+  {
+    return false;
+  }
+  *absolute = (std::filesystem::path(gameDir) / path).string();
+  return true;
+}

@@ -18,3 +18,9 @@ bool IsOperatingSystemMetadata(const std::filesystem::path& path);
 // is empty, is neither a file nor a directory, or is a directory without a
 // single .lua file.
 bool CollectRulesScripts(const std::string& path, std::vector<std::string>& scripts, std::string& error);
+
+// A file the rules name, relative to the game folder, and only inside it: a
+// rules file is content from a config tool, and nothing in it should reach the
+// rest of the file system. False for an absolute path, a root name or any
+// "..".
+bool ResolveGameFilePath(const std::string& gameDir, const std::string& relative, std::string* absolute);

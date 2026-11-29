@@ -5,6 +5,7 @@
 #include <cstdio>
 
 #include "LuaRulesEngine.h"
+#include "game/GameConfigYaml.h"
 
 namespace
 {
@@ -45,6 +46,38 @@ void DefineFlag(Adjustments& adjustments, const char* name, const char* label, c
   }
 }
 }  // namespace
+
+bool LoadMachineBaseConfig(const std::string& ioBoardsYaml, bool romLess, MachineBaseConfig* base, std::string* error)
+{
+  *base = MachineBaseConfig{};
+  if (romLess && !LoadGameConfigFromYaml(ioBoardsYaml, &base->game, error))
+  {
+    return false;
+  }
+  base->hasGameConfig = romLess && base->game.enabled;
+
+  // Tilt warnings and ball save are loaded for BOTH engines. Giving an
+  // early-electronic ROM features it never had is much of the point.
+  if (!LoadPlayfieldAssistFromYaml(ioBoardsYaml, &base->tilt, &base->ballSave, error))
+  {
+    return false;
+  }
+  base->playfieldAssist = !base->tilt.switches.empty() || !base->tilt.slamSwitches.empty() || base->ballSave.enabled;
+  return true;
+}
+
+void LogPlayfieldAssist(const TiltAssistConfig& tilt, const BallSaveConfig& ballSave)
+{
+  if (!tilt.switches.empty())
+  {
+    printf("Tilt: %zu switch(es), %u warning(s), %u ms swing filter, %u ms blanking after a warning\n",
+           tilt.switches.size(), tilt.warnings, tilt.debounceMs, tilt.warningBlankingMs);
+  }
+  if (ballSave.enabled)
+  {
+    printf("Ball save: %u ms, starting on %s\n", ballSave.durationMs, BallSaveStartName(ballSave.startOn));
+  }
+}
 
 void DefineMachineAdjustments(Adjustments& adjustments, const MachineBaseConfig& base)
 {

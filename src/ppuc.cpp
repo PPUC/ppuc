@@ -786,15 +786,35 @@ static void DriveSolenoid(PPUC* controller, int number, uint8_t state)
 
 // The boards, as the interceptor sees them. Coils go through DriveSolenoid so
 // the coil monitor and the bench see what the boards are told.
+//
+// Reads pPpuc when called: one instance serves the whole run, so the shared
+// runtime code can keep a pointer to it.
 struct PpucInterceptorSink final : InterceptorOutputs::Sink
 {
-  explicit PpucInterceptorSink(PPUC* c) : controller(c) {}
-  void DriveSolenoid(int number, uint8_t state) const override { ::DriveSolenoid(controller, number, state); }
-  void SetLamp(int number, uint8_t state) const override { controller->SetLampState(number, state); }
-  PPUC* controller;
+  void DriveSolenoid(int number, uint8_t state) const override { ::DriveSolenoid(pPpuc, number, state); }
+  void SetLamp(int number, uint8_t state) const override { pPpuc->SetLampState(number, state); }
 };
 
+const PpucInterceptorSink g_ppucSink{};
 InterceptorOutputs g_interceptorOutputs;
+
+// The rules, the assist, the interceptor and the game as the shared runtime
+// code sees them (runtime/GameRulesBridge.h). Built from this process's
+// globals on each call, so it always reflects what is set up by then.
+static RulesParts CurrentRulesParts()
+{
+  RulesParts parts;
+  parts.rules = pLuaRulesEngine.get();
+  if (g_playfieldAssistEnabled)
+  {
+    parts.assist = &g_playfieldAssist;
+    parts.assistMutex = &g_playfieldAssistMutex;
+  }
+  parts.outputs = &g_interceptorOutputs;
+  parts.sink = &g_ppucSink;
+  parts.game = g_pGameCore;
+  return parts;
+}
 
 static uint64_t CurrentUnixMs()
 {
@@ -3496,7 +3516,7 @@ static void FireSelectedTestOutput()
     {
         const BenchOutputStep& step = g_serviceTest.steps[index];
         printf("PPUC: test firing %s (%d)\n", step.description.c_str(), step.number);
-        g_interceptorOutputs.PulseCoil(PpucInterceptorSink(pPpuc), step.number, static_cast<uint32_t>(std::max(1, step.onDurationMs)));
+        g_interceptorOutputs.PulseCoil(g_ppucSink, step.number, static_cast<uint32_t>(std::max(1, step.onDurationMs)));
         MonitorEntry& row = g_serviceTest.rows[index];
         row.lastActivationMs = SDL_GetTicks();
         row.lastChangeMs = row.lastActivationMs;
@@ -4094,7 +4114,7 @@ static void FireSelectedCoil()
     printf("PPUC: monitor firing coil %d (%s)\n", entry.number, entry.description.c_str());
     // Through the interceptor, so the pulse behaves exactly like one a rule
     // asks for: the engine's own state for this coil is restored afterwards.
-    g_interceptorOutputs.PulseCoil(PpucInterceptorSink(pPpuc), entry.number, TestPulseMsFor(entry.type));
+    g_interceptorOutputs.PulseCoil(g_ppucSink, entry.number, TestPulseMsFor(entry.type));
 }
 
 static void CloseOverlay()
@@ -8087,7 +8107,7 @@ struct PpucEngineHost final : GameEngineHost
   // event would announce a game over into an attract screen.
   void OnCoilStateSync(uint16_t number, uint8_t state) override
   {
-    g_interceptorOutputs.ApplyEngineCoil(PpucInterceptorSink(pPpuc), number, state, true);
+    g_interceptorOutputs.ApplyEngineCoil(g_ppucSink, number, state, true);
 
     for (const PPUCCoilGiMapping& mapping : pPpuc->GetCoilGiMappings())
     {
@@ -8118,7 +8138,7 @@ struct PpucEngineHost final : GameEngineHost
       driveCoil = pLuaRulesEngine->ProcessCoilState(number, state).forwardToBoard;
     }
 
-    g_interceptorOutputs.ApplyEngineCoil(PpucInterceptorSink(pPpuc), number, state, driveCoil);
+    g_interceptorOutputs.ApplyEngineCoil(g_ppucSink, number, state, driveCoil);
 
     for (const PPUCCoilGiMapping& mapping : pPpuc->GetCoilGiMappings())
     {
@@ -8178,16 +8198,8 @@ struct PpucEngineHost final : GameEngineHost
       QueueTransliteRender(RenderCommand::RENDER_ATTRACT);
     }
 
-    if (pLuaRulesEngine)
-    {
-      pLuaRulesEngine->SetAttractMode(!gameRunning);
-      // The ball and the player are not set here. They belong to whichever
-      // engine reports them, and forcing them from this side left two writers
-      // for one pair of values: the engine's cache could not see what this did,
-      // so a game starting with the same player number as the last one looked
-      // unchanged and the rules kept the zeros. PluginEngine reports zeros for
-      // attract itself now, which is the same outcome from one place.
-    }
+    // PluginEngine reports zeros for ball and player in attract itself.
+    NoteGameRunning(CurrentRulesParts(), gameRunning);
   }
 
   void OnBallInPlayChanged(bool inPlay) override
@@ -8196,13 +8208,7 @@ struct PpucEngineHost final : GameEngineHost
     // On at once; off once the ball has stayed ended for a moment, which the
     // switch thread's Update() delivers.
     ApplyBoardFlipperChange(pPpuc, g_boardFlipperGate.SetBallInPlay(inPlay, BoardFlipperGateNowMs()));
-    if (g_playfieldAssistEnabled)
-    {
-      // Neither feature should act in attract, nor while the ROM has the
-      // flippers off between balls or after a tilt.
-      std::lock_guard<std::mutex> lock(g_playfieldAssistMutex);
-      g_playfieldAssist.SetPlayActive(inPlay);
-    }
+    NoteBallInPlay(CurrentRulesParts(), inPlay);
   }
 
   void OnRunStateChanged(int state) override
@@ -8301,40 +8307,14 @@ struct PpucEngineHost final : GameEngineHost
     // value was never reported again", which is the exact conclusion this line
     // exists to prevent somebody drawing.
     fflush(stdout);
-    if (pLuaRulesEngine)
-    {
-      pLuaRulesEngine->SetCurrentBall(ball);
-    }
-    // Drives the per-ball reset of warnings and the ball-save arming, in both
-    // engines: under PinMAME this comes from the NVRAM tracking poll, under
-    // GameCore from the ball number it owns. Ball 0 means no game in progress.
-    if (g_playfieldAssistEnabled)
-    {
-      std::lock_guard<std::mutex> lock(g_playfieldAssistMutex);
-      if (ball == 0)
-      {
-        g_playfieldAssist.OnBallEnd();
-      }
-      else
-      {
-        g_playfieldAssist.OnBallStart(ball);
-      }
-    }
+    NoteCurrentBall(CurrentRulesParts(), ball);
   }
 
   void OnCurrentPlayerChanged(uint8_t player) override
   {
     printf("Player: %u\n", static_cast<unsigned>(player));
     fflush(stdout);
-    if (pLuaRulesEngine)
-    {
-      pLuaRulesEngine->SetCurrentPlayer(player);
-    }
-    if (g_playfieldAssistEnabled)
-    {
-      std::lock_guard<std::mutex> lock(g_playfieldAssistMutex);
-      g_playfieldAssist.SetCurrentPlayer(player);
-    }
+    NoteCurrentPlayer(CurrentRulesParts(), player);
   }
 
   void OnLogMessage(bool error, const char* message) override
@@ -8342,26 +8322,6 @@ struct PpucEngineHost final : GameEngineHost
     PrintFlushedLogLine(error ? "ERROR: " : "INFO: ", message);
   }
 };
-
-// The event table and the assist step are shared with the VPX plugin; see
-// runtime/GameRulesBridge.h. These wrappers hand them this process's globals.
-static void DispatchGameEventToRules(const GameEvent& event)
-{
-  if (pLuaRulesEngine != nullptr)
-  {
-    ::DispatchGameEventToRules(*pLuaRulesEngine, event);
-  }
-}
-
-static void ServicePlayfieldAssist(GameEngine* /*pEngine*/)
-{
-  if (!g_playfieldAssistEnabled)
-  {
-    return;
-  }
-  ServicePlayfieldAssist(g_playfieldAssist, g_playfieldAssistMutex, g_interceptorOutputs, PpucInterceptorSink(pPpuc),
-                         pLuaRulesEngine.get(), g_pGameCore);
-}
 
 #ifndef PPUC_USE_KMSDMD
 // The newest frame the virtual DMD was given, kept so it can be put back.
@@ -8598,29 +8558,15 @@ static void HandleSwitchOnSwitchThread(GameEngine* pEngine, BallSearchRunner& ba
   }
   NoteBallSearchSwitchUpdate(pPpuc, ballSearchRunner, number, newSwitchState, ballSearchDelayMs);
 
-  // Tilt warnings and ball save decide first: a warning hit and a saved
-  // drain must never reach the engine at all, under either engine.
-  PlayfieldAssist::SwitchDecision assistDecision;
-  if (g_playfieldAssistEnabled)
+  // Tilt warnings, ball save and the rules decide whether the engine sees it
+  // at all, under either engine.
+  const bool forward = ProcessSwitchForRules(CurrentRulesParts(), number, newSwitchState);
+  if (pLuaRulesEngine && pLuaRulesEngine->HasFatalError())
   {
-    std::lock_guard<std::mutex> lock(g_playfieldAssistMutex);
-    assistDecision = g_playfieldAssist.ProcessSwitch(number, newSwitchState);
+    printf("Lua rules error: %s\n", pLuaRulesEngine->GetFatalError().c_str());
+    running = false;
   }
-
-  LuaRulesEngine::SwitchProcessResult switchProcess;
-  if (pLuaRulesEngine)
-  {
-    switchProcess = pLuaRulesEngine->ProcessSwitchState(number, newSwitchState);
-    if (pLuaRulesEngine->HasFatalError())
-    {
-      printf("Lua rules error: %s\n", pLuaRulesEngine->GetFatalError().c_str());
-      running = false;
-    }
-  }
-
-  // Switches between 200 and 240 are custom switches within the io-boards which should not be sent to
-  // pinmame. Switches above 240 will become negative values, for example 243 => -3.
-  if (assistDecision.forwardToEngine && switchProcess.forwardToCpu && (number < 200 || number > 241))
+  if (forward)
   {
     SendSwitchToEngine(pEngine, number, newSwitchState);
   }
@@ -8657,7 +8603,7 @@ static void PollEngineOutputs(GameEngine* pEngine, std::vector<GameEngineOutputC
       pMediaPluginHost->QueueEvent('L', lampNo, lampState);
     }
 
-    g_interceptorOutputs.ApplyEngineLamp(PpucInterceptorSink(pPpuc), static_cast<int>(lampNo), lampState);
+    g_interceptorOutputs.ApplyEngineLamp(g_ppucSink, static_cast<int>(lampNo), lampState);
 
     if (pLuaRulesEngine)
     {
@@ -8950,9 +8896,9 @@ static void RunSwitchThread(GameEngine* pEngine, BallSearchRunner& ballSearchRun
 
     if (ready)
     {
-      ServicePlayfieldAssist(pEngine);
+      ServicePlayfieldAssist(CurrentRulesParts());
     }
-    g_interceptorOutputs.Service(PpucInterceptorSink(pPpuc));
+    g_interceptorOutputs.Service(g_ppucSink);
     stallWatch.Phase("outputs");
   }
 }
@@ -9989,20 +9935,21 @@ int main(int argc, char** argv)
   // Parsed here rather than at engine construction because the tilt inhibit
   // switch has to reach libppuc before Connect(): it is sent to the boards as a
   // config topic during session setup.
-  GameConfig g_gameConfig;
-  if (useScriptEngine)
+  //
+  // The tilt and ball save blocks are read with it, for both engines.
+  MachineBaseConfig machineBase;
   {
-    std::string gameConfigError;
-    if (!LoadGameConfigFromYaml(config_file, &g_gameConfig, &gameConfigError))
+    std::string machineConfigError;
+    if (!LoadMachineBaseConfig(config_file, useScriptEngine, &machineBase, &machineConfigError))
     {
-      printf("%s\n", gameConfigError.c_str());
+      printf("%s\n", machineConfigError.c_str());
       return 1;
     }
-
-    if (g_gameConfig.tilt.inhibitSwitch != 0)
-    {
-      pPpuc->SetTiltSwitch(static_cast<uint8_t>(g_gameConfig.tilt.inhibitSwitch));
-    }
+  }
+  GameConfig g_gameConfig = machineBase.game;
+  if (useScriptEngine && g_gameConfig.tilt.inhibitSwitch != 0)
+  {
+    pPpuc->SetTiltSwitch(static_cast<uint8_t>(g_gameConfig.tilt.inhibitSwitch));
   }
 
   g_configFilePath = config_file != nullptr ? config_file : "";
@@ -10051,40 +9998,17 @@ int main(int argc, char** argv)
     g_benchOn.store(true, std::memory_order_release);
   }
 
-  // Tilt warnings and ball save are loaded for BOTH engines. Giving an
-  // early-electronic ROM features it never had is much of the point.
+  // Tilt warnings and ball save, for BOTH engines. Giving an early-electronic
+  // ROM features it never had is much of the point.
+  g_playfieldAssistEnabled = machineBase.playfieldAssist;
+  if (g_playfieldAssistEnabled)
   {
-    TiltAssistConfig tiltAssist;
-    BallSaveConfig ballSave;
-    std::string assistError;
-    if (!LoadPlayfieldAssistFromYaml(config_file, &tiltAssist, &ballSave, &assistError))
-    {
-      printf("%s\n", assistError.c_str());
-      return 1;
-    }
-
-    g_playfieldAssistEnabled =
-          !tiltAssist.switches.empty() || !tiltAssist.slamSwitches.empty() || ballSave.enabled;
-    if (g_playfieldAssistEnabled)
-    {
-      g_playfieldAssist.SetTiltConfig(tiltAssist);
-      g_playfieldAssist.SetBallSaveConfig(ballSave);
-
-      if (!tiltAssist.switches.empty())
-      {
-        printf("Tilt: %zu switch(es), %u warning(s), %u ms swing filter, %u ms blanking after a warning\n",
-               tiltAssist.switches.size(), tiltAssist.warnings, tiltAssist.debounceMs,
-               tiltAssist.warningBlankingMs);
-      }
-      if (ballSave.enabled)
-      {
-        printf("Ball save: %u ms, starting on %s\n", ballSave.durationMs,
-               BallSaveStartName(g_playfieldAssist.GetBallSaveConfig().startOn));
-      }
-    }
-    g_baseTiltAssist = tiltAssist;
-    g_baseBallSave = ballSave;
+    g_playfieldAssist.SetTiltConfig(machineBase.tilt);
+    g_playfieldAssist.SetBallSaveConfig(machineBase.ballSave);
+    LogPlayfieldAssist(machineBase.tilt, g_playfieldAssist.GetBallSaveConfig());
   }
+  g_baseTiltAssist = machineBase.tilt;
+  g_baseBallSave = machineBase.ballSave;
 
   // The coin door buttons: [Runtime] CoinDoorButtons, else what the platform's
   // door has. Without them ENTER cannot open the tools; SPACE still does.
@@ -10110,7 +10034,7 @@ int main(int argc, char** argv)
   // the machine adjustments into the configuration before anything uses it.
   g_romServiceMenuAvailable = !useScriptEngine && g_coinDoor.Buttons().numbers[CoinDoorButtons::Enter] != 0;
   g_baseGameConfig = g_gameConfig;
-  g_hasGameConfig = useScriptEngine && g_gameConfig.enabled;
+  g_hasGameConfig = machineBase.hasGameConfig;
   SetUpMachineState();
   DefineMachineAdjustments();
   g_gameConfig = ApplyMachineAdjustments(true);
@@ -10781,7 +10705,7 @@ int main(int argc, char** argv)
         {
           if (pPpuc != nullptr)
           {
-            g_interceptorOutputs.HandleAction(PpucInterceptorSink(pPpuc), action);
+            g_interceptorOutputs.HandleAction(g_ppucSink, action);
           }
         });
     // A path relative to the game folder, and only inside it: a rules file is
@@ -10794,13 +10718,8 @@ int main(int argc, char** argv)
           {
             return false;
           }
-          const std::filesystem::path relative(file);
-          bool inside = !relative.empty() && relative.is_relative() && !relative.has_root_name();
-          for (const std::filesystem::path& part : relative)
-          {
-            inside = inside && part != "..";
-          }
-          if (!inside)
+          std::string path;
+          if (!ResolveGameFilePath(opt_game_folder, file, &path))
           {
             printf("PPUC: playSound: '%s' is not a path inside the game folder\n", file.c_str());
             return false;
@@ -10810,7 +10729,6 @@ int main(int argc, char** argv)
           // thread, holding the rules' lock that the other one waits for. So
           // "true" means the sound was asked for, and a file that cannot be
           // played is reported when the main thread finds out.
-          const std::string path = (std::filesystem::path(opt_game_folder) / relative).string();
           return g_mainThreadTasks.Post(
               [path]()
               {
@@ -11220,16 +11138,9 @@ int main(int argc, char** argv)
     scriptOptions.dmdHeight = opt_virtual_dmd_hd ? 64 : 32;
     scriptOptions.debug = opt_debug;
 
-    ScriptEngine::MachineIo machineIo;
-    // Routed through the interceptor rather than straight to libppuc, so a Lua
-    // rule can override a GameCore-driven output the same way it can override a
-    // PinMAME-driven one.
-    machineIo.pulseCoil = [](int number, uint32_t durationMs)
-    { g_interceptorOutputs.PulseCoil(PpucInterceptorSink(pPpuc), number, durationMs); };
-    machineIo.setCoil = [](int number, uint8_t state)
-    { g_interceptorOutputs.ApplyEngineCoil(PpucInterceptorSink(pPpuc), number, state); };
-    machineIo.setLamp = [](int number, uint8_t state)
-    { g_interceptorOutputs.ApplyEngineLamp(PpucInterceptorSink(pPpuc), number, state); };
+    // Coils and lamps through the interceptor (shared); GI and the tilt
+    // inhibit straight to the boards.
+    ScriptEngine::MachineIo machineIo = MakeScriptMachineIo(CurrentRulesParts());
     machineIo.setGi = [](int giString, uint8_t level) { pPpuc->SetGIState(giString, level); };
     machineIo.setTiltInhibit = [](int number, uint8_t state)
     {
@@ -11245,38 +11156,7 @@ int main(int argc, char** argv)
     g_pGameCore = &scriptEngine->Game();
 
     // Must precede LoadScripts: this is what makes ppuc.game and ppuc.dmd exist.
-    if (pLuaRulesEngine)
-    {
-      pLuaRulesEngine->SetGameCore(&scriptEngine->Game());
-      pLuaRulesEngine->SetDmdCanvas(&scriptEngine->Canvas());
-    }
-
-    // The game core asks the script for permission on a start or an add-player.
-    // An absent handler allows: credit policy is a rules decision, but having no
-    // rules must never make the machine unplayable.
-    scriptEngine->Game().SetAllowCallback(
-        [](const char* what, int arg) -> bool
-        {
-          if (pLuaRulesEngine == nullptr)
-          {
-            return true;
-          }
-          return pLuaRulesEngine->CallQueryHandler(what, {arg}, true);
-        });
-
-    scriptEngine->SetEventCallback([](const GameEvent& event) { DispatchGameEventToRules(event); });
-
-    // Rules draw on top of the built-in screen, on ticks that will actually
-    // flush, so ppuc.onDmdFrame runs at most ~30 times a second no matter what
-    // the author writes.
-    scriptEngine->SetDmdDrawCallback(
-        []()
-        {
-          if (pLuaRulesEngine != nullptr)
-          {
-            pLuaRulesEngine->CallGameHandler("onDmdFrame");
-          }
-        });
+    AttachRulesToScriptEngine(*scriptEngine, pLuaRulesEngine.get());
 
     pEngine = std::move(scriptEngine);
   }

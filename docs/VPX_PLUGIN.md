@@ -9,10 +9,24 @@ used by `ppuc-pinmame`:
 - [x] `GameRulesBridge`: the GameCore → `ppuc.on*` event table, and the assist service step
 - [x] `RulesScripts`: finding the rules scripts and their load order
 - [x] `MachineStore` + `MachineAdjustments`: `state/` persistence and PPUC's machine adjustments
-- [ ] GameConfig / playfield-assist loading from the game folder
-- [ ] Lua callback wiring behind a `ScriptRuntimeHost`
-- [ ] Switch path and per-tick service as `ScriptGameRuntime::OnSwitch` / `Tick`
-- [ ] `ppuc-pinmame` running the script engine through `ScriptGameRuntime`; bench check
+- [x] `LoadMachineBaseConfig`: the `emGame:`, `tilt:` and `ballSave:` blocks in one call
+- [x] `GameRulesBridge` phases on a `RulesParts` bundle: switch decision,
+      ball/player/game-running notifications, assist step, the script engine's
+      `MachineIo`, and attaching the rules to the engine
+- [x] `ScriptGameRuntime` + `ScriptRuntimeHost`: the complete ROM-less game
+      for a host other than ppuc-pinmame, with one injected clock driving
+      GameCore, rules, assist, interceptor and store; tested end to end
+- [ ] Bench check of `ppuc-pinmame` on a ROM-less game (Trinity) and a ROM game
+
+`ppuc-pinmame` does **not** run `ScriptGameRuntime` itself, deliberately. Its
+switch thread serves both engines and interleaves hardware steps (ball search,
+trough watch, board flippers, scoreboard facts, the bench model) between the
+shared phases. It calls the same shared phase functions in the same order, so
+the two hosts cannot drift on what the rules see, but the loop stays its own.
+
+Still host-specific, for phase 2: switch groups (libppuc parses them from
+`io-boards.yaml`; the plugin has to read them itself), and the `[Game]`
+`AltSoundHardware` generation for sound commands.
 
 ## Goal
 
