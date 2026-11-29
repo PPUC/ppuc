@@ -109,6 +109,7 @@ class Controller
   void Run(int32_t, int);
   void Stop();
   bool GetRunning() const { return m_game.IsRunning(); }
+  VpxGameController& GameController() { return m_game; }
   bool GetPause() const { return m_game.IsPaused(); }
   void SetPause(bool pause) { m_game.SetPaused(pause); }
   void SetTimeFence(double) {}  // the game keeps its own time
@@ -172,6 +173,10 @@ class Controller
 };
 
 static Controller* controller = nullptr;
+
+// The DMD on VPX's ScoreView window (see "DMD window" below).
+static void AnnounceRenderers();
+static void ReleaseDmdTexture();
 
 #define PSC_VAR_SET_PPUC_GameSettings(variant, value) PSC_VAR_SET_object(GameSettings, variant, value)
 PSC_CLASS_START(PPUC_GameSettings, GameSettings)
@@ -335,12 +340,14 @@ void Controller::Run(int32_t, int)
     return;
   }
   PublishDisplay();
+  AnnounceRenderers();
 }
 
 void Controller::Stop()
 {
   WithdrawDisplay();
   m_game.Stop();
+  AnnounceRenderers();
 }
 
 DisplayFrame MSGPIAPI Controller::GetRenderFrame(void* context)
@@ -380,6 +387,97 @@ void Controller::WithdrawDisplay()
   {
     m_displays->ClearItems();
   }
+}
+
+///////////////////////////////////////////////////////////////////////////////
+// DMD window
+//
+// A table that used VPinMAME's DMD window shows the DMD in VPX's ScoreView
+// window, which an ancillary renderer draws. For a ROM that is B2S's, and only
+// once the table created a B2S.Server -- which, for a side-loaded game, is this
+// plugin. So the plugin draws its own DMD there, in VPX's DMD look.
+
+static unsigned int getAuxRendererMsgId = 0;
+static unsigned int auxRendererChangedMsgId = 0;
+static VPXTexture dmdTexture = nullptr;
+static std::vector<float> dmdFrame;
+static unsigned int dmdFrameId = 0;
+
+static int MSGPIAPI RenderDmd(VPXRenderContext2D* ctx, void*)
+{
+  if (controller == nullptr || !controller->GetRunning())
+  {
+    return 0;
+  }
+  VPXPluginAPI* vpxApi = nullptr;
+  msgApi->BroadcastMsg(endpointId, getVpxApiMsgId, &vpxApi);
+  if (vpxApi == nullptr)
+  {
+    return 0;
+  }
+  VpxGameController& game = controller->GameController();
+  const unsigned int frameId = game.CopyDmdFrame(dmdFrame);
+  if (dmdTexture == nullptr || frameId != dmdFrameId)
+  {
+    vpxApi->UpdateTexture(&dmdTexture, game.DmdWidth(), game.DmdHeight(), VPXTEXFMT_BW32F, dmdFrame.data());
+    dmdFrameId = frameId;
+  }
+  const float w = static_cast<float>(game.DmdWidth());
+  const float h = static_cast<float>(game.DmdHeight());
+  ctx->srcWidth = w;
+  ctx->srcHeight = h;
+  // PPUC's DMD is an orange plasma display, as ScriptEngine renders it.
+  ctx->DrawDisplay(ctx, VPXDMDStyle_Plasma,
+                   // no glass
+                   nullptr, 1.f, 1.f, 1.f, 0.f, 0.f, 0.f, 1.f, 1.f, 0.f, 0.f, 0.f,
+                   // the dots: tint, brightness, alpha
+                   dmdTexture, 1.f, 120.f / 255.f, 0.f, 1.f, 1.f,
+                   // no padding
+                   0.f, 0.f, 0.f, 0.f,
+                   // the whole source area
+                   0.f, 0.f, w, h);
+  return 1;
+}
+
+static AncillaryRendererDef dmdRenderer{"PPUC_DMD", "PPUC DMD", "The DMD of the running PPUC game", nullptr, RenderDmd};
+
+static void MSGPIAPI OnGetAuxRenderer(const unsigned int, void*, void* msgData)
+{
+  auto* msg = static_cast<GetAncillaryRendererMsg*>(msgData);
+  if (msg->window != VPXWINDOW_ScoreView || controller == nullptr || !controller->GetRunning())
+  {
+    return;
+  }
+  if (msg->count < msg->maxEntryCount)
+  {
+    msg->entries[msg->count] = dmdRenderer;
+  }
+  msg->count++;
+}
+
+// Tells VPX the renderers on offer changed: a game started or stopped.
+static void AnnounceRenderers()
+{
+  if (msgApi != nullptr && auxRendererChangedMsgId != 0)
+  {
+    msgApi->BroadcastMsg(endpointId, auxRendererChangedMsgId, nullptr);
+  }
+}
+
+static void ReleaseDmdTexture()
+{
+  if (dmdTexture == nullptr)
+  {
+    return;
+  }
+  VPXPluginAPI* vpxApi = nullptr;
+  msgApi->BroadcastMsg(endpointId, getVpxApiMsgId, &vpxApi);
+  if (vpxApi != nullptr)
+  {
+    vpxApi->DeleteTexture(dmdTexture);
+  }
+  dmdTexture = nullptr;
+  dmdFrameId = 0;
 }
 
 ///////////////////////////////////////////////////////////////////////////////
@@ -496,6 +594,9 @@ MSGPI_EXPORT void MSGPIAPI PPUCPluginLoad(const uint32_t sessionId, const MsgPlu
   onGameEndMsgId = msgApi->GetMsgID(VPXPI_NAMESPACE, VPXPI_EVT_ON_GAME_END);
   msgApi->SubscribeMsg(endpointId, onPluginLoadedMsgId, OnPluginLoaded, nullptr);
   msgApi->SubscribeMsg(endpointId, onGameEndMsgId, OnGameEnd, nullptr);
+  getAuxRendererMsgId = msgApi->GetMsgID(VPXPI_NAMESPACE, VPXPI_MSG_GET_AUX_RENDERER);
+  auxRendererChangedMsgId = msgApi->GetMsgID(VPXPI_NAMESPACE, VPXPI_EVT_AUX_RENDERER_CHG);
+  msgApi->SubscribeMsg(endpointId, getAuxRendererMsgId, OnGetAuxRenderer, nullptr);
   CheckSideLoad();
 }
 
@@ -509,6 +610,12 @@ MSGPI_EXPORT void MSGPIAPI PPUCPluginUnload()
   GiveBackControllers();
   msgApi->UnsubscribeMsg(onPluginLoadedMsgId, OnPluginLoaded, nullptr);
   msgApi->UnsubscribeMsg(onGameEndMsgId, OnGameEnd, nullptr);
+  msgApi->UnsubscribeMsg(getAuxRendererMsgId, OnGetAuxRenderer, nullptr);
+  ReleaseDmdTexture();
+  AnnounceRenderers();
+  msgApi->ReleaseMsgID(getAuxRendererMsgId);
+  msgApi->ReleaseMsgID(auxRendererChangedMsgId);
+  auxRendererChangedMsgId = 0;
   msgApi->ReleaseMsgID(onPluginLoadedMsgId);
   msgApi->ReleaseMsgID(onGameEndMsgId);
   scriptApi->SetCOMObjectOverride("PPUC.Controller", nullptr);
