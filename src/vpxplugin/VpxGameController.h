@@ -1,0 +1,149 @@
+#pragma once
+
+#include <atomic>
+#include <cstdint>
+#include <functional>
+#include <map>
+#include <mutex>
+#include <string>
+#include <thread>
+#include <vector>
+
+#include "runtime/ScriptGameRuntime.h"
+
+// A ROM-less PPUC game seen the way a Visual Pinball X table sees a VPinMAME
+// controller: switches in, lamps, solenoids and GI out, as current states and
+// as lists of what changed since the last look.
+//
+// The VPX plugin (PpucPlugin.cpp) binds this to the script class
+// PPUC.Controller. Kept free of the plugin SDK so it can be tested on its own.
+//
+// Threads. The game runs on a thread of its own, ticking ScriptGameRuntime
+// once a millisecond. Everything public is called from the table's script
+// thread, except CopyDmdFrame, which a display consumer may call from anywhere.
+//
+// Numbering is the game's (PPUC's, which for a WPC conversion is the WPC
+// numbering VPinMAME uses), with one exception: PPUC numbers GI strings from 1,
+// VPinMAME from 0, so GI string n of the game is GIString(n - 1) here.
+class VpxGameController final : public ScriptRuntimeHost
+{
+ public:
+  struct Change
+  {
+    int number = 0;
+    int value = 0;
+  };
+
+  using LogFn = std::function<void(bool error, const std::string& message)>;
+
+  explicit VpxGameController(LogFn log = {});
+  ~VpxGameController() override;
+
+  VpxGameController(const VpxGameController&) = delete;
+  VpxGameController& operator=(const VpxGameController&) = delete;
+
+  // Folders that hold game folders, in the order they are searched: a game
+  // named "trinity" is <folder>/trinity/, the first one with a game.yaml.
+  void SetSearchFolders(std::vector<std::string> folders) { m_searchFolders = std::move(folders); }
+  void SetGameName(const std::string& name) { m_gameName = name; }
+  const std::string& GetGameName() const { return m_gameName; }
+  // The game folder Run would use, or empty when none of the search folders
+  // has one.
+  std::string FindGameFolder() const;
+
+  // Starts the game. False, with `error`, when no game folder is found or the
+  // game does not start (a broken game.yaml, a rules script that fails).
+  bool Run(std::string* error);
+  void Stop();
+  bool IsRunning() const { return m_thread.joinable(); }
+  // A paused game stands still: no ticks, and its clock does not move.
+  void SetPaused(bool paused);
+  bool IsPaused() const { return m_paused.load(std::memory_order_acquire); }
+
+  // ---- The table's side -------------------------------------------------
+  void SetSwitch(int number, bool closed);
+  bool GetSwitch(int number) const;
+  bool GetLamp(int number) const;
+  bool GetSolenoid(int number) const;
+  int GetGIString(int number) const;  // 0..8
+  // Everything that changed since the last call, in order. A lamp or coil that
+  // went on and off again in between is in the list twice, so a short pulse is
+  // not lost between two polls of the table.
+  std::vector<Change> TakeChangedLamps();
+  std::vector<Change> TakeChangedSolenoids();
+  std::vector<Change> TakeChangedGIStrings();
+
+  // ---- The DMD ----------------------------------------------------------
+  int DmdWidth() const { return m_dmdWidth; }
+  int DmdHeight() const { return m_dmdHeight; }
+  // Copies the newest frame, linear luminance 0..1 per dot, into `out` and
+  // returns its id (0 before the first frame). Thread safe.
+  unsigned int CopyDmdFrame(std::vector<float>& out) const;
+
+  // For tests: runs one tick on the caller's thread instead of the game
+  // thread. Only valid when started with RunWithoutThread.
+  bool RunWithoutThread(std::string* error, std::function<uint64_t()> clock);
+  void TickForTest();
+
+  // ScriptRuntimeHost. Called on the game thread.
+  void DriveSolenoid(int number, uint8_t state) const override;
+  void SetLamp(int number, uint8_t state) const override;
+  void SetGi(int string, uint8_t level) override;
+  void SetTiltInhibit(int number, uint8_t state) override;
+  void OnDmdFrame(const uint8_t* data, int depth, int width, int height) override;
+  bool PlaySound(const std::string& path) override;
+  void Speak(const std::string& text) override;
+  void Log(bool error, const std::string& message) override;
+
+ private:
+  struct Outputs
+  {
+    std::map<int, int> state;
+    std::vector<Change> changes;
+    void Set(int number, int value);
+  };
+
+  bool StartRuntime(std::string* error, std::function<uint64_t()> clock);
+  void ThreadMain();
+  void DrainSwitches();
+  void SetSolenoidLocked(int number, int value) const;
+  uint64_t GameClockMs();
+
+  LogFn m_log;
+  std::vector<std::string> m_searchFolders;
+  std::string m_gameName;
+
+  ScriptGameRuntime m_runtime;
+  std::thread m_thread;
+  std::atomic<bool> m_stop{false};
+  std::atomic<bool> m_paused{false};
+
+  // The game clock: steady time less the time spent paused.
+  std::mutex m_clockMutex;
+  uint64_t m_pausedSinceMs = 0;
+  uint64_t m_pausedTotalMs = 0;
+
+  mutable std::mutex m_switchMutex;
+  std::vector<std::pair<int, bool>> m_switchQueue;
+  std::map<int, bool> m_switches;
+
+  // Mutable: InterceptorOutputs::Sink drives through const methods.
+  mutable std::mutex m_outputMutex;
+  mutable Outputs m_lamps;
+  mutable Outputs m_solenoids;
+  mutable Outputs m_gi;
+  // The game-on solenoid is the flipper enable of a WPC table's fast flips
+  // (vpmFlips): it is reported off while the game holds its tilt inhibit, so
+  // the flippers die on a tilt as they do on the machine.
+  int m_gameOnCoil = 0;
+  mutable int m_gameOnRaw = 0;
+  mutable bool m_tiltInhibit = false;
+
+  int m_dmdWidth = 128;
+  int m_dmdHeight = 32;
+  mutable std::mutex m_dmdMutex;
+  std::vector<float> m_dmdFrame;
+  unsigned int m_dmdFrameId = 0;
+
+  bool m_reportedFatal = false;
+};

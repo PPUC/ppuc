@@ -816,6 +816,78 @@ else()
 endif()
 endif()
 
+# The PPUC plugin for Visual Pinball X: a ROM-less game (GameCore and its Lua
+# rules) behind the script class PPUC.Controller. See docs/VPX_PLUGIN.md.
+option(PPUC_BUILD_VPX_PLUGIN "Build the PPUC plugin for Visual Pinball X" ON)
+if(PPUC_BUILD_VPX_PLUGIN)
+   set(PPUC_GAME_RUNTIME_SOURCES
+      src/Adjustments.cpp
+      src/MachineState.cpp
+      src/SwitchReport.cpp
+      src/LuaGameApi.cpp
+      src/LuaRulesEngine.cpp
+      src/ScriptEngine.cpp
+      src/scoreboard/ScoreboardModel.cpp
+      src/dmd/DmdCanvas.cpp
+      src/dmd/DmdDefaultScreen.cpp
+      src/dmd/DmdRenderer.cpp
+      src/game/GameConfigYaml.cpp
+      src/game/GameCore.cpp
+      src/game/PlayfieldAssist.cpp
+      src/runtime/GameRulesBridge.cpp
+      src/runtime/InterceptorOutputs.cpp
+      src/runtime/MachineAdjustments.cpp
+      src/runtime/MachineStore.cpp
+      src/runtime/RulesScripts.cpp
+      src/runtime/ScriptGameRuntime.cpp
+   )
+   add_library(PpucVpxPlugin MODULE
+      ${PPUC_GAME_RUNTIME_SOURCES}
+      ${PPUC_LUA_SOURCES}
+      src/vpxplugin/VpxGameController.cpp
+      src/vpxplugin/PpucPlugin.cpp
+   )
+   target_include_directories(PpucVpxPlugin PRIVATE ${PPUC_INCLUDE_DIRS})
+   target_link_directories(PpucVpxPlugin PRIVATE
+      third-party/build-libs/${PLATFORM}-${ARCH}
+      third-party/runtime-libs/${PLATFORM}-${ARCH}
+   )
+   if(PPUC_LUA_LIBRARY)
+      target_link_libraries(PpucVpxPlugin PRIVATE ${PPUC_LUA_LIBRARY})
+   endif()
+   target_link_libraries(PpucVpxPlugin PRIVATE ${PPUC_YAML_CPP_LINK_LIBRARY})
+   set(PPUC_VPX_PLUGIN_OUTPUT_NAME "plugin-ppuc")
+   if(PLATFORM STREQUAL "win" AND ARCH STREQUAL "x64")
+      set(PPUC_VPX_PLUGIN_OUTPUT_NAME "plugin-ppuc64")
+   endif()
+   set_target_properties(PpucVpxPlugin PROPERTIES
+      OUTPUT_NAME "${PPUC_VPX_PLUGIN_OUTPUT_NAME}"
+      PREFIX ""
+      BUILD_WITH_INSTALL_RPATH TRUE
+   )
+   if(PLATFORM STREQUAL "macos")
+      # A MODULE library is a .so on macOS; plugin.cfg names .dylib, as every
+      # other plugin does. The libraries it needs sit beside it.
+      set_target_properties(PpucVpxPlugin PROPERTIES SUFFIX ".dylib" INSTALL_RPATH "@loader_path")
+   elseif(NOT PLATFORM STREQUAL "win" AND NOT PLATFORM STREQUAL "win-mingw")
+      set_target_properties(PpucVpxPlugin PROPERTIES INSTALL_RPATH "$ORIGIN")
+   endif()
+   set(PPUC_VPX_PLUGIN_DIR "${CMAKE_BINARY_DIR}/plugins/ppuc")
+   add_custom_command(TARGET PpucVpxPlugin POST_BUILD
+      COMMAND "${CMAKE_COMMAND}" -E make_directory "${PPUC_VPX_PLUGIN_DIR}"
+      COMMAND "${CMAKE_COMMAND}" -E copy "${CMAKE_CURRENT_SOURCE_DIR}/src/vpxplugin/plugin.cfg" "${PPUC_VPX_PLUGIN_DIR}/plugin.cfg"
+      COMMAND "${CMAKE_COMMAND}" -E copy "$<TARGET_FILE:PpucVpxPlugin>" "${PPUC_VPX_PLUGIN_DIR}"
+   )
+   # The plugin finds yaml-cpp beside itself (@loader_path / $ORIGIN), in the
+   # build tree as in a VPX plugins folder.
+   file(GLOB PPUC_YAML_CPP_RUNTIME_LIBS "${PPUC_STAGED_RUNTIME_LIB_DIR}/*yaml-cpp*")
+   foreach(PPUC_YAML_CPP_RUNTIME_LIB IN LISTS PPUC_YAML_CPP_RUNTIME_LIBS)
+      add_custom_command(TARGET PpucVpxPlugin POST_BUILD
+         COMMAND "${CMAKE_COMMAND}" -E copy "${PPUC_YAML_CPP_RUNTIME_LIB}" "${PPUC_VPX_PLUGIN_DIR}"
+      )
+   endforeach()
+endif()
+
 # A plugin that observes the bus and logs what it sees. Built with the tests
 # because that is what it is for: every claim about PPUC's ControllerDef, its
 # sound commands and its injected state events is otherwise only inferred from
@@ -858,6 +930,20 @@ if(PPUC_BUILD_TESTS)
    )
    add_test(NAME ppuc_plugin_smoke
       COMMAND ppuc_plugin_smoke "${CMAKE_BINARY_DIR}/plugins")
+
+   # Loads plugin-ppuc through the plugin bus and drives PPUC.Controller by
+   # name, the way a VPX table script does.
+   if(PPUC_BUILD_VPX_PLUGIN)
+      add_executable(ppuc_vpx_plugin_smoke
+         src/ScriptObject.cpp
+         tests/vpxplugin/vpx_plugin_smoke.cpp
+      )
+      target_include_directories(ppuc_vpx_plugin_smoke PRIVATE ${PPUC_INCLUDE_DIRS})
+      target_link_libraries(ppuc_vpx_plugin_smoke PRIVATE vpxhost::vpxhost)
+      add_dependencies(ppuc_vpx_plugin_smoke PpucVpxPlugin)
+      add_test(NAME ppuc_vpx_plugin_smoke
+         COMMAND ppuc_vpx_plugin_smoke "${CMAKE_BINARY_DIR}/plugins")
+   endif()
    set(PPUC_FAKECTL_DIR "${CMAKE_BINARY_DIR}/plugins/fakectl")
    add_custom_command(TARGET FakeCtlPlugin POST_BUILD
       COMMAND "${CMAKE_COMMAND}" -E make_directory "${PPUC_FAKECTL_DIR}"
@@ -919,6 +1005,7 @@ if(PPUC_BUILD_TESTS)
       src/runtime/MachineStore.cpp
       src/runtime/RulesScripts.cpp
       src/runtime/ScriptGameRuntime.cpp
+      src/vpxplugin/VpxGameController.cpp
       ${PPUC_LUA_SOURCES}
       tests/main.cpp
       tests/GameFixture.h
@@ -961,6 +1048,7 @@ if(PPUC_BUILD_TESTS)
       tests/test_rules_scripts.cpp
       tests/test_machine_adjustments.cpp
       tests/test_script_game_runtime.cpp
+      tests/test_vpx_game_controller.cpp
    )
 
    target_include_directories(ppuc_tests PRIVATE ${PPUC_INCLUDE_DIRS} tests)

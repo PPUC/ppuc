@@ -1,0 +1,401 @@
+#include "vpxplugin/VpxGameController.h"
+
+#include <chrono>
+#include <filesystem>
+#include <system_error>
+
+#include "game/GameCore.h"
+
+namespace
+{
+// Bound on what is kept for a table that never asks: VPX polls every few
+// milliseconds, so anything near this is a table that stopped polling.
+constexpr size_t kMaxPendingChanges = 4096;
+
+uint64_t SteadyMs()
+{
+  return static_cast<uint64_t>(
+      std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch())
+          .count());
+}
+
+bool IsFile(const std::filesystem::path& path)
+{
+  std::error_code ec;
+  return std::filesystem::is_regular_file(path, ec);
+}
+
+bool IsDirectory(const std::filesystem::path& path)
+{
+  std::error_code ec;
+  return std::filesystem::is_directory(path, ec);
+}
+}  // namespace
+
+void VpxGameController::Outputs::Set(int number, int value)
+{
+  auto [it, inserted] = state.try_emplace(number, value);
+  if (!inserted)
+  {
+    if (it->second == value)
+    {
+      return;
+    }
+    it->second = value;
+  }
+  else if (value == 0)
+  {
+    return;  // never reported, and off: nothing changed for the table
+  }
+  if (changes.size() < kMaxPendingChanges)
+  {
+    changes.push_back({number, value});
+  }
+}
+
+VpxGameController::VpxGameController(LogFn log) : m_log(std::move(log)) {}
+
+VpxGameController::~VpxGameController() { Stop(); }
+
+std::string VpxGameController::FindGameFolder() const
+{
+  if (m_gameName.empty())
+  {
+    return {};
+  }
+  for (const std::string& folder : m_searchFolders)
+  {
+    if (folder.empty())
+    {
+      continue;
+    }
+    const std::filesystem::path game = std::filesystem::path(folder) / m_gameName;
+    if (IsFile(game / "game.yaml"))
+    {
+      return game.string();
+    }
+  }
+  return {};
+}
+
+bool VpxGameController::StartRuntime(std::string* error, std::function<uint64_t()> clock)
+{
+  const std::string folder = FindGameFolder();
+  if (folder.empty())
+  {
+    std::string searched;
+    for (const std::string& f : m_searchFolders)
+    {
+      searched += (searched.empty() ? "" : ", ") + f;
+    }
+    *error = "no game folder '" + m_gameName + "' with a game.yaml in: " + (searched.empty() ? "(none)" : searched);
+    return false;
+  }
+
+  const std::filesystem::path game(folder);
+  ScriptGameRuntime::Options options;
+  options.gameDir = folder;
+  options.gameYaml = (game / "game.yaml").string();
+  // A folder copied from the machine has its wiring; check the game against
+  // it then. A folder made for VPX has none.
+  if (IsFile(game / "io-boards.yaml"))
+  {
+    options.ioBoardsYaml = (game / "io-boards.yaml").string();
+  }
+  if (IsDirectory(game / "rules"))
+  {
+    options.rulesPath = (game / "rules").string();
+  }
+  options.engine.gameId = m_gameName;
+  options.engine.dmdWidth = static_cast<uint16_t>(m_dmdWidth);
+  options.engine.dmdHeight = static_cast<uint16_t>(m_dmdHeight);
+  options.clock = std::move(clock);
+
+  {
+    std::lock_guard<std::mutex> lock(m_outputMutex);
+    m_lamps = {};
+    m_solenoids = {};
+    m_gi = {};
+    m_gameOnRaw = 0;
+    m_tiltInhibit = false;
+  }
+  m_reportedFatal = false;
+
+  Log(false, "Starting " + m_gameName + " from " + folder);
+  if (!m_runtime.Start(options, *this, *error))
+  {
+    return false;
+  }
+  m_gameOnCoil = m_runtime.Game() ? m_runtime.Game()->GetConfig().gameOnCoil : 0;
+
+  // Whatever the table set before the game ran (coin door closed, balls in
+  // the trough) is the machine's starting position.
+  std::lock_guard<std::mutex> lock(m_switchMutex);
+  m_switchQueue.clear();
+  for (const auto& [number, closed] : m_switches)
+  {
+    m_switchQueue.emplace_back(number, closed);
+  }
+  return true;
+}
+
+bool VpxGameController::Run(std::string* error)
+{
+  if (IsRunning())
+  {
+    return true;
+  }
+  {
+    std::lock_guard<std::mutex> lock(m_clockMutex);
+    m_pausedTotalMs = 0;
+    m_pausedSinceMs = 0;
+  }
+  m_paused.store(false, std::memory_order_release);
+  if (!StartRuntime(error, [this] { return GameClockMs(); }))
+  {
+    return false;
+  }
+  m_stop.store(false, std::memory_order_release);
+  m_thread = std::thread(&VpxGameController::ThreadMain, this);
+  return true;
+}
+
+bool VpxGameController::RunWithoutThread(std::string* error, std::function<uint64_t()> clock)
+{
+  return StartRuntime(error, std::move(clock));
+}
+
+void VpxGameController::TickForTest()
+{
+  DrainSwitches();
+  m_runtime.Tick();
+}
+
+void VpxGameController::Stop()
+{
+  if (m_thread.joinable())
+  {
+    m_stop.store(true, std::memory_order_release);
+    m_thread.join();
+  }
+  m_runtime.Stop();
+}
+
+void VpxGameController::SetPaused(bool paused)
+{
+  std::lock_guard<std::mutex> lock(m_clockMutex);
+  if (paused == m_paused.load(std::memory_order_acquire))
+  {
+    return;
+  }
+  const uint64_t now = SteadyMs();
+  if (paused)
+  {
+    m_pausedSinceMs = now;
+  }
+  else
+  {
+    m_pausedTotalMs += now - m_pausedSinceMs;
+  }
+  m_paused.store(paused, std::memory_order_release);
+}
+
+uint64_t VpxGameController::GameClockMs()
+{
+  std::lock_guard<std::mutex> lock(m_clockMutex);
+  const uint64_t now = m_paused.load(std::memory_order_acquire) ? m_pausedSinceMs : SteadyMs();
+  return now - m_pausedTotalMs;
+}
+
+void VpxGameController::ThreadMain()
+{
+  auto next = std::chrono::steady_clock::now();
+  while (!m_stop.load(std::memory_order_acquire))
+  {
+    next += std::chrono::milliseconds(1);
+    if (!m_paused.load(std::memory_order_acquire))
+    {
+      DrainSwitches();
+      m_runtime.Tick();
+      if (!m_reportedFatal && m_runtime.HasFatalError())
+      {
+        // The rules stop; the game core keeps the machine safe and playable.
+        m_reportedFatal = true;
+        Log(true, "Lua rules error: " + m_runtime.FatalError());
+      }
+    }
+    const auto now = std::chrono::steady_clock::now();
+    if (next < now - std::chrono::milliseconds(50))
+    {
+      next = now;  // a long stall (a breakpoint, a slow script): do not race to catch up
+    }
+    std::this_thread::sleep_until(next);
+  }
+}
+
+void VpxGameController::DrainSwitches()
+{
+  std::vector<std::pair<int, bool>> pending;
+  {
+    std::lock_guard<std::mutex> lock(m_switchMutex);
+    pending.swap(m_switchQueue);
+  }
+  for (const auto& [number, closed] : pending)
+  {
+    m_runtime.OnSwitch(number, closed ? 1 : 0);
+  }
+}
+
+void VpxGameController::SetSwitch(int number, bool closed)
+{
+  std::lock_guard<std::mutex> lock(m_switchMutex);
+  auto [it, inserted] = m_switches.try_emplace(number, closed);
+  if (!inserted)
+  {
+    if (it->second == closed)
+    {
+      return;
+    }
+    it->second = closed;
+  }
+  m_switchQueue.emplace_back(number, closed);
+}
+
+bool VpxGameController::GetSwitch(int number) const
+{
+  std::lock_guard<std::mutex> lock(m_switchMutex);
+  const auto it = m_switches.find(number);
+  return it != m_switches.end() && it->second;
+}
+
+bool VpxGameController::GetLamp(int number) const
+{
+  std::lock_guard<std::mutex> lock(m_outputMutex);
+  const auto it = m_lamps.state.find(number);
+  return it != m_lamps.state.end() && it->second != 0;
+}
+
+bool VpxGameController::GetSolenoid(int number) const
+{
+  std::lock_guard<std::mutex> lock(m_outputMutex);
+  const auto it = m_solenoids.state.find(number);
+  return it != m_solenoids.state.end() && it->second != 0;
+}
+
+int VpxGameController::GetGIString(int number) const
+{
+  std::lock_guard<std::mutex> lock(m_outputMutex);
+  const auto it = m_gi.state.find(number);
+  return it == m_gi.state.end() ? 0 : it->second;
+}
+
+std::vector<VpxGameController::Change> VpxGameController::TakeChangedLamps()
+{
+  std::lock_guard<std::mutex> lock(m_outputMutex);
+  std::vector<Change> out;
+  out.swap(m_lamps.changes);
+  return out;
+}
+
+std::vector<VpxGameController::Change> VpxGameController::TakeChangedSolenoids()
+{
+  std::lock_guard<std::mutex> lock(m_outputMutex);
+  std::vector<Change> out;
+  out.swap(m_solenoids.changes);
+  return out;
+}
+
+std::vector<VpxGameController::Change> VpxGameController::TakeChangedGIStrings()
+{
+  std::lock_guard<std::mutex> lock(m_outputMutex);
+  std::vector<Change> out;
+  out.swap(m_gi.changes);
+  return out;
+}
+
+void VpxGameController::SetSolenoidLocked(int number, int value) const
+{
+  if (number != 0 && number == m_gameOnCoil)
+  {
+    m_gameOnRaw = value;
+    value = (value != 0 && !m_tiltInhibit) ? 1 : 0;
+  }
+  m_solenoids.Set(number, value);
+}
+
+void VpxGameController::DriveSolenoid(int number, uint8_t state) const
+{
+  std::lock_guard<std::mutex> lock(m_outputMutex);
+  SetSolenoidLocked(number, state != 0 ? 1 : 0);
+}
+
+void VpxGameController::SetLamp(int number, uint8_t state) const
+{
+  std::lock_guard<std::mutex> lock(m_outputMutex);
+  m_lamps.Set(number, state != 0 ? 1 : 0);
+}
+
+void VpxGameController::SetGi(int string, uint8_t level)
+{
+  std::lock_guard<std::mutex> lock(m_outputMutex);
+  m_gi.Set(string - 1, level > 8 ? 8 : level);
+}
+
+void VpxGameController::SetTiltInhibit(int /*number*/, uint8_t state)
+{
+  std::lock_guard<std::mutex> lock(m_outputMutex);
+  m_tiltInhibit = state != 0;
+  if (m_gameOnCoil != 0)
+  {
+    SetSolenoidLocked(m_gameOnCoil, m_gameOnRaw);
+  }
+}
+
+void VpxGameController::OnDmdFrame(const uint8_t* data, int depth, int width, int height)
+{
+  if (width != m_dmdWidth || height != m_dmdHeight || depth <= 0 || depth > 8)
+  {
+    return;
+  }
+  const float scale = 1.0f / static_cast<float>((1 << depth) - 1);
+  const size_t count = static_cast<size_t>(width) * static_cast<size_t>(height);
+  std::lock_guard<std::mutex> lock(m_dmdMutex);
+  m_dmdFrame.resize(count);
+  for (size_t i = 0; i < count; ++i)
+  {
+    // The canvas level is the dot's duty cycle: linear, as LUM32F wants.
+    m_dmdFrame[i] = static_cast<float>(data[i]) * scale;
+  }
+  ++m_dmdFrameId;
+}
+
+unsigned int VpxGameController::CopyDmdFrame(std::vector<float>& out) const
+{
+  std::lock_guard<std::mutex> lock(m_dmdMutex);
+  if (m_dmdFrame.empty())
+  {
+    out.assign(static_cast<size_t>(m_dmdWidth) * static_cast<size_t>(m_dmdHeight), 0.0f);
+  }
+  else
+  {
+    out = m_dmdFrame;
+  }
+  return m_dmdFrameId;
+}
+
+bool VpxGameController::PlaySound(const std::string& path)
+{
+  // Phase 4: an audio source on the plugin bus.
+  Log(false, "playSound (not yet played in VPX): " + path);
+  return false;
+}
+
+void VpxGameController::Speak(const std::string& text) { Log(false, "speech (not yet spoken in VPX): " + text); }
+
+void VpxGameController::Log(bool error, const std::string& message)
+{
+  if (m_log)
+  {
+    m_log(error, message);
+  }
+}

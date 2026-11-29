@@ -1,8 +1,32 @@
 # PPUC as a Visual Pinball X plugin
 
-Status: **phase 1 in progress**, branch `vpx-plugin`.
+Status: **phase 2 done, phase 3 next**, branch `vpx-plugin`.
 
-Phase 1 progress. Each piece is in `src/runtime/`, has its own tests, and is
+**Goal of the first milestone:** Trinity playable in VPX on the Dirty Harry
+table as it looks today, with Trinity's Full HD scoreboard on a VPX window.
+VPX is the test bench for the Lua game; the real machine follows once the
+important issues are fixed.
+
+Phase 2 (`src/vpxplugin/`):
+
+- [x] `plugin-ppuc` (id `PPUC`) registers `PPUC.Controller` with the VPinMAME
+      surface `core.vbs`, `WPC.VBS` and the Dirty Harry table use
+- [x] `VpxGameController`: game folder lookup, the game on a 1 kHz thread,
+      switch queue, lamp/solenoid/GI states and change lists, pause
+- [x] the DMD as a CTLPI display source (128x32, LUM32F)
+- [x] `ppuc_vpx_plugin_smoke`: loads the plugin on libvpxhost's bus and drives
+      `PPUC.Controller` by name like a table; unit tests for the controller
+
+Next, in this order (phases 3-5 below, reordered for the milestone):
+
+1. A Trinity game folder for VPX (Trinity `tools/vpx.sh`: `game.yaml`,
+   assembled `rules/`, `scoreboard/`) and the table script change.
+2. The scoreboard on a VPX window (see "Scoreboard" below).
+3. Sound: effects, music and speech as an audio source; AltSound, PUP and
+   Serum through a published controller.
+
+
+Phase 1. Each piece is in `src/runtime/`, has its own tests, and is
 used by `ppuc-pinmame`:
 
 - [x] `InterceptorOutputs`: rules/engine arbitration of coils and lamps, behind a `Sink`
@@ -29,9 +53,9 @@ trough watch, board flippers, scoreboard facts, the bench model) between the
 shared phases. It calls the same shared phase functions in the same order, so
 the two hosts cannot drift on what the rules see, but the loop stays its own.
 
-Still host-specific, for phase 2: switch groups (libppuc parses them from
-`io-boards.yaml`; the plugin has to read them itself), and the `[Game]`
-`AltSoundHardware` generation for sound commands.
+Still host-specific: switch groups (libppuc parses them from `io-boards.yaml`;
+Trinity uses none, so the plugin passes none), and the `[Game]`
+`AltSoundHardware` generation for sound commands (needed with AltSound).
 
 ## Goal
 
@@ -107,10 +131,10 @@ before the plugin depends on it. The PinMAME engine path stays in `ppuc.cpp`.
 
 ### 2. Plugin skeleton and controller surface
 
-- `plugins/ppuc/plugin.cfg` (id `PPUC`) and a CMake `MODULE` target
-  `plugin-ppuc`, built like `tests/fakectl`. It is built against the
-  vpinball SDK at `VPINBALL_SHA` and statically links Lua and yaml-cpp.
-  Windows x64/x86, macOS and Linux, as with ppuc's other platforms.
+- `src/vpxplugin/plugin.cfg` (id `PPUC`) and a CMake `MODULE` target
+  `plugin-ppuc`, built like `tests/fakectl`, against the vpinball SDK at
+  `VPINBALL_SHA`. Lua is compiled in; yaml-cpp is copied beside the plugin
+  (`@loader_path` / `$ORIGIN`). CMake option `PPUC_BUILD_VPX_PLUGIN`.
 - A `PPUC_Controller` class that covers what `core.vbs`/`WPC.VBS` and this
   table call:
   - `GameName`, `Run`, `Stop`, `Pause`, `Running`
@@ -133,14 +157,15 @@ before the plugin depends on it. The PinMAME engine path stays in `ppuc.cpp`.
 ### 3. Engine thread and the playfield
 
 - The runtime ticks on a plugin thread. Switch writes come in from the script
-  thread through a lock-free queue. Coil, lamp and GI states go out as state
+  thread through a queue. Coil, lamp and GI states go out as state
   tables plus change lists, the way PinMAME's `Changed*` works.
 - **Flippers.** On a machine the io-boards fire flippers, slings and jets.
-  In VPX the table's physics fires slings and jets, but the Fliptronic
-  flipper solenoids have to come from the controller. The plugin derives
-  them from the `fastFlip` entries in `io-boards.yaml`: button switch →
-  flipper coil, gated on ball in play and not tilted, as `BoardFlipperGate`
-  does. This replaces the tilt-inhibit switch.
+  In VPX the table's physics fires slings and jets, and a WPC table flips
+  its flippers itself: with `UseSolenoids = 2`, `WPC.VBS`'s fast flips
+  (`vpmFlips`) follow the buttons while the game-on solenoid 31 is on.
+  Trinity's `emGame.gameOnCoil` is 31, so the plugin needs no flipper
+  emulation. For tilt it reports 31 off while GameCore holds its tilt
+  inhibit, and the flippers die as they do on the machine.
 - Ball search is left to the table. VPX balls do not get stuck the way real
   ones do.
 
@@ -159,9 +184,16 @@ before the plugin depends on it. The PinMAME engine path stays in `ppuc.cpp`.
   These go onto VPX's bus instead of libvpxhost's.
 - Sound effects, music and speech → `AudioMixer` → a CTLPI audio source.
   Flite links statically. eSpeak-ng is optional.
-- **Scoreboard: deferred.** It draws with SDL3/SDL3_ttf. A later step can
-  render it off-screen into a second (RGB) display source for the
-  backglass.
+- **Scoreboard** (needed for the first milestone). `scoreboard::Board`
+  draws through an `SDL_Renderer`. SDL3's software renderer draws into a
+  plain `SDL_Surface` with no window, so the plugin draws the unchanged
+  scoreboard into a 1920x1080 surface and registers an ancillary renderer
+  (`VPXPI_MSG_GET_AUX_RENDERER`) for VPX's Backglass (or ScoreView) window,
+  uploading the surface as a texture (`UpdateTexture`, `DrawImage`). For the
+  scene window, its `Render` first runs PUP's own renderer for that window,
+  then draws the scoreboard on top: the layering `MediaPluginHost` does on
+  the machine. SDL3, SDL3_ttf and SDL3_image are the ones VPX's own plugins
+  use (vpinball decides, as for PUP).
 
 ### 5. Converting the table
 
@@ -188,10 +220,11 @@ separate, non-code task.
   create `PPUC.Controller` from the script class registry, run Trinity's
   rules, and check the flow switch → coil → `ChangedSolenoids`.
 
-## Open decisions
+## Decisions
 
-1. Extract a shared runtime (phase 1, recommended), or copy the wiring into
-   the plugin and accept drift?
-2. Scoreboard in the first version, or after it?
-3. Where the converted table and its script patch live (`ppuc_games/trinity`,
-   or the Trinity repo).
+1. A shared runtime, extracted from `ppuc.cpp` (phase 1, done).
+2. The scoreboard is part of the first milestone.
+3. The game lives in `game.yaml`, apart from the wiring (done).
+
+Open: where the converted table and its script patch live
+(`ppuc_games/trinity`, or the Trinity repo).

@@ -1,0 +1,209 @@
+// Tests for VpxGameController: a ROM-less game as a VPX table polls it.
+//
+// What a table relies on: the switches it set before Run are the machine's
+// starting position, Changed* lists report every edge once, GI strings are
+// numbered from 0 as VPinMAME numbers them, and the game-on solenoid -- the
+// flipper enable of WPC fast flips -- drops while the game holds its tilt
+// inhibit.
+
+#include <chrono>
+#include <filesystem>
+#include <fstream>
+#include <string>
+#include <vector>
+
+#include "doctest.h"
+#include "game/GameCore.h"
+#include "vpxplugin/VpxGameController.h"
+
+namespace
+{
+namespace fs = std::filesystem;
+
+const char* kGameYaml = R"(emGame:
+  enabled: true
+  freePlay: true
+  ballsPerGame: 3
+  ballCount: 1
+  maxPlayers: 1
+  startSwitch: 13
+  gameOnCoil: 31
+  trough: {switches: [32], kickCoil: 1}
+)";
+
+class Games
+{
+ public:
+  Games()
+  {
+    static int counter = 0;
+    m_root = fs::temp_directory_path() /
+             ("ppuc_vpx_games_" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()) + "_" +
+              std::to_string(counter++));
+    fs::create_directories(m_root / "demo" / "rules");
+    std::ofstream(m_root / "demo" / "game.yaml") << kGameYaml;
+    std::ofstream(m_root / "demo" / "rules" / "rules.lua") << "-- no rules\n";
+  }
+  ~Games()
+  {
+    std::error_code ec;
+    fs::remove_all(m_root, ec);
+  }
+  std::string Root() const { return m_root.string(); }
+
+ private:
+  fs::path m_root;
+};
+
+struct Harness
+{
+  Games games;
+  VpxGameController game;
+  uint64_t nowMs = 100'000;
+
+  Harness()
+  {
+    game.SetSearchFolders({"/does/not/exist", games.Root()});
+    game.SetGameName("demo");
+  }
+
+  void Start()
+  {
+    std::string error;
+    REQUIRE_MESSAGE(game.RunWithoutThread(&error, [this] { return nowMs; }), error);
+  }
+
+  void Advance(int ms)
+  {
+    for (int i = 0; i < ms; ++i)
+    {
+      ++nowMs;
+      game.TickForTest();
+    }
+  }
+
+  static bool Has(const std::vector<VpxGameController::Change>& changes, int number, int value)
+  {
+    for (const auto& change : changes)
+    {
+      if (change.number == number && change.value == value)
+      {
+        return true;
+      }
+    }
+    return false;
+  }
+};
+}  // namespace
+
+TEST_CASE("the game folder is the first search folder with a game.yaml")
+{
+  Harness h;
+  CHECK(h.game.FindGameFolder() == (fs::path(h.games.Root()) / "demo").string());
+  h.game.SetGameName("missing");
+  CHECK(h.game.FindGameFolder().empty());
+  std::string error;
+  CHECK_FALSE(h.game.Run(&error));
+  CHECK(error.find("no game folder 'missing'") != std::string::npos);
+}
+
+TEST_CASE("switches set before Run are the machine's starting position")
+{
+  Harness h;
+  h.game.SetSwitch(32, true);  // the ball in the trough, set by the table's init
+  h.Start();
+  h.Advance(600);
+  h.game.SetSwitch(13, true);
+  h.Advance(5);
+  h.game.SetSwitch(13, false);
+  h.Advance(50);
+  REQUIRE(h.game.GetSwitch(32));
+  CHECK_FALSE(h.game.GetSwitch(13));
+  // The game started: high power (the game-on solenoid) is on.
+  CHECK(h.game.GetSolenoid(31));
+  CHECK(Harness::Has(h.game.TakeChangedSolenoids(), 31, 1));
+  CHECK(h.game.TakeChangedSolenoids().empty());  // reported once
+}
+
+TEST_CASE("a pulse between two polls is reported as both edges")
+{
+  Harness h;
+  h.Start();
+  h.game.DriveSolenoid(5, 1);
+  h.game.DriveSolenoid(5, 0);
+  const auto changes = h.game.TakeChangedSolenoids();
+  REQUIRE(changes.size() == 2);
+  CHECK(changes[0].number == 5);
+  CHECK(changes[0].value == 1);
+  CHECK(changes[1].value == 0);
+  CHECK_FALSE(h.game.GetSolenoid(5));
+}
+
+TEST_CASE("an output that is set to what it already is, or off before it was ever on, is no change")
+{
+  Harness h;
+  h.Start();
+  h.game.TakeChangedLamps();
+  h.game.SetLamp(40, 0);
+  CHECK(h.game.TakeChangedLamps().empty());
+  h.game.SetLamp(40, 1);
+  h.game.SetLamp(40, 1);
+  CHECK(h.game.TakeChangedLamps().size() == 1);
+  CHECK(h.game.GetLamp(40));
+}
+
+TEST_CASE("GI strings are numbered from 0 for the table, as VPinMAME numbers them")
+{
+  Harness h;
+  h.Start();
+  h.game.TakeChangedGIStrings();
+  h.game.SetGi(1, 8);  // PPUC's first string
+  h.game.SetGi(5, 3);
+  CHECK(h.game.GetGIString(0) == 8);
+  CHECK(h.game.GetGIString(4) == 3);
+  const auto changes = h.game.TakeChangedGIStrings();
+  CHECK(Harness::Has(changes, 0, 8));
+  CHECK(Harness::Has(changes, 4, 3));
+}
+
+TEST_CASE("the tilt inhibit drops the game-on solenoid, so fast flips die, and lifting it restores it")
+{
+  Harness h;
+  h.Start();
+  h.game.DriveSolenoid(31, 1);
+  CHECK(h.game.GetSolenoid(31));
+
+  h.game.SetTiltInhibit(250, 1);
+  CHECK_FALSE(h.game.GetSolenoid(31));
+  h.game.DriveSolenoid(31, 1);  // the game keeps high power on
+  CHECK_FALSE(h.game.GetSolenoid(31));
+
+  h.game.SetTiltInhibit(250, 0);
+  CHECK(h.game.GetSolenoid(31));
+  const auto changes = h.game.TakeChangedSolenoids();
+  REQUIRE(changes.size() == 3);
+  CHECK(changes[1].value == 0);
+  CHECK(changes[2].value == 1);
+}
+
+TEST_CASE("DMD frames arrive as linear luminance with a growing id")
+{
+  Harness h;
+  h.Start();
+  std::vector<float> frame;
+  const unsigned int before = h.game.CopyDmdFrame(frame);
+  CHECK(frame.size() == 128u * 32u);
+
+  std::vector<uint8_t> dots(128 * 32, 0);
+  dots[0] = 15;
+  dots[1] = 5;
+  h.game.OnDmdFrame(dots.data(), 4, 128, 32);
+  const unsigned int after = h.game.CopyDmdFrame(frame);
+  CHECK(after == before + 1);
+  CHECK(frame[0] == doctest::Approx(1.0f));
+  CHECK(frame[1] == doctest::Approx(5.0f / 15.0f));
+
+  // A frame of another size is not this display's.
+  h.game.OnDmdFrame(dots.data(), 4, 64, 16);
+  CHECK(h.game.CopyDmdFrame(frame) == after);
+}

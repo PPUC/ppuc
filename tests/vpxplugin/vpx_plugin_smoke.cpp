@@ -1,0 +1,166 @@
+// Loads plugin-ppuc on the plugin bus and drives PPUC.Controller by name, the
+// way a VPX table script does: GameName, Run, Switch(n) = ..., Solenoid(n),
+// ChangedSolenoids, Stop. Then reads the DMD the plugin publishes.
+//
+// The bus is libvpxhost's, the same message API and script registry VPX
+// gives plugins. Separate from ppuc_tests because it needs the built plugin.
+
+#include <chrono>
+#include <cstdio>
+#include <filesystem>
+#include <fstream>
+#include <string>
+#include <thread>
+#include <vector>
+
+#include "ScriptObject.h"
+#include "plugins/ControllerPlugin.h"
+#include "plugins/ScriptablePlugin.h"
+#include "vpxhost/PluginBus.h"
+
+namespace
+{
+namespace fs = std::filesystem;
+
+int g_failures = 0;
+
+void Check(bool ok, const std::string& what)
+{
+  std::printf("%s  %s\n", ok ? "ok  " : "FAIL", what.c_str());
+  if (!ok)
+  {
+    ++g_failures;
+  }
+}
+
+void Sleep(int ms) { std::this_thread::sleep_for(std::chrono::milliseconds(ms)); }
+
+bool SetSwitch(const ScriptObject& controller, int number, bool closed)
+{
+  ScriptVariant args[2]{};
+  args[0].vInt = number;
+  args[1].vBool = closed ? 1 : 0;
+  return controller.Call("Switch", {"int", "bool"}, args);
+}
+
+bool GetBool(const ScriptObject& controller, const char* name, int index)
+{
+  ScriptVariant arg{};
+  arg.vInt = index;
+  ScriptVariant ret{};
+  controller.Call(name, {"int"}, &arg, &ret);
+  return ret.vBool != 0;
+}
+
+}  // namespace
+
+int main(int argc, char** argv)
+{
+  if (argc < 2)
+  {
+    std::fprintf(stderr, "usage: %s <plugin-dir>\n", argv[0]);
+    return 2;
+  }
+
+  // A game folder: free play, one ball, start 13, trough 32, high power 31.
+  const fs::path games = fs::temp_directory_path() / "ppuc_vpx_plugin_smoke";
+  fs::remove_all(games);
+  fs::create_directories(games / "demo" / "rules");
+  std::ofstream(games / "demo" / "game.yaml") << "emGame:\n"
+                                                 "  freePlay: true\n"
+                                                 "  ballCount: 1\n"
+                                                 "  maxPlayers: 1\n"
+                                                 "  startSwitch: 13\n"
+                                                 "  gameOnCoil: 31\n"
+                                                 "  trough: {switches: [32], kickCoil: 1}\n";
+  std::ofstream(games / "demo" / "rules" / "rules.lua") << "function ppuc.onGameStart() ppuc.pulseCoil(5, 40) end\n";
+
+  vpxhost::PluginBus bus({"VPX", "VPX stand-in", "drives plugin-ppuc like a table"});
+  std::string error;
+  if (!bus.Initialize(argv[1], &error))
+  {
+    std::fprintf(stderr, "bus init failed: %s\n", error.c_str());
+    return 2;
+  }
+  bus.SetSettingOverride("PPUC", "GamesPath", games.string());
+  if (!bus.LoadPluginById("PPUC"))
+  {
+    std::fprintf(stderr, "PPUC plugin not found in %s\n", argv[1]);
+    return 2;
+  }
+
+  const ScriptClassDef* classDef = bus.ComOverride("PPUC.Controller");
+  Check(classDef != nullptr, "the plugin registers PPUC.Controller");
+  ScriptObject controller;
+  Check(classDef != nullptr && controller.Create(classDef), "a table can create PPUC.Controller");
+  if (!controller.IsValid())
+  {
+    return 1;
+  }
+
+  ScriptVariant ret{};
+  Check(controller.Call("IsPlugin", {}, nullptr, &ret) && ret.vBool,
+        "IsPlugin is true, so core.vbs uses the plugin paths");
+
+  char name[] = "demo";
+  ScriptVariant nameArg{};
+  nameArg.vString = {nullptr, name};
+  Check(controller.Call("GameName", {"string"}, &nameArg), "GameName can be set");
+
+  // The table's init: the ball is in the trough before Run.
+  SetSwitch(controller, 32, true);
+  Check(controller.Call("Run", {}), "Run starts the game");
+  Check(controller.Call("Running", {}, nullptr, &ret) && ret.vBool, "Running is true");
+
+  Sleep(800);  // the trough count settles
+  SetSwitch(controller, 13, true);
+  Sleep(30);
+  SetSwitch(controller, 13, false);
+  Sleep(100);
+
+  Check(GetBool(controller, "Solenoid", 31), "the game started: the game-on solenoid is on");
+
+  ScriptVariant changes{};
+  Check(controller.Call("ChangedSolenoids", {}, nullptr, &changes) && changes.vArray != nullptr,
+        "ChangedSolenoids returns an array");
+  bool sawGameOn = false;
+  bool sawRulePulse = false;
+  if (changes.vArray != nullptr)
+  {
+    Check(changes.vArray->lengths[1] == 2, "each row is (number, value)");
+    const int32_t* rows = reinterpret_cast<const int32_t*>(&changes.vArray->lengths[2]);
+    for (unsigned int i = 0; i < changes.vArray->lengths[0]; ++i)
+    {
+      sawGameOn |= rows[2 * i] == 31 && rows[2 * i + 1] == 1;
+      sawRulePulse |= rows[2 * i] == 5 && rows[2 * i + 1] == 1;
+    }
+    changes.vArray->Release(changes.vArray);
+  }
+  Check(sawGameOn, "ChangedSolenoids reports the game-on solenoid");
+  Check(sawRulePulse, "ChangedSolenoids reports the coil the Lua rules pulsed at game start");
+
+  // The DMD, as VPX's display consumers find it.
+  const unsigned int getDisplaysId = bus.Api().GetMsgID(CTLPI_NAMESPACE, CTLPI_DISPLAY_GET_SRC_MSG);
+  DisplaySrcId displays[4]{};
+  GetDisplaySrcMsg displayMsg{4, 0, displays};
+  bus.Api().BroadcastMsg(bus.HostEndpointId(), getDisplaysId, &displayMsg);
+  bus.Api().ReleaseMsgID(getDisplaysId);
+  Check(displayMsg.count == 1, "the plugin publishes one display");
+  if (displayMsg.count == 1)
+  {
+    Check(displays[0].width == 128 && displays[0].height == 32, "the display is 128x32");
+    Check(displays[0].frameFormat == CTLPI_DISPLAY_FORMAT_LUM32F, "frames are linear luminance");
+    const DisplayFrame frame = displays[0].GetRenderFrame(displays[0].callContext);
+    Check(frame.frame != nullptr && frame.frameId > 0, "the game has drawn a frame");
+  }
+
+  Check(controller.Call("Stop", {}), "Stop stops the game");
+  Check(controller.Call("Running", {}, nullptr, &ret) && !ret.vBool, "Running is false after Stop");
+  controller.Release();
+  bus.UnloadPluginById("PPUC");
+  bus.Shutdown();
+  fs::remove_all(games);
+
+  std::printf("%s\n", g_failures == 0 ? "all passed" : "FAILURES");
+  return g_failures == 0 ? 0 : 1;
+}

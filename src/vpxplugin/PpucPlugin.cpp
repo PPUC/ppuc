@@ -1,0 +1,406 @@
+// The PPUC plugin for Visual Pinball X.
+//
+// Runs a ROM-less PPUC game -- GameCore and its Lua rules -- where a table
+// would otherwise run a ROM in PinMAME. The table creates "PPUC.Controller"
+// instead of "VPinMAME.Controller" and keeps the rest of its script: the
+// controller answers the same Switch/Lamp/Solenoid/GIString and Changed* calls
+// core.vbs and the system scripts (WPC.VBS, ...) make.
+//
+// See docs/VPX_PLUGIN.md.
+
+#include <cstring>
+#include <filesystem>
+#include <memory>
+#include <sstream>
+#include <string>
+#include <vector>
+
+using std::string;
+using namespace std::string_literals;
+
+#include "plugins/ControllerPlugin.h"
+#include "plugins/LoggingPlugin.h"
+#include "plugins/MsgPlugin.h"
+#include "plugins/ScriptablePlugin.h"
+#include "plugins/VPXPlugin.h"
+#include "vpxplugin/VpxGameController.h"
+
+namespace PPUCPlugin
+{
+
+static const MsgPluginAPI* msgApi = nullptr;
+static ScriptablePluginAPI* scriptApi = nullptr;
+static uint32_t endpointId = 0;
+static unsigned int getScriptApiMsgId = 0;
+static unsigned int getVpxApiMsgId = 0;
+
+LPI_IMPLEMENT_CPP
+
+MSGPI_FOLDER_VAL_SETTING(gamesPathProp, "GamesPath", "PPUC Games Folder",
+                         "Folder that holds PPUC game folders (each with a game.yaml and rules/)", true, "", 1024);
+
+PSC_ERROR_IMPLEMENT(scriptApi);
+
+///////////////////////////////////////////////////////////////////////////////
+// Script objects
+
+// VPinMAME's Games(name).Settings.Value(key): tables set ROM options through
+// it. A PPUC game has none, so values are kept and ignored.
+class GameSettings
+{
+ public:
+  PSC_IMPLEMENT_REFCOUNT()
+  int GetValue(const string&) const { return 0; }
+  void SetValue(const string&, int) {}
+};
+
+class Game
+{
+ public:
+  PSC_IMPLEMENT_REFCOUNT()
+  explicit Game(string name) : m_name(std::move(name)) {}
+  string GetName() const { return m_name; }
+  string GetDescription() const { return m_name + " (PPUC)"; }
+  bool GetIsSupported() const { return true; }
+  GameSettings* GetSettings() const { return new GameSettings(); }
+
+ private:
+  string m_name;
+};
+
+// A (number, value) pair list as VBScript reads ChangedLamps & co: a 2D array
+// of n rows by 2 columns.
+struct ChangeList
+{
+  std::vector<VpxGameController::Change> changes;
+};
+
+class Controller
+{
+ public:
+  PSC_IMPLEMENT_REFCOUNT()
+
+  Controller();
+  ~Controller();
+
+  // Overall setup
+  string GetVersion() const { return "03080000"; }  // core.vbs compares it against VPinMAME releases
+  string GetGameName() const { return m_game.GetGameName(); }
+  void SetGameName(const string& name) { m_game.SetGameName(name); }
+  string GetROMName() const { return m_game.GetGameName(); }
+  bool GetIsPlugin() const { return true; }
+
+  void Run() { Run(0, 0); }
+  void Run(int32_t hwnd) { Run(hwnd, 0); }
+  void Run(int32_t, int);
+  void Stop();
+  bool GetRunning() const { return m_game.IsRunning(); }
+  bool GetPause() const { return m_game.IsPaused(); }
+  void SetPause(bool pause) { m_game.SetPaused(pause); }
+  void SetTimeFence(double) {}  // the game keeps its own time
+
+  // Machine state
+  bool GetSwitch(int number) const { return m_game.GetSwitch(number); }
+  void SetSwitch(int number, bool closed) { m_game.SetSwitch(number, closed); }
+  bool GetLamp(int number) const { return m_game.GetLamp(number); }
+  bool GetSolenoid(int number) const { return m_game.GetSolenoid(number); }
+  int32_t GetGIString(int number) const { return m_game.GetGIString(number); }
+  ChangeList GetChangedLamps() { return {m_game.TakeChangedLamps()}; }
+  ChangeList GetChangedSolenoids() { return {m_game.TakeChangedSolenoids()}; }
+  ChangeList GetChangedGIStrings() { return {m_game.TakeChangedGIStrings()}; }
+  int32_t GetSolMask(int) const { return m_solMask; }
+  void SetSolMask(int, int32_t mask) { m_solMask = mask; }
+  int32_t GetDip(int) const { return 0; }
+  void SetDip(int, int32_t) {}
+  void SetMech(int, int32_t) {}
+  int32_t GetGetMech(int) const { return 0; }
+  Game* GetGames(const string& name) const { return new Game(name); }
+
+  // Options of VPinMAME's own window and emulation, which a PPUC game does not
+  // have. Kept so the table's With Controller block runs unchanged.
+  string GetSplashInfoLine() const { return m_splash; }
+  void SetSplashInfoLine(const string& line) { m_splash = line; }
+  bool GetHandleKeyboard() const { return false; }
+  void SetHandleKeyboard(bool) {}
+  int32_t GetHandleMechanics() const { return 0; }
+  void SetHandleMechanics(int32_t) {}
+  bool GetHidden() const { return true; }
+  void SetHidden(bool) {}
+  bool GetShowTitle() const { return false; }
+  void SetShowTitle(bool) {}
+  bool GetShowFrame() const { return false; }
+  void SetShowFrame(bool) {}
+  bool GetShowDMDOnly() const { return true; }
+  void SetShowDMDOnly(bool) {}
+  bool GetDoubleSize() const { return false; }
+  void SetDoubleSize(bool) {}
+  bool GetLockDisplay() const { return false; }
+  void SetLockDisplay(bool) {}
+  bool GetCabinetMode() const { return true; }
+  void SetCabinetMode(bool) {}
+  void ShowOptsDialog() {}
+  void ShowOptsDialog(int32_t) {}
+
+ private:
+  void PublishDisplay();
+  void WithdrawDisplay();
+  static DisplayFrame MSGPIAPI GetRenderFrame(void* context);
+
+  VpxGameController m_game;
+  int32_t m_solMask = 0;
+  string m_splash;
+
+  std::unique_ptr<PinballPlugin::Controller::CtrlItemProvider<DisplaySrcId>> m_displays;
+  std::vector<float> m_publishedFrame;
+  std::mutex m_publishedMutex;
+};
+
+static Controller* controller = nullptr;
+
+#define PSC_VAR_SET_PPUC_GameSettings(variant, value) PSC_VAR_SET_object(GameSettings, variant, value)
+PSC_CLASS_START(PPUC_GameSettings, GameSettings)
+PSC_PROP_RW_ARRAY1(int, Value, string)
+PSC_CLASS_END()
+
+#define PSC_VAR_SET_PPUC_Game(variant, value) PSC_VAR_SET_object(Game, variant, value)
+PSC_CLASS_START(PPUC_Game, Game)
+PSC_PROP_R(string, Name)
+PSC_PROP_R(string, Description)
+PSC_PROP_R(bool, IsSupported)
+PSC_PROP_R(PPUC_GameSettings, Settings)
+PSC_CLASS_END()
+
+// ChangedLamps & co: an n x 2 array of int32, (number, value) per row, as
+// VPinMAME returns them.
+PSC_ARRAY2(PPUC_ChangeArray, int32, 0, 0)
+
+static void SetChangeArray(ScriptVariant& variant, const ChangeList& list)
+{
+  const std::vector<VpxGameController::Change>& vec = list.changes;
+  ScriptArray* array =
+      static_cast<ScriptArray*>(malloc(sizeof(ScriptArray) + 2 * sizeof(int) + vec.size() * 2 * sizeof(int32_t)));
+  array->Release = [](ScriptArray* me) { free(me); };
+  array->lengths[0] = static_cast<unsigned int>(vec.size());
+  array->lengths[1] = 2;
+  int32_t* data = reinterpret_cast<int32_t*>(&array->lengths[2]);
+  for (const VpxGameController::Change& change : vec)
+  {
+    *data++ = change.number;
+    *data++ = change.value;
+  }
+  variant.vArray = array;
+}
+
+#define PSC_PROP_R_CHANGES(name)                                            \
+  members.push_back({{#name},                                               \
+                     {"PPUC_ChangeArray"},                                  \
+                     0,                                                     \
+                     {},                                                    \
+                     [](void* me, int, ScriptVariant*, ScriptVariant* pRet) \
+                     { SetChangeArray(*pRet, static_cast<_BindedClass*>(me)->Get##name()); }});
+
+PSC_CLASS_START(PPUC_Controller, Controller)
+// Overall setup
+PSC_PROP_R(string, Version)
+PSC_PROP_RW(string, GameName)
+PSC_PROP_R(string, ROMName)
+PSC_PROP_R(bool, IsPlugin)
+PSC_PROP_RW(string, SplashInfoLine)
+PSC_PROP_RW(bool, HandleKeyboard)
+PSC_PROP_RW(int32, HandleMechanics)
+PSC_PROP_RW_ARRAY1(int32, SolMask, int)
+// Run/Pause/Stop
+PSC_FUNCTION0(void, Run)
+PSC_FUNCTION1(void, Run, int32)
+PSC_FUNCTION2(void, Run, int32, int)
+PSC_PROP_W(double, TimeFence)
+PSC_PROP_R(bool, Running)
+PSC_PROP_RW(bool, Pause)
+PSC_FUNCTION0(void, Stop)
+PSC_PROP_RW(bool, Hidden)
+// Machine state
+PSC_PROP_RW_ARRAY1(bool, Switch, int)
+PSC_PROP_W_ARRAY1(int32, Mech, int)
+PSC_PROP_R_ARRAY1(int32, GetMech, int)
+PSC_PROP_R_ARRAY1(bool, Lamp, int)
+PSC_PROP_R_ARRAY1(bool, Solenoid, int)
+PSC_PROP_R_ARRAY1(int32, GIString, int)
+PSC_PROP_RW_ARRAY1(int32, Dip, int)
+PSC_PROP_R_CHANGES(ChangedLamps)
+PSC_PROP_R_CHANGES(ChangedSolenoids)
+PSC_PROP_R_CHANGES(ChangedGIStrings)
+PSC_PROP_R_ARRAY1(PPUC_Game, Games, string)
+// VPinMAME window options, accepted and ignored
+PSC_PROP_RW(bool, ShowTitle)
+PSC_PROP_RW(bool, ShowFrame)
+PSC_PROP_RW(bool, ShowDMDOnly)
+PSC_PROP_RW(bool, DoubleSize)
+PSC_PROP_RW(bool, LockDisplay)
+PSC_PROP_RW(bool, CabinetMode)
+PSC_FUNCTION0(void, ShowOptsDialog)
+PSC_FUNCTION1(void, ShowOptsDialog, int32)
+PSC_CLASS_END()
+
+///////////////////////////////////////////////////////////////////////////////
+// Controller
+
+Controller::Controller()
+    : m_game(
+          [](bool error, const std::string& message)
+          {
+            if (error)
+            {
+              LPI_LOGE_CPP(message);
+            }
+            else
+            {
+              LPI_LOGI_CPP(message);
+            }
+          })
+{
+}
+
+Controller::~Controller()
+{
+  Stop();
+  if (controller == this)
+  {
+    controller = nullptr;
+  }
+}
+
+void Controller::Run(int32_t, int)
+{
+  if (m_game.IsRunning())
+  {
+    return;
+  }
+
+  // Game folders: a ppuc/ folder beside the table first, so a table and its
+  // game travel together, then the GamesPath setting.
+  std::vector<std::string> folders;
+  VPXPluginAPI* vpxApi = nullptr;
+  msgApi->BroadcastMsg(endpointId, getVpxApiMsgId, &vpxApi);
+  if (vpxApi != nullptr)
+  {
+    VPXTableInfo tableInfo{};
+    vpxApi->GetTableInfo(&tableInfo);
+    if (tableInfo.path != nullptr && tableInfo.path[0] != '\0')
+    {
+      folders.push_back((std::filesystem::path(tableInfo.path).parent_path() / "ppuc").string());
+    }
+  }
+  folders.emplace_back(gamesPathProp_Get());
+  m_game.SetSearchFolders(folders);
+
+  std::string error;
+  if (!m_game.Run(&error))
+  {
+    LPI_LOGE_CPP("PPUC: " + error);
+    PSC_FAIL("PPUC: %s", error.c_str());
+    return;
+  }
+  PublishDisplay();
+}
+
+void Controller::Stop()
+{
+  WithdrawDisplay();
+  m_game.Stop();
+}
+
+DisplayFrame MSGPIAPI Controller::GetRenderFrame(void* context)
+{
+  Controller* self = static_cast<Controller*>(context);
+  std::lock_guard<std::mutex> lock(self->m_publishedMutex);
+  const unsigned int frameId = self->m_game.CopyDmdFrame(self->m_publishedFrame);
+  return {frameId, self->m_publishedFrame.data()};
+}
+
+void Controller::PublishDisplay()
+{
+  if (!m_displays)
+  {
+    m_displays = std::make_unique<PinballPlugin::Controller::CtrlItemProvider<DisplaySrcId>>(
+        msgApi, endpointId, CTLPI_DISPLAY_GET_SRC_MSG, CTLPI_DISPLAY_ON_SRC_CHG_MSG);
+  }
+  {
+    std::lock_guard<std::mutex> lock(m_publishedMutex);
+    m_game.CopyDmdFrame(m_publishedFrame);
+  }
+  DisplaySrcId display{};
+  display.id.endpointId = endpointId;
+  display.id.resId = 0;
+  display.width = static_cast<unsigned int>(m_game.DmdWidth());
+  display.height = static_cast<unsigned int>(m_game.DmdHeight());
+  display.hardware = CTLPI_DISPLAY_HARDWARE_NEON_PLASMA;
+  display.callContext = this;
+  display.frameFormat = CTLPI_DISPLAY_FORMAT_LUM32F;
+  display.GetRenderFrame = &Controller::GetRenderFrame;
+  m_displays->SetItem(display);
+}
+
+void Controller::WithdrawDisplay()
+{
+  if (m_displays)
+  {
+    m_displays->ClearItems();
+  }
+}
+
+}  // namespace PPUCPlugin
+
+///////////////////////////////////////////////////////////////////////////////
+// Plugin lifecycle
+
+using namespace PPUCPlugin;
+
+MSGPI_EXPORT void MSGPIAPI PPUCPluginLoad(const uint32_t sessionId, const MsgPluginAPI* api)
+{
+  controller = nullptr;
+  endpointId = sessionId;
+  msgApi = api;
+
+  LPISetup(endpointId, msgApi);
+  msgApi->RegisterSetting(endpointId, &gamesPathProp);
+  getVpxApiMsgId = msgApi->GetMsgID(VPXPI_NAMESPACE, VPXPI_MSG_GET_API);
+
+  getScriptApiMsgId = msgApi->GetMsgID(SCRIPTPI_NAMESPACE, SCRIPTPI_MSG_GET_API);
+  msgApi->BroadcastMsg(endpointId, getScriptApiMsgId, &scriptApi);
+  auto regLambda = [](ScriptClassDef* scd) { scriptApi->RegisterScriptClass(scd); };
+  auto arrayLambda = [](ScriptArrayDef* sad) { scriptApi->RegisterScriptArrayType(sad); };
+  RegisterPPUC_GameSettings(regLambda);
+  RegisterPPUC_Game(regLambda);
+  RegisterPPUC_ChangeArray(arrayLambda);
+  RegisterPPUC_Controller(regLambda);
+  PPUC_Controller_SCD->CreateObject = []()
+  {
+    // One game at a time: a table creating a second controller gets a fresh
+    // one, and the old one stops when the table releases it.
+    Controller* created = new Controller();
+    controller = created;
+    return static_cast<void*>(created);
+  };
+  scriptApi->SubmitTypeLibrary(endpointId);
+  scriptApi->SetCOMObjectOverride("PPUC.Controller", PPUC_Controller_SCD);
+}
+
+MSGPI_EXPORT void MSGPIAPI PPUCPluginUnload()
+{
+  if (controller != nullptr)
+  {
+    LPI_LOGE_CPP("PPUC Controller was not released before the plugin was unloaded"s);
+    controller->Stop();
+  }
+  scriptApi->SetCOMObjectOverride("PPUC.Controller", nullptr);
+  auto regLambda = [](ScriptClassDef* scd) { scriptApi->UnregisterScriptClass(scd); };
+  auto arrayLambda = [](ScriptArrayDef* sad) { scriptApi->UnregisterScriptArrayType(sad); };
+  UnregisterPPUC_Controller(regLambda);
+  UnregisterPPUC_ChangeArray(arrayLambda);
+  UnregisterPPUC_Game(regLambda);
+  UnregisterPPUC_GameSettings(regLambda);
+  msgApi->ReleaseMsgID(getScriptApiMsgId);
+  msgApi->ReleaseMsgID(getVpxApiMsgId);
+  scriptApi = nullptr;
+  msgApi = nullptr;
+}
