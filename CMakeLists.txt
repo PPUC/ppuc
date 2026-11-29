@@ -844,6 +844,7 @@ if(PPUC_BUILD_VPX_PLUGIN)
    add_library(PpucVpxPlugin MODULE
       ${PPUC_GAME_RUNTIME_SOURCES}
       ${PPUC_LUA_SOURCES}
+      src/vpxplugin/SideLoad.cpp
       src/vpxplugin/VpxGameController.cpp
       src/vpxplugin/PpucPlugin.cpp
    )
@@ -1005,6 +1006,7 @@ if(PPUC_BUILD_TESTS)
       src/runtime/MachineStore.cpp
       src/runtime/RulesScripts.cpp
       src/runtime/ScriptGameRuntime.cpp
+      src/vpxplugin/SideLoad.cpp
       src/vpxplugin/VpxGameController.cpp
       ${PPUC_LUA_SOURCES}
       tests/main.cpp

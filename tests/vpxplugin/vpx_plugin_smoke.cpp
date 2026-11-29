@@ -16,6 +16,7 @@
 #include "ScriptObject.h"
 #include "plugins/ControllerPlugin.h"
 #include "plugins/ScriptablePlugin.h"
+#include "plugins/VPXPlugin.h"
 #include "vpxhost/PluginBus.h"
 
 namespace
@@ -157,6 +158,58 @@ int main(int argc, char** argv)
   Check(controller.Call("Stop", {}), "Stop stops the game");
   Check(controller.Call("Running", {}, nullptr, &ret) && !ret.vBool, "Running is false after Stop");
   controller.Release();
+
+  // ---- Side-loading: the table's own VPinMAME.Controller, untouched ------
+  // A stand-in for VPX: it tells plugins which table is played, and sends
+  // OnGameStart before the table script runs.
+  static std::string tablePath;
+  tablePath = (games / "tables" / "Some Table.vpx").string();
+  fs::create_directories(games / "tables");
+  std::ofstream(games / "tables" / "Some Table.ppuc.yaml") << "game: ../demo\nrom: dh_lx2\n";
+  static VPXPluginAPI vpxApi{};
+  vpxApi.GetTableInfo = [](VPXTableInfo* info) { info->path = tablePath.c_str(); };
+  const unsigned int getVpxApiId = bus.Api().GetMsgID(VPXPI_NAMESPACE, VPXPI_MSG_GET_API);
+  bus.Api().SubscribeMsg(
+      bus.HostEndpointId(), getVpxApiId,
+      [](const unsigned int, void*, void* data) { *static_cast<VPXPluginAPI**>(data) = &vpxApi; }, nullptr);
+  const unsigned int gameStartId = bus.Api().GetMsgID(VPXPI_NAMESPACE, VPXPI_EVT_ON_GAME_START);
+  const unsigned int gameEndId = bus.Api().GetMsgID(VPXPI_NAMESPACE, VPXPI_EVT_ON_GAME_END);
+
+  Check(bus.ComOverride("VPinMAME.Controller") == nullptr, "before the table starts, VPinMAME.Controller is not ours");
+  bus.Api().BroadcastMsg(bus.HostEndpointId(), gameStartId, nullptr);
+  const ScriptClassDef* vpm = bus.ComOverride("VPinMAME.Controller");
+  Check(vpm == classDef, "with <table>.ppuc.yaml, the table's VPinMAME.Controller is PPUC's");
+  Check(bus.ComOverride("B2S.Server") == classDef, "and so is B2S.Server, which would bind straight to PinMAME");
+
+  ScriptObject tableController;
+  tableController.Create(vpm);
+  char wrongRom[] = "t2_l8";
+  ScriptVariant wrongArg{};
+  wrongArg.vString = {nullptr, wrongRom};
+  tableController.Call("GameName", {"string"}, &wrongArg);
+  tableController.Call("Run", {});
+  std::string scriptError;
+  Check(bus.TakeLastScriptError(&scriptError) && scriptError.find("t2_l8") != std::string::npos,
+        "a table asking for another ROM gets a script error naming it");
+  Check(tableController.Call("Running", {}, nullptr, &ret) && !ret.vBool, "and nothing runs");
+
+  char rom[] = "dh_lx2";
+  ScriptVariant romArg{};
+  romArg.vString = {nullptr, rom};
+  tableController.Call("GameName", {"string"}, &romArg);
+  SetSwitch(tableController, 32, true);
+  Check(tableController.Call("Run", {}), "the table's own Run starts the side-loaded game");
+  Check(tableController.Call("Running", {}, nullptr, &ret) && ret.vBool, "the side-loaded game runs");
+  tableController.Call("Stop", {});
+  tableController.Release();
+
+  bus.Api().BroadcastMsg(bus.HostEndpointId(), gameEndId, nullptr);
+  Check(bus.ComOverride("VPinMAME.Controller") == nullptr && bus.ComOverride("B2S.Server") == nullptr,
+        "when the table ends, the controllers are handed back");
+  bus.Api().ReleaseMsgID(gameStartId);
+  bus.Api().ReleaseMsgID(gameEndId);
+  bus.Api().ReleaseMsgID(getVpxApiId);
+
   bus.UnloadPluginById("PPUC");
   bus.Shutdown();
   fs::remove_all(games);

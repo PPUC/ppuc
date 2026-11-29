@@ -19,11 +19,12 @@ Phase 2 (`src/vpxplugin/`):
 
 Next, in this order (phases 3-5 below, reordered for the milestone):
 
-1. [x] A Trinity game folder for VPX (Trinity `tools/vpx.sh`: `game.yaml`,
-   assembled `rules/`, `scoreboard/`) and the table script change (Trinity
-   `tools/vpx_table.py`, written as `<table>.vbs` beside the untouched
-   `.vpx`). Through the plugin, Trinity starts, serves a ball and runs its
-   rules; not yet run in VPX itself.
+1. [x] Side-loading: the table and the Lua stay unchanged. A
+   `<table>.ppuc.yaml` beside the table names the game folder, and the
+   plugin answers that table's own `VPinMAME.Controller` (see "5. The
+   table" below). Trinity's `tools/vpx.sh` writes it and side-loads the game
+   from the Trinity repository. Through the plugin, Trinity starts, serves a
+   ball and runs its rules; not yet run in VPX itself.
 2. The scoreboard on a VPX window (see "Scoreboard" below).
 3. Sound: effects, music and speech as an audio source; AltSound, PUP and
    Serum through a published controller.
@@ -198,23 +199,38 @@ before the plugin depends on it. The PinMAME engine path stays in `ppuc.cpp`.
   the machine. SDL3, SDL3_ttf and SDL3_image are the ones VPX's own plugins
   use (vpinball decides, as for PUP).
 
-### 5. Converting the table
+### 5. The table: side-loading, no changes
 
-Done in Trinity: `tools/vpx_table.py` reads the script out of the table and
-writes `<table>.vbs` beside it, which VPX runs in place of the embedded
-script. The `.vpx` is not changed or committed anywhere, and only the edits
-live in the repository. The changes:
+Neither the table nor the game is changed. Beside the table,
+`<table>.ppuc.yaml` (`src/vpxplugin/SideLoad.h`) says which game plays in
+place of its ROM:
 
-```vbs
-' instead of: LoadVPM "01560000", "WPC.VBS", 3.36
-LoadPPUC "WPC.VBS", 3.36   ' LoadVBSFiles, Set Controller = CreateObject("PPUC.Controller"),
-                           ' IsPluginPinMAME = True
-Const cGameName = "trinity"
+```yaml
+game: '/path/to/trinity/out/vpx'   # game.yaml and rules/; relative to this file
+rom: dh_lx2                       # optional: only when the table asks for it
 ```
 
-The rest of the table stays as it is. That includes the gun mech simulation
-(switches 76/77), which the table script already drives itself. Artwork is a
-separate, non-code task.
+On `VPXPI_EVT_ON_GAME_START`, which VPX sends before the table script runs,
+the plugin looks for that file. If it is there, it sets itself as the COM
+override of `VPinMAME.Controller` for that table, and of `B2S.Server`, since
+B2S's server binds straight to PinMAME's class by name. The table's own
+`CreateObject("VPinMAME.Controller")`, `.GameName = "dh_lx2"` and `.Run`
+then start the PPUC game. A table asking for another ROM gets a script
+error. On `VPXPI_EVT_ON_GAME_END` the overrides go back to PinMAME's and
+B2S's classes, or to none when their plugins are not loaded. Without the
+file, nothing changes for the table.
+
+The game folder can be anywhere. Trinity's `tools/vpx.sh` builds
+`out/vpx/` in its repository as links (`game.yaml`, `rules/` via
+`tools/assemble.sh --link`, `scoreboard/`), so a Lua edit is what the next
+table start runs.
+
+`PPUC.Controller` stays for tables written for PPUC: they create it
+themselves and find their game in `<table dir>/ppuc/<game>/` or the
+`GamesPath` setting.
+
+The gun mech simulation of the Dirty Harry table (switches 76/77) is the
+table's own script and keeps working. Artwork is a separate, non-code task.
 
 ### 6. Tests
 
@@ -230,5 +246,5 @@ separate, non-code task.
 2. The scoreboard is part of the first milestone.
 3. The game lives in `game.yaml`, apart from the wiring (done).
 
-4. The table conversion lives in the Trinity repo, as edits applied to the
-   user's own copy of the table.
+4. No table conversion: the plugin side-loads the game for an unchanged
+   table, and the Lua runs as it does on the machine.

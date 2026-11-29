@@ -23,6 +23,7 @@ using namespace std::string_literals;
 #include "plugins/MsgPlugin.h"
 #include "plugins/ScriptablePlugin.h"
 #include "plugins/VPXPlugin.h"
+#include "vpxplugin/SideLoad.h"
 #include "vpxplugin/VpxGameController.h"
 
 namespace PPUCPlugin
@@ -33,6 +34,13 @@ static ScriptablePluginAPI* scriptApi = nullptr;
 static uint32_t endpointId = 0;
 static unsigned int getScriptApiMsgId = 0;
 static unsigned int getVpxApiMsgId = 0;
+static unsigned int onGameStartMsgId = 0;
+static unsigned int onGameEndMsgId = 0;
+
+// The table being played side-loads a PPUC game (SideLoad.h): this plugin
+// answers its VPinMAME.Controller and B2S.Server until the table ends.
+static SideLoad sideLoad;
+static bool tookOver = false;
 
 LPI_IMPLEMENT_CPP
 
@@ -88,6 +96,12 @@ class Controller
   string GetGameName() const { return m_game.GetGameName(); }
   void SetGameName(const string& name) { m_game.SetGameName(name); }
   string GetROMName() const { return m_game.GetGameName(); }
+  // Set by controller.vbs when it took this object for B2S.Server. A
+  // side-loaded game has no B2S backglass; its scoreboard takes that place.
+  string GetB2SName() const { return m_b2sName; }
+  void SetB2SName(const string& name) { m_b2sName = name; }
+  string GetTableName() const { return m_tableName; }
+  void SetTableName(const string& name) { m_tableName = name; }
   bool GetIsPlugin() const { return true; }
 
   void Run() { Run(0, 0); }
@@ -149,6 +163,8 @@ class Controller
   VpxGameController m_game;
   int32_t m_solMask = 0;
   string m_splash;
+  string m_b2sName;
+  string m_tableName;
 
   std::unique_ptr<PinballPlugin::Controller::CtrlItemProvider<DisplaySrcId>> m_displays;
   std::vector<float> m_publishedFrame;
@@ -204,6 +220,8 @@ PSC_CLASS_START(PPUC_Controller, Controller)
 PSC_PROP_R(string, Version)
 PSC_PROP_RW(string, GameName)
 PSC_PROP_R(string, ROMName)
+PSC_PROP_RW(string, B2SName)
+PSC_PROP_RW(string, TableName)
 PSC_PROP_R(bool, IsPlugin)
 PSC_PROP_RW(string, SplashInfoLine)
 PSC_PROP_RW(bool, HandleKeyboard)
@@ -274,6 +292,22 @@ void Controller::Run(int32_t, int)
   if (m_game.IsRunning())
   {
     return;
+  }
+
+  if (tookOver)
+  {
+    // The table asks for its ROM by name; the side-load file says which game
+    // plays instead, and optionally for which ROM only.
+    const string asked = m_game.GetGameName();
+    if (!sideLoad.rom.empty() && asked != sideLoad.rom)
+    {
+      const string error =
+          sideLoad.file + " plays in place of ROM '" + sideLoad.rom + "', but the table asks for '" + asked + "'";
+      LPI_LOGE_CPP("PPUC: " + error);
+      PSC_FAIL("PPUC: %s", error.c_str());
+      return;
+    }
+    m_game.SetGameFolder(sideLoad.gameFolder);
   }
 
   // Game folders: a ppuc/ folder beside the table first, so a table and its
@@ -348,6 +382,61 @@ void Controller::WithdrawDisplay()
   }
 }
 
+///////////////////////////////////////////////////////////////////////////////
+// Side-loading: taking over a table's own controller
+
+static string TablePath()
+{
+  VPXPluginAPI* vpxApi = nullptr;
+  msgApi->BroadcastMsg(endpointId, getVpxApiMsgId, &vpxApi);
+  if (vpxApi == nullptr)
+  {
+    return {};
+  }
+  VPXTableInfo tableInfo{};
+  vpxApi->GetTableInfo(&tableInfo);
+  return tableInfo.path != nullptr ? string(tableInfo.path) : string();
+}
+
+// Before the table's script runs: if <table>.ppuc.yaml is there, this table's
+// controller is ours.
+static void MSGPIAPI OnGameStart(const unsigned int, void*, void*)
+{
+  const string file = SideLoadFileFor(TablePath());
+  std::error_code ec;
+  if (file.empty() || !std::filesystem::is_regular_file(file, ec))
+  {
+    return;
+  }
+  string error;
+  if (!LoadSideLoad(file, &sideLoad, &error))
+  {
+    LPI_LOGE_CPP("PPUC: " + error + "; the table runs its ROM");
+    return;
+  }
+  scriptApi->SetCOMObjectOverride("VPinMAME.Controller", PPUC_Controller_SCD);
+  scriptApi->SetCOMObjectOverride("B2S.Server", PPUC_Controller_SCD);
+  tookOver = true;
+  LPI_LOGI_CPP("PPUC: " + file + ": playing the PPUC game in " + sideLoad.gameFolder +
+               (sideLoad.rom.empty() ? string() : " in place of " + sideLoad.rom));
+}
+
+// Hands the controllers back to whoever had them: PinMAME's and B2S's own
+// classes when their plugins are loaded, else the COM objects of the system.
+static void GiveBackControllers()
+{
+  if (!tookOver)
+  {
+    return;
+  }
+  scriptApi->SetCOMObjectOverride("VPinMAME.Controller", scriptApi->GetClassDef("PinMAME_Controller"));
+  scriptApi->SetCOMObjectOverride("B2S.Server", scriptApi->GetClassDef("B2S_Server"));
+  tookOver = false;
+  sideLoad = SideLoad{};
+}
+
+static void MSGPIAPI OnGameEnd(const unsigned int, void*, void*) { GiveBackControllers(); }
+
 }  // namespace PPUCPlugin
 
 ///////////////////////////////////////////////////////////////////////////////
@@ -383,6 +472,11 @@ MSGPI_EXPORT void MSGPIAPI PPUCPluginLoad(const uint32_t sessionId, const MsgPlu
   };
   scriptApi->SubmitTypeLibrary(endpointId);
   scriptApi->SetCOMObjectOverride("PPUC.Controller", PPUC_Controller_SCD);
+
+  onGameStartMsgId = msgApi->GetMsgID(VPXPI_NAMESPACE, VPXPI_EVT_ON_GAME_START);
+  onGameEndMsgId = msgApi->GetMsgID(VPXPI_NAMESPACE, VPXPI_EVT_ON_GAME_END);
+  msgApi->SubscribeMsg(endpointId, onGameStartMsgId, OnGameStart, nullptr);
+  msgApi->SubscribeMsg(endpointId, onGameEndMsgId, OnGameEnd, nullptr);
 }
 
 MSGPI_EXPORT void MSGPIAPI PPUCPluginUnload()
@@ -392,6 +486,11 @@ MSGPI_EXPORT void MSGPIAPI PPUCPluginUnload()
     LPI_LOGE_CPP("PPUC Controller was not released before the plugin was unloaded"s);
     controller->Stop();
   }
+  GiveBackControllers();
+  msgApi->UnsubscribeMsg(onGameStartMsgId, OnGameStart, nullptr);
+  msgApi->UnsubscribeMsg(onGameEndMsgId, OnGameEnd, nullptr);
+  msgApi->ReleaseMsgID(onGameStartMsgId);
+  msgApi->ReleaseMsgID(onGameEndMsgId);
   scriptApi->SetCOMObjectOverride("PPUC.Controller", nullptr);
   auto regLambda = [](ScriptClassDef* scd) { scriptApi->UnregisterScriptClass(scd); };
   auto arrayLambda = [](ScriptArrayDef* sad) { scriptApi->UnregisterScriptArrayType(sad); };

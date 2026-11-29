@@ -45,10 +45,12 @@ class VpxGameController final : public ScriptRuntimeHost
   // Folders that hold game folders, in the order they are searched: a game
   // named "trinity" is <folder>/trinity/, the first one with a game.yaml.
   void SetSearchFolders(std::vector<std::string> folders) { m_searchFolders = std::move(folders); }
+  // A side-loaded game: this folder, whatever the game name. Empty: search.
+  void SetGameFolder(std::string folder) { m_gameFolder = std::move(folder); }
   void SetGameName(const std::string& name) { m_gameName = name; }
   const std::string& GetGameName() const { return m_gameName; }
-  // The game folder Run would use, or empty when none of the search folders
-  // has one.
+  // The game folder Run would use: the side-loaded one, else the first search
+  // folder with one. Empty when there is none.
   std::string FindGameFolder() const;
 
   // Starts the game. False, with `error`, when no game folder is found or the
@@ -111,6 +113,7 @@ class VpxGameController final : public ScriptRuntimeHost
 
   LogFn m_log;
   std::vector<std::string> m_searchFolders;
+  std::string m_gameFolder;
   std::string m_gameName;
 
   ScriptGameRuntime m_runtime;

@@ -207,3 +207,64 @@ TEST_CASE("DMD frames arrive as linear luminance with a growing id")
   h.game.OnDmdFrame(dots.data(), 4, 64, 16);
   CHECK(h.game.CopyDmdFrame(frame) == after);
 }
+
+// ---- Side-loading -------------------------------------------------------------
+
+#include "vpxplugin/SideLoad.h"
+
+TEST_CASE("the side-load file is named after the table")
+{
+  CHECK(SideLoadFileFor("/tables/Dirty Harry (Williams 1995) v2.20.vpx") ==
+        "/tables/Dirty Harry (Williams 1995) v2.20.ppuc.yaml");
+  CHECK(SideLoadFileFor("").empty());
+}
+
+TEST_CASE("a side-load file names a game folder anywhere, relative to itself")
+{
+  Games games;
+  const fs::path tables = fs::path(games.Root()) / "tables";
+  fs::create_directories(tables);
+  const std::string file = (tables / "table.ppuc.yaml").string();
+
+  std::ofstream(file) << "game: ../demo\nrom: dh_lx2\n";
+  SideLoad sideLoad;
+  std::string error;
+  REQUIRE_MESSAGE(LoadSideLoad(file, &sideLoad, &error), error);
+  CHECK(fs::equivalent(sideLoad.gameFolder, fs::path(games.Root()) / "demo"));
+  CHECK(sideLoad.rom == "dh_lx2");
+  CHECK(sideLoad.file == file);
+
+  std::ofstream(file) << "game: " << (fs::path(games.Root()) / "demo").string() << "\n";
+  REQUIRE_MESSAGE(LoadSideLoad(file, &sideLoad, &error), error);
+  CHECK(sideLoad.rom.empty());
+}
+
+TEST_CASE("a side-load file without a usable game folder is refused")
+{
+  Games games;
+  const std::string file = (fs::path(games.Root()) / "table.ppuc.yaml").string();
+  SideLoad sideLoad;
+  std::string error;
+
+  std::ofstream(file) << "rom: dh_lx2\n";
+  CHECK_FALSE(LoadSideLoad(file, &sideLoad, &error));
+  CHECK(error.find("`game:` must name the game folder") != std::string::npos);
+
+  std::ofstream(file) << "game: nowhere\n";
+  CHECK_FALSE(LoadSideLoad(file, &sideLoad, &error));
+  CHECK(error.find("has no game.yaml") != std::string::npos);
+
+  std::ofstream(file) << "game: [unclosed\n";
+  CHECK_FALSE(LoadSideLoad(file, &sideLoad, &error));
+}
+
+TEST_CASE("a side-loaded game folder wins over the search, whatever the game name")
+{
+  Harness h;
+  h.game.SetGameName("dh_lx2");  // the ROM the table asks for
+  CHECK(h.game.FindGameFolder().empty());
+  h.game.SetGameFolder((fs::path(h.games.Root()) / "demo").string());
+  CHECK(h.game.FindGameFolder() == (fs::path(h.games.Root()) / "demo").string());
+  h.Start();
+  CHECK(h.game.GetGameName() == "dh_lx2");
+}

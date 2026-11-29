@@ -59,6 +59,10 @@ VpxGameController::~VpxGameController() { Stop(); }
 
 std::string VpxGameController::FindGameFolder() const
 {
+  if (!m_gameFolder.empty())
+  {
+    return IsFile(std::filesystem::path(m_gameFolder) / "game.yaml") ? m_gameFolder : std::string();
+  }
   if (m_gameName.empty())
   {
     return {};
@@ -88,7 +92,9 @@ bool VpxGameController::StartRuntime(std::string* error, std::function<uint64_t(
     {
       searched += (searched.empty() ? "" : ", ") + f;
     }
-    *error = "no game folder '" + m_gameName + "' with a game.yaml in: " + (searched.empty() ? "(none)" : searched);
+    *error = !m_gameFolder.empty() ? "the side-loaded game folder " + m_gameFolder + " has no game.yaml"
+                                   : "no game folder '" + m_gameName +
+                                         "' with a game.yaml in: " + (searched.empty() ? "(none)" : searched);
     return false;
   }
 
