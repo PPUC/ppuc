@@ -44,7 +44,7 @@ source of PPUC itself is https://github.com/PPUC/ppuc at the commit a release is
 | mINI | as vendored by vpinball 3aa270ba | MIT | compiled into `ppuc-pinmame` and the plugins |
 | flite | 6c9f20dc | BSD-style (flite) | compiled into `ppuc-pinmame` (macOS, Linux) |
 | eSpeak NG | 1.52.0 | GPL-3.0-or-later | `libespeak-ng`, `espeak-ng-data/` (macOS, Linux) |
-| libppuc | a918cc99 | GPL-3.0 | `libppuc` / `ppuc64.dll` |
+| libppuc | e0083d4f | GPL-3.0 | `libppuc` / `ppuc64.dll` |
 | yaml-cpp | 56e3bb55 | MIT | `libyaml-cpp` |
 | libserialport | 21b3dfe5 | LGPL-3.0-or-later | `libserialport` (shared) |
 | SDL3 | f00dc919 | Zlib | `libSDL3` / `SDL364.dll` |
@@ -54,7 +54,7 @@ source of PPUC itself is https://github.com/PPUC/ppuc at the commit a release is
 | FreeType | as vendored by SDL3_ttf | FTL OR GPL-2.0-or-later | compiled into `libSDL3_ttf` |
 | HarfBuzz | as vendored by SDL3_ttf | MIT-Modern-Variant ("Old MIT") | compiled into `libSDL3_ttf` |
 | PlutoSVG, PlutoVG | as vendored by SDL3_ttf | MIT | compiled into `libSDL3_ttf` |
-| libsdldmd | e148f611 | GPL-3.0 | `libsdldmd` |
+| libsdldmd | a2122dd1 | GPL-3.0 | `libsdldmd` |
 | xBRZ | as vendored by libsdldmd | GPL-3.0 with exception | compiled into `libsdldmd` |
 | libdmdutil | a6bfd2ff | GPL-3.0-or-later | `libdmdutil` |
 | ini-cpp | as vendored by libdmdutil | BSD-3-Clause | compiled into `libdmdutil` |
@@ -80,7 +80,7 @@ source of PPUC itself is https://github.com/PPUC/ppuc at the commit a release is
 | GCC runtime libraries | MSYS2 UCRT64 | GPL-3.0-or-later WITH GCC-exception-3.1 | `libgcc_s_seh-1.dll`, `libstdc++-6.dll` (Windows) |
 | winpthreads | MSYS2 UCRT64 | MIT and BSD-3-Clause | `libwinpthread-1.dll` (Windows) |
 | zlib, bzip2, liblzma, libiconv | MSYS2 UCRT64 | Zlib, bzip2-1.0.6, 0BSD, LGPL-2.1-or-later | `plugins/pup/` (Windows) |
-| io-boards firmware | a6b93d12 | GPL-3.0 | `firmware/*.uf2` |
+| io-boards firmware | 3b2a9f31 | GPL-3.0 | `firmware/*.uf2` |
 | arduino-pico, Pico SDK, TinyUSB | 6.3.2, 079c6f39, 86ad6e56 | LGPL-2.1-or-later, BSD-3-Clause, MIT | compiled into the firmware |
 | Adafruit_NeoPixel, WS2812FX, Bounce2, WavePWM | b1dc07a3, 0f992434, 6545c10e, 76b1f1fe | LGPL-3.0, MIT, MIT, CC-BY-4.0 | compiled into the firmware |
 
@@ -453,7 +453,7 @@ written authorization of the copyright holder.
 ## libppuc
 
 - Upstream: https://github.com/PPUC/libppuc
-- Revision: a918cc99ebea8b0e20eb1b52823c60d9f9560e39
+- Revision: e0083d4f2cbc1140404669a56a45b01375b96f9e
 - License: GPL-3.0 (`LICENSE`)
 - Copyright: the PPUC contributors
 - Use: shared library `libppuc` (`ppuc64.dll` on Windows).
@@ -768,7 +768,7 @@ SOFTWARE.
 ## libsdldmd and xBRZ
 
 - Upstream: https://github.com/PPUC/libsdldmd
-- Revision: e148f611099644b4d95bd84f9c825f23c3309232
+- Revision: a2122dd11ea85a836d59f28583fe1fc8db79bb9a
 - License: GPL-3.0 (`LICENSE`)
 - Copyright: the PPUC contributors
 - Use: shared library `libsdldmd`. It compiles in xBRZ (https://sourceforge.net/projects/xbrz/),
@@ -2092,7 +2092,7 @@ the io-boards revision libppuc pins, and each is a single statically linked prog
 ### io-boards
 
 - Upstream: https://github.com/PPUC/io-boards
-- Revision: a6b93d128a4c52c4193e5f0cc1c0a9665dea7c48 (libppuc's `IO_BOARDS_SHA`)
+- Revision: 3b2a9f3142a7d1bd468a628d9aad4b36b906b4ec (libppuc's `IO_BOARDS_SHA`)
 - License: GPL-3.0 (`LICENSE`)
 - Copyright: the PPUC contributors
 
@@ -2100,7 +2100,7 @@ the io-boards revision libppuc pins, and each is a single statically linked prog
 
 - Upstream: https://github.com/earlephilhower/arduino-pico, release 6.3.2
   (`platformio.ini` of io-boards), on the PlatformIO platform
-  https://github.com/maxgerhardt/platform-raspberrypi at 5d4561a05e3b212660ac6fdd3fbfb328d1988aa1
+  https://github.com/maxgerhardt/platform-raspberrypi at e3c775eb547f8abc7b7a65721e4e2458653535da
 - License: the arduino-pico core files are LGPL-2.1-or-later (the LGPL version 2.1 at the end of
   this file). The core contains the Raspberry Pi Pico SDK (https://github.com/raspberrypi/pico-sdk
   at 079c6f39023649b154152db30f1d781e884879bc, BSD-3-Clause) and, through it, TinyUSB
