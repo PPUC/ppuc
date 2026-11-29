@@ -558,4 +558,43 @@ std::vector<GameFolder> ScanGamesDirectory(const fs::path& gamesDir, std::vector
   return games;
 }
 
+bool WriteStartedCommand(const std::filesystem::path& file, const std::vector<std::string>& args,
+                         std::string* pError)
+{
+  for (const std::string& arg : args)
+  {
+    if (arg.find('\n') != std::string::npos || arg.find('\r') != std::string::npos)
+    {
+      if (pError) *pError = "an argument has a line break: " + arg;
+      return false;
+    }
+  }
+  std::filesystem::path tmp = file;
+  tmp += ".tmp";
+  {
+    std::ofstream out(tmp, std::ios::binary | std::ios::trunc);
+    if (!out)
+    {
+      if (pError) *pError = "cannot write " + tmp.string();
+      return false;
+    }
+    for (const std::string& arg : args) out << arg << '\n';
+    out.flush();
+    if (!out)
+    {
+      if (pError) *pError = "cannot write " + tmp.string();
+      return false;
+    }
+  }
+  std::error_code ec;
+  std::filesystem::rename(tmp, file, ec);
+  if (ec)
+  {
+    std::filesystem::remove(tmp, ec);
+    if (pError) *pError = "cannot write " + file.string();
+    return false;
+  }
+  return true;
+}
+
 }  // namespace menugames

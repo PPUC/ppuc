@@ -1180,9 +1180,12 @@ std::string ResolveExecutablePath(const std::string& executable,
   return executable;
 }
 
+// startedFile: --started-file, or nullptr. Written just before the exec, with
+// the resolved executable, so it holds exactly what runs.
 bool LaunchSelectedEntry(const MenuEntry& entry,
                          const fs::path& menuDir,
                          const std::string& basePath,
+                         const char* startedFile,
                          std::string* errorMessage)
 {
   if (errorMessage != nullptr)
@@ -1201,6 +1204,17 @@ bool LaunchSelectedEntry(const MenuEntry& entry,
 
   std::vector<std::string> commandArgs = entry.commandArgs;
   commandArgs[0] = ResolveExecutablePath(commandArgs[0], menuDir, basePath);
+
+  // Not fatal: without it the supervisor shows the selector again, which is
+  // the worse restart but still a working machine.
+  if (startedFile != nullptr)
+  {
+    std::string writeError;
+    if (!menugames::WriteStartedCommand(startedFile, commandArgs, &writeError))
+    {
+      fprintf(stderr, "Menu: --started-file: %s\n", writeError.c_str());
+    }
+  }
 
   std::vector<char*> argv;
   argv.reserve(commandArgs.size() + 1);
@@ -1464,6 +1478,10 @@ static struct cag_option options[] = {
      .access_name = "no-serial",
      .value_name = nullptr,
      .description = "Do not read the playfield buttons; keyboard only (optional)"},
+    {.identifier = 'S',
+     .access_name = "started-file",
+     .value_name = "FILE",
+     .description = "Write the started game's command there, one argument per line, for a supervisor that restarts it (optional)"},
     {.identifier = 'p',
      .access_name = "screenshot",
      .value_name = "FILE",
@@ -1555,6 +1573,7 @@ int main(int argc, char* argv[])
   int optHeight = 0;
   int optScreen = -2;
   const char* optScreenshot = nullptr;
+  const char* optStartedFile = nullptr;
   bool optNoSound = false;
   bool optSpeech = false;
   bool optGreeting = false;
@@ -1599,6 +1618,9 @@ int main(int argc, char* argv[])
         break;
       case 'p':
         optScreenshot = cag_option_get_value(&cagContext);
+        break;
+      case 'S':
+        optStartedFile = cag_option_get_value(&cagContext);
         break;
       case 'l':
         optLogo = cag_option_get_value(&cagContext);
@@ -1792,7 +1814,7 @@ int main(int argc, char* argv[])
                                  ? fs::path(optMenuFile).parent_path()
                                  : fs::current_path();
     if (!LaunchSelectedEntry(entries.front(), menuDir, GetBaseExecutablePath(),
-                             &menuError))
+                             optStartedFile, &menuError))
     {
       fprintf(stderr, "%s\n", menuError.c_str());
       return 1;
@@ -2099,7 +2121,7 @@ int main(int argc, char* argv[])
          entries[selectedIndex].commandLine.c_str());
 
   if (!LaunchSelectedEntry(entries[selectedIndex], menuDir, basePath,
-                           &menuError))
+                           optStartedFile, &menuError))
   {
     fprintf(stderr, "%s\n", menuError.c_str());
     return 1;

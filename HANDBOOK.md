@@ -102,6 +102,8 @@ A `ppuc.ini` directly in `ppuc/` still means "this is the one game", as before.
 
 To change games, switch the machine off and on again: the selector appears at
 every power-on.
+After a board firmware update, or **Restart** in the service tools, the same
+game comes back without the selector in between.
 
 On the playfield:
 

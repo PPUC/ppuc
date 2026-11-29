@@ -139,4 +139,13 @@ bool ReadGameFolder(const std::filesystem::path& folder, GameFolder* pGame, std:
 // Subfolders that are not games are skipped and reported in pSkipped.
 std::vector<GameFolder> ScanGamesDirectory(const std::filesystem::path& gamesDir, std::vector<std::string>* pSkipped);
 
+// Writes the command the menu is about to start, one argument per line, for
+// --started-file: a supervisor that has to start the same game again (after a
+// firmware flash, or Restart in the tools) reads it back instead of showing
+// the selector a second time. Written to a temporary file and renamed, so a
+// reader never sees half of it. An argument with a line break cannot be
+// written and fails.
+bool WriteStartedCommand(const std::filesystem::path& file, const std::vector<std::string>& args,
+                         std::string* pError);
+
 }  // namespace menugames

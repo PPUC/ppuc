@@ -8,6 +8,7 @@
 #include <chrono>
 #include <filesystem>
 #include <fstream>
+#include <iterator>
 
 #include "MenuGames.h"
 #include "doctest.h"
@@ -231,4 +232,32 @@ TEST_CASE("game folders are read with their [Menu] settings")
   CHECK(games[1].transliteWindow == 1);
   CHECK(games[0].transliteScreen == -1);
   CHECK(games[0].transliteWindow == -1);
+}
+
+TEST_CASE("menu: --started-file holds the started command, one argument per line")
+{
+  const fs::path dir = fs::temp_directory_path() /
+                       ("ppuc-started-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+  fs::create_directories(dir);
+  const fs::path file = dir / "started";
+
+  std::string error;
+  const std::vector<std::string> args = {"/usr/bin/ppuc-pinmame", "--game", "/userdata/ppuc/Time Warp", "--no-sound"};
+  REQUIRE(menugames::WriteStartedCommand(file, args, &error));
+  std::ifstream in(file);
+  std::vector<std::string> back;
+  for (std::string line; std::getline(in, line);) back.push_back(line);
+  CHECK(back == args);
+  CHECK_FALSE(fs::exists(dir / "started.tmp"));
+
+  // A second game replaces the first, it does not add to it.
+  REQUIRE(menugames::WriteStartedCommand(file, {"ppuc-pinmame", "--game", "/g"}, &error));
+  std::ifstream again(file);
+  std::string all((std::istreambuf_iterator<char>(again)), std::istreambuf_iterator<char>());
+  CHECK(all == "ppuc-pinmame\n--game\n/g\n");
+
+  CHECK_FALSE(menugames::WriteStartedCommand(file, {"a\nb"}, &error));
+  CHECK(error.find("line break") != std::string::npos);
+
+  fs::remove_all(dir);
 }
