@@ -24,7 +24,8 @@ Next, in this order (phases 3-5 below, reordered for the milestone):
    plugin answers that table's own `VPinMAME.Controller` (see "5. The
    table" below). Trinity's `tools/vpx.sh` writes it and side-loads the game
    from the Trinity repository. Through the plugin, Trinity starts, serves a
-   ball and runs its rules; not yet run in VPX itself.
+   ball and runs its rules, and it starts in VPX 10.8.1 on the unchanged
+   table; play-testing in VPX is next.
 2. The scoreboard on a VPX window (see "Scoreboard" below).
 3. Sound: effects, music and speech as an audio source; AltSound, PUP and
    Serum through a published controller.
@@ -210,15 +211,23 @@ game: '/path/to/trinity/out/vpx'   # game.yaml and rules/; relative to this file
 rom: dh_lx2                       # optional: only when the table asks for it
 ```
 
-On `VPXPI_EVT_ON_GAME_START`, which VPX sends before the table script runs,
-the plugin looks for that file. If it is there, it sets itself as the COM
-override of `VPinMAME.Controller` for that table, and of `B2S.Server`, since
-B2S's server binds straight to PinMAME's class by name. The table's own
-`CreateObject("VPinMAME.Controller")`, `.GameName = "dh_lx2"` and `.Run`
-then start the PPUC game. A table asking for another ROM gets a script
-error. On `VPXPI_EVT_ON_GAME_END` the overrides go back to PinMAME's and
+VPX loads plugins per table session, after loading the table and before
+starting its script, and it rewrites the script's `CreateObject` calls for the
+COM overrides set at that moment. So the plugin looks for the file when it
+loads (`VPXPI_EVT_ON_GAME_START` comes after the script started, too late).
+If the file is there, it sets itself as the COM override of
+`VPinMAME.Controller` and of `B2S.Server`, since B2S's server binds straight
+to PinMAME's class by name. When PinMAME or B2S load after it and set their
+own, it claims them back on `MSGPI_EVT_ON_PLUGIN_LOADED`. The table's own
+`CreateObject("VPinMAME.Controller")`, `.GameName = "dh_lx2"` and `.Run` then
+start the PPUC game. A table asking for another ROM gets a script error. On
+`VPXPI_EVT_ON_GAME_END` and at unload the overrides go back to PinMAME's and
 B2S's classes, or to none when their plugins are not loaded. Without the
 file, nothing changes for the table.
+
+Checked in VPX 10.8.1 (this vpinball fork, macOS arm64) with the Dirty Harry
+table v2.20: the plugin claims the table, Trinity starts from the side-loaded
+folder, and the table runs without a script or Lua error.
 
 The game folder can be anywhere. Trinity's `tools/vpx.sh` builds
 `out/vpx/` in its repository as links (`game.yaml`, `rules/` via

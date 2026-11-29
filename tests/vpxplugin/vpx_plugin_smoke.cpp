@@ -160,8 +160,9 @@ int main(int argc, char** argv)
   controller.Release();
 
   // ---- Side-loading: the table's own VPinMAME.Controller, untouched ------
-  // A stand-in for VPX: it tells plugins which table is played, and sends
-  // OnGameStart before the table script runs.
+  // A stand-in for VPX: it tells plugins which table is played. VPX loads
+  // plugins per table session, after the table and before its script, so the
+  // plugin is loaded again for this "table".
   static std::string tablePath;
   tablePath = (games / "tables" / "Some Table.vpx").string();
   fs::create_directories(games / "tables");
@@ -172,14 +173,33 @@ int main(int argc, char** argv)
   bus.Api().SubscribeMsg(
       bus.HostEndpointId(), getVpxApiId,
       [](const unsigned int, void*, void* data) { *static_cast<VPXPluginAPI**>(data) = &vpxApi; }, nullptr);
-  const unsigned int gameStartId = bus.Api().GetMsgID(VPXPI_NAMESPACE, VPXPI_EVT_ON_GAME_START);
   const unsigned int gameEndId = bus.Api().GetMsgID(VPXPI_NAMESPACE, VPXPI_EVT_ON_GAME_END);
 
-  Check(bus.ComOverride("VPinMAME.Controller") == nullptr, "before the table starts, VPinMAME.Controller is not ours");
-  bus.Api().BroadcastMsg(bus.HostEndpointId(), gameStartId, nullptr);
+  Check(bus.ComOverride("VPinMAME.Controller") == nullptr,
+        "before the table's session, VPinMAME.Controller is not ours");
+  bus.UnloadPluginById("PPUC");
+  Check(bus.LoadPluginById("PPUC"), "the plugin loads for the table's session");
+  const ScriptClassDef* ppucClass = bus.ComOverride("PPUC.Controller");
   const ScriptClassDef* vpm = bus.ComOverride("VPinMAME.Controller");
-  Check(vpm == classDef, "with <table>.ppuc.yaml, the table's VPinMAME.Controller is PPUC's");
-  Check(bus.ComOverride("B2S.Server") == classDef, "and so is B2S.Server, which would bind straight to PinMAME");
+  Check(vpm != nullptr && vpm == ppucClass,
+        "with <table>.ppuc.yaml, the table's VPinMAME.Controller is PPUC's at once");
+  Check(bus.ComOverride("B2S.Server") == ppucClass, "and so is B2S.Server, which would bind straight to PinMAME");
+
+  // A plugin loaded after PPUC (PinMAME, B2S) sets its own override; PPUC
+  // claims the table back.
+  ScriptablePluginAPI* scriptApi = nullptr;
+  const unsigned int getScriptApiId = bus.Api().GetMsgID(SCRIPTPI_NAMESPACE, SCRIPTPI_MSG_GET_API);
+  bus.Api().BroadcastMsg(bus.HostEndpointId(), getScriptApiId, &scriptApi);
+  bus.Api().ReleaseMsgID(getScriptApiId);
+  if (scriptApi != nullptr)
+  {
+    scriptApi->SetCOMObjectOverride("VPinMAME.Controller", nullptr);
+    const unsigned int pluginLoadedId = bus.Api().GetMsgID(MSGPI_NAMESPACE, MSGPI_EVT_ON_PLUGIN_LOADED);
+    bus.Api().BroadcastMsg(bus.HostEndpointId(), pluginLoadedId, nullptr);
+    bus.Api().ReleaseMsgID(pluginLoadedId);
+  }
+  Check(scriptApi != nullptr && bus.ComOverride("VPinMAME.Controller") == ppucClass,
+        "a plugin loaded later does not take the table back");
 
   ScriptObject tableController;
   tableController.Create(vpm);
@@ -206,7 +226,6 @@ int main(int argc, char** argv)
   bus.Api().BroadcastMsg(bus.HostEndpointId(), gameEndId, nullptr);
   Check(bus.ComOverride("VPinMAME.Controller") == nullptr && bus.ComOverride("B2S.Server") == nullptr,
         "when the table ends, the controllers are handed back");
-  bus.Api().ReleaseMsgID(gameStartId);
   bus.Api().ReleaseMsgID(gameEndId);
   bus.Api().ReleaseMsgID(getVpxApiId);
 

@@ -34,7 +34,7 @@ static ScriptablePluginAPI* scriptApi = nullptr;
 static uint32_t endpointId = 0;
 static unsigned int getScriptApiMsgId = 0;
 static unsigned int getVpxApiMsgId = 0;
-static unsigned int onGameStartMsgId = 0;
+static unsigned int onPluginLoadedMsgId = 0;
 static unsigned int onGameEndMsgId = 0;
 
 // The table being played side-loads a PPUC game (SideLoad.h): this plugin
@@ -398,9 +398,19 @@ static string TablePath()
   return tableInfo.path != nullptr ? string(tableInfo.path) : string();
 }
 
-// Before the table's script runs: if <table>.ppuc.yaml is there, this table's
-// controller is ours.
-static void MSGPIAPI OnGameStart(const unsigned int, void*, void*)
+// Claims the table's controllers. VPX rewrites the script's CreateObject calls
+// for the overrides set when it loads the script, so this has to happen before
+// that: at plugin load, which VPX does per table session, after the table and
+// before its script. (VPXPI_EVT_ON_GAME_START comes after the script started.)
+static void ClaimControllers()
+{
+  scriptApi->SetCOMObjectOverride("VPinMAME.Controller", PPUC_Controller_SCD);
+  scriptApi->SetCOMObjectOverride("B2S.Server", PPUC_Controller_SCD);
+}
+
+// If <table>.ppuc.yaml lies beside the table being played, its controller is
+// ours for this session.
+static void CheckSideLoad()
 {
   const string file = SideLoadFileFor(TablePath());
   std::error_code ec;
@@ -414,8 +424,7 @@ static void MSGPIAPI OnGameStart(const unsigned int, void*, void*)
     LPI_LOGE_CPP("PPUC: " + error + "; the table runs its ROM");
     return;
   }
-  scriptApi->SetCOMObjectOverride("VPinMAME.Controller", PPUC_Controller_SCD);
-  scriptApi->SetCOMObjectOverride("B2S.Server", PPUC_Controller_SCD);
+  ClaimControllers();
   tookOver = true;
   LPI_LOGI_CPP("PPUC: " + file + ": playing the PPUC game in " + sideLoad.gameFolder +
                (sideLoad.rom.empty() ? string() : " in place of " + sideLoad.rom));
@@ -433,6 +442,16 @@ static void GiveBackControllers()
   scriptApi->SetCOMObjectOverride("B2S.Server", scriptApi->GetClassDef("B2S_Server"));
   tookOver = false;
   sideLoad = SideLoad{};
+}
+
+// PinMAME and B2S set their overrides when they load. One that loads after this
+// plugin would take the table back; claim it again.
+static void MSGPIAPI OnPluginLoaded(const unsigned int, void*, void*)
+{
+  if (tookOver)
+  {
+    ClaimControllers();
+  }
 }
 
 static void MSGPIAPI OnGameEnd(const unsigned int, void*, void*) { GiveBackControllers(); }
@@ -473,10 +492,11 @@ MSGPI_EXPORT void MSGPIAPI PPUCPluginLoad(const uint32_t sessionId, const MsgPlu
   scriptApi->SubmitTypeLibrary(endpointId);
   scriptApi->SetCOMObjectOverride("PPUC.Controller", PPUC_Controller_SCD);
 
-  onGameStartMsgId = msgApi->GetMsgID(VPXPI_NAMESPACE, VPXPI_EVT_ON_GAME_START);
+  onPluginLoadedMsgId = msgApi->GetMsgID(MSGPI_NAMESPACE, MSGPI_EVT_ON_PLUGIN_LOADED);
   onGameEndMsgId = msgApi->GetMsgID(VPXPI_NAMESPACE, VPXPI_EVT_ON_GAME_END);
-  msgApi->SubscribeMsg(endpointId, onGameStartMsgId, OnGameStart, nullptr);
+  msgApi->SubscribeMsg(endpointId, onPluginLoadedMsgId, OnPluginLoaded, nullptr);
   msgApi->SubscribeMsg(endpointId, onGameEndMsgId, OnGameEnd, nullptr);
+  CheckSideLoad();
 }
 
 MSGPI_EXPORT void MSGPIAPI PPUCPluginUnload()
@@ -487,9 +507,9 @@ MSGPI_EXPORT void MSGPIAPI PPUCPluginUnload()
     controller->Stop();
   }
   GiveBackControllers();
-  msgApi->UnsubscribeMsg(onGameStartMsgId, OnGameStart, nullptr);
+  msgApi->UnsubscribeMsg(onPluginLoadedMsgId, OnPluginLoaded, nullptr);
   msgApi->UnsubscribeMsg(onGameEndMsgId, OnGameEnd, nullptr);
-  msgApi->ReleaseMsgID(onGameStartMsgId);
+  msgApi->ReleaseMsgID(onPluginLoadedMsgId);
   msgApi->ReleaseMsgID(onGameEndMsgId);
   scriptApi->SetCOMObjectOverride("PPUC.Controller", nullptr);
   auto regLambda = [](ScriptClassDef* scd) { scriptApi->UnregisterScriptClass(scd); };
