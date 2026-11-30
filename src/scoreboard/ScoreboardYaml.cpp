@@ -132,6 +132,7 @@ Field ReadField(const YAML::Node& node)
     Fail(node, "type must be text, current_score, other_scores or icons, not '" + type + "'");
 
   field.when = ReadWhen(node);
+  field.unless = ReadString(node, "unless", "");
   field.x = ReadInt(node, "x", 0);
   field.y = ReadInt(node, "y", 0);
   field.width = ReadInt(node, "width", 0);

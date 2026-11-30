@@ -187,6 +187,23 @@ TEST_CASE("scoreboard: fields show in game, in attract, or always")
   CHECK(FieldVisible(field, snapshot));
 }
 
+TEST_CASE("scoreboard: a field hides while a value the rules set is not empty")
+{
+  const Layout layout = MakeLayout();
+  Snapshot snapshot = MakeSnapshot(layout);
+  Field field;
+  field.when = When::Game;
+  field.unless = "tip";
+  CHECK(FieldVisible(field, snapshot));  // never set
+  snapshot.values["tip"] = "Hit the ramps!";
+  CHECK_FALSE(FieldVisible(field, snapshot));
+  snapshot.values["tip"] = "";
+  CHECK(FieldVisible(field, snapshot));  // cleared again
+  snapshot.values["tip"] = "x";
+  snapshot.facts.inGame = false;
+  CHECK_FALSE(FieldVisible(field, snapshot));  // and when still applies
+}
+
 TEST_CASE("scoreboard: the feed moves on only when something changed")
 {
   Feed feed;

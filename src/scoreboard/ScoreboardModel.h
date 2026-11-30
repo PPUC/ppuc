@@ -80,6 +80,9 @@ struct Field
   };
   Type type = Type::Text;
   When when = When::Always;
+  // Hidden while the rules have set this value (ppuc.scoreboardSet) to
+  // anything but empty: "tip" lets a line take the place of the scores.
+  std::string unless;
   // Layout coordinates. Text: x is the anchor given by `align`, y the top.
   int x = 0;
   int y = 0;

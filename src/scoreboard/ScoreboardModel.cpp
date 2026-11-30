@@ -617,6 +617,11 @@ std::string ExpandText(const std::string& text, const Layout& layout, const Snap
 
 bool FieldVisible(const Field& field, const Snapshot& snapshot)
 {
+  if (!field.unless.empty())
+  {
+    const auto it = snapshot.values.find(field.unless);
+    if (it != snapshot.values.end() && !it->second.empty()) return false;
+  }
   switch (field.when)
   {
     case When::Always:

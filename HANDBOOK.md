@@ -841,6 +841,9 @@ scoreboard:
   `ppuc.scoreboardSet`. `{player.rank:ranks}` turns a number into a name from
   a list. A name that means nothing shows as nothing.
 - **when** is `always`, `game` or `attract`.
+- **unless** names a value the rules set (`unless: tip`): the field is hidden
+  while that value is not empty. A line of the rules can take the place of the
+  scores this way, and the scores come back when the rules clear it.
 - **translations** give the layout's words in other languages, chosen by the
   game's rules (an operator setting such as *Language* in the service menu):
 
