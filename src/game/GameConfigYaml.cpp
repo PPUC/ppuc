@@ -282,6 +282,7 @@ bool ParseGameConfig(const YAML::Node& root, const MachineDevices& devices, Game
     if (const YAML::Node tilt = em["tilt"]; tilt && tilt.IsMap())
     {
       config.tilt.inhibitSwitch = Read<int>(tilt, "inhibitSwitch", 0);
+      config.tilt.inhibitBetweenBalls = Read<bool>(tilt, "inhibitBetweenBalls", false);
       config.tilt.giOff = Read<bool>(tilt, "giOff", true);
       config.tilt.endsBallOnly = Read<bool>(tilt, "endsBallOnly", true);
       config.tilt.slamEndsGame = Read<bool>(tilt, "slamEndsGame", true);

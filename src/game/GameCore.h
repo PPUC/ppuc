@@ -151,6 +151,7 @@ class GameCore
   void ServeKick();
   void FinishBall();
   void ApplyTilt(bool slam);
+  void InhibitFlippers();
   void ClearTilt();
   void AdvancePlayer();
   uint8_t BallsOut() const;

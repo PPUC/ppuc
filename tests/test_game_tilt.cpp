@@ -270,3 +270,60 @@ TEST_CASE("Tilt() is ignored outside play")
   TiltNow(h);
   CHECK_FALSE(h.Saw(GameEventType::Tilt));
 }
+
+TEST_CASE("inhibitBetweenBalls keeps the flippers dead from the drain to the next ball")
+{
+  GameHarness h;
+  h.config().freePlay = true;
+  h.config().tilt.inhibitBetweenBalls = true;
+  h.Start();
+  h.StartGameAndServe();
+  h.ClearRecorded();
+
+  h.Drain();
+  REQUIRE(h.Saw(GameEventType::BonusCount));
+  const GameAction* off = h.LastAction(GameActionType::SetTiltInhibit, kInhibitSwitch);
+  REQUIRE(off != nullptr);
+  CHECK(off->value == 1);
+  CHECK_FALSE(h.core().IsTilted(0));  // dead flippers, not a tilt
+  h.ClearRecorded();
+
+  h.core().BonusDone();
+  h.Update();
+  CHECK(h.core().GetCurrentBall() == 2);
+  const GameAction* on = h.LastAction(GameActionType::SetTiltInhibit, kInhibitSwitch);
+  REQUIRE(on != nullptr);
+  CHECK(on->value == 0);
+}
+
+TEST_CASE("inhibitBetweenBalls gives the flippers back for a shoot-again")
+{
+  GameHarness h;
+  h.config().freePlay = true;
+  h.config().tilt.inhibitBetweenBalls = true;
+  h.Start();
+  h.StartGameAndServe();
+  h.core().AwardExtraBall();
+
+  h.Drain();
+  h.ClearRecorded();
+  h.core().BonusDone();
+  h.Update();
+  CHECK(h.core().GetCurrentBall() == 1);
+  const GameAction* on = h.LastAction(GameActionType::SetTiltInhibit, kInhibitSwitch);
+  REQUIRE(on != nullptr);
+  CHECK(on->value == 0);
+}
+
+TEST_CASE("without inhibitBetweenBalls a drain leaves the flippers alone")
+{
+  GameHarness h;
+  h.config().freePlay = true;
+  h.Start();
+  h.StartGameAndServe();
+  h.ClearRecorded();
+
+  h.Drain();
+  REQUIRE(h.Saw(GameEventType::BonusCount));
+  CHECK(h.LastAction(GameActionType::SetTiltInhibit, kInhibitSwitch) == nullptr);
+}

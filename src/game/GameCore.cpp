@@ -503,6 +503,12 @@ void GameCore::ServeKick()
 void GameCore::FinishBall()
 {
   m_ballsInPlay = 0;
+  // No ball in play: the flippers rest until the next ball is served
+  // (BeginBall, the extra-ball serve, or the game's end clear it).
+  if (m_config.tilt.inhibitBetweenBalls)
+  {
+    InhibitFlippers();
+  }
   PlayerRecord& player = CurrentPlayer();
   Emit({GameEventType::BallEnd, m_currentPlayer, player.ball, 0, 0, StartRejectReason::NoCredits});
   EnterState(GameState::BallEnding);
@@ -527,14 +533,7 @@ void GameCore::ApplyTilt(bool slam)
   player.tilted = true;
   player.tiltedThroughGame = !m_config.tilt.endsBallOnly || slam;
 
-  // Flippers: assert the host-owned inhibit switch. The boards see it on the
-  // bus and stop honouring fast-flip inputs locally, which is the only way to
-  // drop a flipper the player is holding.
-  if (m_config.tilt.inhibitSwitch != 0 && !m_tiltInhibitAsserted)
-  {
-    Act({GameActionType::SetTiltInhibit, m_config.tilt.inhibitSwitch, 1, 0});
-    m_tiltInhibitAsserted = true;
-  }
+  InhibitFlippers();
 
   // GI off. Every other coil stays live: the outhole kicker and the trough
   // eject are exactly what is needed to get the balls back.
@@ -562,6 +561,18 @@ void GameCore::ApplyTilt(bool slam)
 
   Emit({GameEventType::Tilt, m_currentPlayer, player.ball, 0, 0, StartRejectReason::NoCredits});
   m_deadlineMs = Now() + m_config.tilt.recoverTimeoutMs;
+}
+
+void GameCore::InhibitFlippers()
+{
+  // Flippers: assert the host-owned inhibit switch. The boards see it on the
+  // bus and stop honouring fast-flip inputs locally, which is the only way to
+  // drop a flipper the player is holding.
+  if (m_config.tilt.inhibitSwitch != 0 && !m_tiltInhibitAsserted)
+  {
+    Act({GameActionType::SetTiltInhibit, m_config.tilt.inhibitSwitch, 1, 0});
+    m_tiltInhibitAsserted = true;
+  }
 }
 
 void GameCore::ClearTilt()
@@ -973,7 +984,12 @@ void GameCore::RunStateMachine()
         Emit({GameEventType::ExtraBall, m_currentPlayer, player.ball, 0, 0, StartRejectReason::NoCredits});
 
         // Same ball number, and per-ball variables survive: shoot again is a
-        // continuation of this ball, not a new one.
+        // continuation of this ball, not a new one. The flippers come back
+        // with the ball unless the game stays tilted.
+        if (!player.tilted)
+        {
+          ClearTilt();
+        }
         m_kickAttempts = 0;
         m_bonusDone = false;
         EnterState(GameState::BallStarting);

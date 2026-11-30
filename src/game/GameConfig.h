@@ -57,6 +57,10 @@ struct TiltConfig
   // that the boards watch to inhibit fast-flip outputs. This is the only lever
   // the host has over board-local flipper firing; see docs/EM_GAMES.md.
   int inhibitSwitch = 0;
+  // The flippers are dead from the drain of a ball until the next one is
+  // served (through the bonus count), as on a WPC machine: inhibitSwitch is
+  // asserted then as well. Needs inhibitSwitch.
+  bool inhibitBetweenBalls = false;
 
   bool giOff = true;
   bool endsBallOnly = true;

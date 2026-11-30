@@ -90,6 +90,7 @@ emGame:
 
   tilt:                     # what happens once tilted; warnings live below
     inhibitSwitch: 250      # see "Tilt" below
+    inhibitBetweenBalls: false  # true: flippers dead from the drain to the next ball
     giOff: true
     endsBallOnly: true
     skipBonus: true
@@ -243,6 +244,12 @@ So tilt works like this:
    never runs and nothing is awarded. That is the usual behaviour — you lose your
    bonus when you tilt — and it is the default. `skipBonus: false` keeps the
    count-down for a machine that wants it.
+
+The same switch can keep the flippers dead while no ball is in play:
+with `inhibitBetweenBalls: true` GameCore asserts it when a ball ends (the
+drain, so through the whole bonus count) and releases it when the next ball,
+or a shoot-again, is served, as a WPC machine does. A tilted ball keeps it
+until its tilt clears.
 
 An extra ball earned on the tilted ball is forfeited too, unless
 `extraBallSurvivesTilt: true`. That decision is made against the tilt state of
