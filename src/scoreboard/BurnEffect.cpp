@@ -52,9 +52,9 @@ void BurnShadow(const uint8_t* coverage, int width, int height, const Style& sty
   const uint8_t b = static_cast<uint8_t>(style.shadowColor & 0xffu);
   for (size_t i = 0; i < shape.size(); ++i)
   {
-    // A little denser than the blur alone: thin strokes would otherwise cast
-    // next to no shadow.
-    const float a = std::min(1.0f, shape[i] * 1.4f) * opacity;
+    // Denser than the blur alone: thin strokes would otherwise cast next to no
+    // shadow (style.shadowStrength, 1.4 by default).
+    const float a = std::min(1.0f, shape[i] * style.shadowStrength) * opacity;
     (*rgba)[i * 4 + 0] = r;
     (*rgba)[i * 4 + 1] = g;
     (*rgba)[i * 4 + 2] = b;

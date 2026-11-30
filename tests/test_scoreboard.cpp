@@ -462,6 +462,16 @@ TEST_CASE("scoreboard: a shadow under the letters")
   CHECK(alpha(10, 10 + 6 + pad / 2) < alpha(10, 10));
   CHECK(shadow[3] == 0);
   CHECK(shadow[(static_cast<size_t>(pad + 10) * sw + pad + 10) * 4 + 0] == 0x10);
+
+  // A stronger shadow is darker where the blur thins out.
+  Style strong = soft;
+  strong.shadowStrength = 4.0f;
+  std::vector<uint8_t> faint, massive;
+  BurnShadow(coverage.data(), n, n, soft, 100, &faint, &sw, &sh);
+  BurnShadow(coverage.data(), n, n, strong, 100, &massive, &sw, &sh);
+  const int softPad = BurnPad(soft, 100);
+  const size_t edge = (static_cast<size_t>(softPad + 10) * sw + (softPad + 18)) * 4 + 3;
+  CHECK(massive[edge] > faint[edge]);
 }
 
 TEST_CASE("scoreboard: blur keeps the total")

@@ -170,11 +170,13 @@ Style ReadStyle(const YAML::Node& node, Style style)
   if (node["glow"]) style.glow = node["glow"].as<bool>();
   if (const YAML::Node shadow = node["shadow"])
   {
-    if (!shadow.IsMap()) Fail(shadow, "shadow must be a map: {opacity, offset, softness, color}");
+    if (!shadow.IsMap()) Fail(shadow, "shadow must be a map: {opacity, offset, softness, strength, color}");
     style.shadow = ReadFloat(shadow, "opacity", 0.6f);
     style.shadowOffset = ReadFloat(shadow, "offset", style.shadowOffset);
     style.shadowSoftness = ReadFloat(shadow, "softness", style.shadowSoftness);
     style.shadowColor = ReadColor(shadow, "color", style.shadowColor);
+    style.shadowStrength = ReadFloat(shadow, "strength", style.shadowStrength);
+    if (style.shadowStrength <= 0.0f) Fail(shadow["strength"], "shadow strength must be above 0");
     if (style.shadow < 0.0f || style.shadow > 1.0f) Fail(shadow["opacity"], "shadow opacity must be between 0 and 1");
   }
   return style;

@@ -132,6 +132,10 @@ struct Style
   float shadowOffset = 0.05f;
   float shadowSoftness = 0.04f;
   uint32_t shadowColor = 0x000000;
+  // How dense the blurred shadow is: a wide, soft shadow of thin letters is
+  // faint unless it is made denser. 1.4 is a light lift off the wood; 3 or
+  // more a massive dark halo that keeps light letters readable.
+  float shadowStrength = 1.4f;
 };
 
 enum class Corner

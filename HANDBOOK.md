@@ -867,7 +867,8 @@ scoreboard:
   so the sign does not say "Credits 0" on a machine that needs none.
 - A style's **shadow** is drawn under its letters, offset down and right:
   `opacity` 0 to 1, `offset` and `softness` as parts of the letter size,
-  `color`. It is made once with the letters, like the scorch, so it costs a
+  `color`, and `strength`, how dense it is (default 1.4; 3 to 4 makes a
+  massive dark halo that keeps light letters readable on a busy background). It is made once with the letters, like the scorch, so it costs a
   second small copy per letter. Callouts in that style get it too.
 - **callouts** are the moments the rules put over the scene with
   `ppuc.scoreboardCallout`: "10,000,000" for a shot, "SILVER BULLET" for an
