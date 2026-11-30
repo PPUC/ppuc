@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstring>
 #include <filesystem>
 
 #include "BurnEffect.h"
@@ -93,6 +94,10 @@ bool Board::Load(const Layout& layout, const std::string& folder, SDL_Renderer* 
   m_layout = layout;
   m_folder = folder;
   m_renderer = renderer;
+  {
+    const char* name = renderer != nullptr ? SDL_GetRendererName(renderer) : nullptr;
+    m_softwareRenderer = name != nullptr && std::strcmp(name, SDL_SOFTWARE_RENDERER) == 0;
+  }
   m_fontPath = (std::filesystem::path(folder) / layout.font).string();
   if (!std::filesystem::exists(m_fontPath))
   {
@@ -326,7 +331,9 @@ void Board::DrawText(const std::string& text, const std::string& style, int pixe
         const float top = scale < 1.0f ? y : std::round(y);
         const SDL_FRect dst{left - face->pad * scale + off, top - face->pad * scale + off,
                             static_cast<float>(glyph->width) * scale, static_cast<float>(glyph->height) * scale};
+        SDL_SetTextureAlphaMod(texture, TextAlpha(1.0f));
         SDL_RenderTexture(m_renderer, texture, nullptr, &dst);
+        SDL_SetTextureAlphaMod(texture, 255);
       }
       pen += static_cast<float>(glyph->advance) * scale;
     }
@@ -389,7 +396,7 @@ void Board::DrawPosed(const std::string& text, const std::string& style, int pix
             dst.x = mx - dst.w / 2.0f;
             dst.y = my - dst.h / 2.0f;
           }
-          SDL_SetTextureAlphaMod(texture, static_cast<uint8_t>(a * letter.alpha * 255.0f + 0.5f));
+          SDL_SetTextureAlphaMod(texture, TextAlpha(a * letter.alpha));
           SDL_RenderTexture(m_renderer, texture, nullptr, &dst);
           if (pass == 1 && letter.flare > 0.0f)
           {
@@ -406,6 +413,19 @@ void Board::DrawPosed(const std::string& text, const std::string& style, int pix
       pen += static_cast<float>(glyph->advance) * scale;
     }
   }
+}
+
+// SDL's software renderer blends a texture drawn at its own size and fully
+// opaque with its fastest blitter, which turns any partly transparent pixel of
+// it (a shadow, a glow) fully opaque in a picture that is itself see-through:
+// over a scene video a word at rest wore a black blob, while the same word
+// moving (scaled, or fading) was right. A hair short of opaque takes the
+// modulating blitter, which is right. A GPU renderer, or a picture drawn over
+// something opaque, is not affected and keeps full opacity.
+uint8_t Board::TextAlpha(float alpha) const
+{
+  const auto value = static_cast<uint8_t>(std::clamp(alpha, 0.0f, 1.0f) * 255.0f + 0.5f);
+  return m_clampTextAlpha ? std::min<uint8_t>(value, 254) : value;
 }
 
 void Board::Warn(const std::string& message)
@@ -561,6 +581,7 @@ void Board::Draw(int w, int h, const Snapshot& snapshot, bool fillWindow, uint64
 
 void Board::DrawBoard(int w, int h, const Snapshot& snapshot, bool fillWindow, uint64_t nowMs)
 {
+  m_clampTextAlpha = m_softwareRenderer && !fillWindow;
   if (w != m_outputW || h != m_outputH)
   {
     // A new output size: glyphs and the brand are remade at the size they will

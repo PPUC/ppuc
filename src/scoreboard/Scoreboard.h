@@ -116,6 +116,12 @@ class Board
   SDL_Renderer* m_renderer = nullptr;
   SDL_Texture* m_frame = nullptr;
   uint64_t m_drawCount = 0;  // Draw calls, for spacing glyph retries
+  // SDL's software renderer, drawing a picture whose window stays see-through:
+  // its fastest blend (whole size, fully opaque) gets the picture's own alpha
+  // wrong, so texts are drawn a hair short of opaque. See TextAlpha.
+  bool m_softwareRenderer = false;
+  bool m_clampTextAlpha = false;
+  uint8_t TextAlpha(float alpha) const;
   WarnFn m_warn;
   // (style, pixel size, codepoint) of the characters a drawing found without
   // a glyph, each said once
