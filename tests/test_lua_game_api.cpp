@@ -483,3 +483,31 @@ TEST_CASE("a script drawing far outside the canvas does not crash")
   CHECK_FALSE(h.HasFatalError());
   CHECK(h.canvas().Size() == 128u * 32u);
 }
+
+TEST_CASE("ppuc.game.gi dims one string; an unconfigured string is an error")
+{
+  GameApiHarness h;
+  h.game().config().freePlay = true;
+  h.game().config().giStrings = {1, 2, 5};
+  h.game().Start();
+  h.Load(R"(
+    function ppuc.onSwitchChanged(number, state)
+      if number == 22 and state == 1 then ppuc.game.gi(1, 5) end
+      if number == 23 and state == 1 then ppuc.game.gi(0, 3) end
+    end
+  )");
+
+  h.game().StartGameAndServe();
+  h.game().ClearRecorded();
+  h.engine().ProcessSwitchState(22, 1);
+  h.Pump();
+  const GameAction* bottom = h.game().LastAction(GameActionType::SetGi, 5);
+  REQUIRE(bottom != nullptr);
+  CHECK(bottom->value == 1);
+  CHECK(h.game().LastAction(GameActionType::SetGi, 1) == nullptr);
+  CHECK_FALSE(h.HasFatalError());
+
+  h.engine().ProcessSwitchState(23, 1);
+  CHECK(h.HasFatalError());
+  CHECK(h.FatalError().find("GI string 3") != std::string::npos);
+}

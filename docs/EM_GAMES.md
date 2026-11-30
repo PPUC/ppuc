@@ -406,8 +406,11 @@ no-op turns a misconfigured machine into a mystery; an error names the line.
 while tilted or out of play, so no rule has to guard them.
 
 **Control** — `startGame()`, `addPlayer()`, `tilt()`, `slamTilt()`, `endBall()`,
-`endGame()`, `serveBall()`, `bonusDone()`, `gi([level])` (the GI of every
-configured string, 0-8; no level: the configured on level).
+`endGame()`, `serveBall()`, `bonusDone()`, `gi([level [, string]])` (the GI
+of every configured string, or of one string, 0-8; no level: the configured
+on level; a string the configuration does not have is an error). GameCore
+itself sets every string back to the on level when a game or ball starts,
+in attract and after a tilt, so a rule that keeps a level sets it again then.
 
 **Variables** — `get/set/add(name [, player])` live for the game;
 `getBall/setBall/addBall(name)` are cleared at each ball start but survive an

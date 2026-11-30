@@ -555,3 +555,31 @@ TEST_CASE("SetGiLevel darkens every GI string and restores the on level")
     CHECK(gi->value == h.config().giOnLevel);
   }
 }
+
+TEST_CASE("SetGiLevel dims one GI string and refuses an unconfigured one")
+{
+  GameHarness h;
+  h.config().freePlay = true;
+  h.config().giStrings = {1, 2, 5};
+  h.Start();
+  h.StartGameAndServe();
+  h.ClearRecorded();
+  CHECK(h.core().SetGiLevel(3, 2));
+  h.Update();
+  const GameAction* dimmed = h.LastAction(GameActionType::SetGi, 2);
+  REQUIRE(dimmed != nullptr);
+  CHECK(dimmed->value == 3);
+  CHECK(h.LastAction(GameActionType::SetGi, 1) == nullptr);
+  CHECK(h.LastAction(GameActionType::SetGi, 5) == nullptr);
+
+  h.ClearRecorded();
+  CHECK_FALSE(h.core().SetGiLevel(0, 3));
+  h.Update();
+  CHECK(h.LastAction(GameActionType::SetGi, 3) == nullptr);
+
+  CHECK(h.core().SetGiLevel(-1, 2));
+  h.Update();
+  const GameAction* on = h.LastAction(GameActionType::SetGi, 2);
+  REQUIRE(on != nullptr);
+  CHECK(on->value == h.config().giOnLevel);
+}

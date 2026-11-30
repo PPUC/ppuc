@@ -127,11 +127,17 @@ int GameAddScore(lua_State* L)
   return 0;
 }
 
-// ppuc.game.gi([level]) -- the GI of every configured string, 0-8; no level:
-// the configured on level.
+// ppuc.game.gi([level [, string]]) -- the GI of every configured string, or
+// of one, 0-8; no (nil) level: the configured on level. A string that is not
+// configured is an error.
 int GameGi(lua_State* L)
 {
-  Game(L)->SetGiLevel(lua_isnoneornil(L, 1) ? -1 : static_cast<int>(luaL_checkinteger(L, 1)));
+  const int level = lua_isnoneornil(L, 1) ? -1 : static_cast<int>(luaL_checkinteger(L, 1));
+  const int string = lua_isnoneornil(L, 2) ? 0 : static_cast<int>(luaL_checkinteger(L, 2));
+  if (string < 0 || !Game(L)->SetGiLevel(level, string))
+  {
+    return luaL_error(L, "ppuc.game.gi: GI string %d is not configured", string);
+  }
   return 0;
 }
 

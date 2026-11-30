@@ -114,9 +114,20 @@ void GameCore::SetGi(uint8_t level)
   }
 }
 
-void GameCore::SetGiLevel(int level)
+bool GameCore::SetGiLevel(int level, int string)
 {
-  SetGi(static_cast<uint8_t>(level < 0 ? m_config.giOnLevel : std::min(level, 8)));
+  const uint8_t value = static_cast<uint8_t>(level < 0 ? m_config.giOnLevel : std::min(level, 8));
+  if (string == 0)
+  {
+    SetGi(value);
+    return true;
+  }
+  if (std::find(m_config.giStrings.begin(), m_config.giStrings.end(), string) == m_config.giStrings.end())
+  {
+    return false;
+  }
+  Act({GameActionType::SetGi, string, value, 0});
+  return true;
 }
 
 bool GameCore::Allow(const char* what, int arg) { return m_allow ? m_allow(what, arg) : true; }
