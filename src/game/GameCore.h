@@ -88,6 +88,9 @@ class GameCore
   // ---- Commands (also the backing for ppuc.game.*) ----
   void AddScore(int64_t points, uint8_t player = 0);
   void SetScore(uint64_t points, uint8_t player);
+  // The GI of every configured string: 0 (off) to 8; -1 is the configured
+  // on level (giOnLevel). For rules that darken the playfield for a moment.
+  void SetGiLevel(int level);
   void AwardExtraBall(uint8_t player = 0);
   void AddCredits(int delta);
   void Knock();

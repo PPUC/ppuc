@@ -127,6 +127,14 @@ int GameAddScore(lua_State* L)
   return 0;
 }
 
+// ppuc.game.gi([level]) -- the GI of every configured string, 0-8; no level:
+// the configured on level.
+int GameGi(lua_State* L)
+{
+  Game(L)->SetGiLevel(lua_isnoneornil(L, 1) ? -1 : static_cast<int>(luaL_checkinteger(L, 1)));
+  return 0;
+}
+
 int GameSetScore(lua_State* L)
 {
   Game(L)->SetScore(static_cast<uint64_t>(luaL_checkinteger(L, 1)), PlayerArg(L, 2));
@@ -410,6 +418,7 @@ void RegisterLuaGameApi(lua_State* L, GameCore* pGameCore)
 
   SetLuaFunction(L, pGameCore, "addScore", GameAddScore);
   SetLuaFunction(L, pGameCore, "setScore", GameSetScore);
+  SetLuaFunction(L, pGameCore, "gi", GameGi);
   SetLuaFunction(L, pGameCore, "awardExtraBall", GameAwardExtraBall);
   SetLuaFunction(L, pGameCore, "addCredits", GameAddCredits);
   SetLuaFunction(L, pGameCore, "knock", GameKnock);

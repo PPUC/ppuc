@@ -114,6 +114,11 @@ void GameCore::SetGi(uint8_t level)
   }
 }
 
+void GameCore::SetGiLevel(int level)
+{
+  SetGi(static_cast<uint8_t>(level < 0 ? m_config.giOnLevel : std::min(level, 8)));
+}
+
 bool GameCore::Allow(const char* what, int arg) { return m_allow ? m_allow(what, arg) : true; }
 
 std::vector<GameEvent> GameCore::TakeEvents() { return std::move(m_events); }

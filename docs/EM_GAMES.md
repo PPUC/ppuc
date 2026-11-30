@@ -406,7 +406,8 @@ no-op turns a misconfigured machine into a mystery; an error names the line.
 while tilted or out of play, so no rule has to guard them.
 
 **Control** — `startGame()`, `addPlayer()`, `tilt()`, `slamTilt()`, `endBall()`,
-`endGame()`, `serveBall()`, `bonusDone()`.
+`endGame()`, `serveBall()`, `bonusDone()`, `gi([level])` (the GI of every
+configured string, 0-8; no level: the configured on level).
 
 **Variables** — `get/set/add(name [, player])` live for the game;
 `getBall/setBall/addBall(name)` are cleared at each ball start but survive an

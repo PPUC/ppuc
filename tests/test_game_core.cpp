@@ -530,3 +530,28 @@ TEST_CASE("scoring is ignored outside play")
   h.core().AddScore(1000);
   CHECK(h.core().GetScore(1) == 1000);
 }
+
+TEST_CASE("SetGiLevel darkens every GI string and restores the on level")
+{
+  GameHarness h;
+  h.config().freePlay = true;
+  h.Start();
+  h.StartGameAndServe();
+  h.ClearRecorded();
+  h.core().SetGiLevel(0);
+  h.Update();
+  for (int string : h.config().giStrings)
+  {
+    const GameAction* gi = h.LastAction(GameActionType::SetGi, string);
+    REQUIRE(gi != nullptr);
+    CHECK(gi->value == 0);
+  }
+  h.core().SetGiLevel(-1);
+  h.Update();
+  for (int string : h.config().giStrings)
+  {
+    const GameAction* gi = h.LastAction(GameActionType::SetGi, string);
+    REQUIRE(gi != nullptr);
+    CHECK(gi->value == h.config().giOnLevel);
+  }
+}
