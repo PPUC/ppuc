@@ -4,6 +4,7 @@
 #include <filesystem>
 #include <system_error>
 
+#include "AltSoundCommand.h"
 #include "game/GameCore.h"
 #include "scoreboard/ScoreboardYaml.h"
 
@@ -431,6 +432,37 @@ bool VpxGameController::PlaySound(const std::string& path)
 }
 
 void VpxGameController::Speak(const std::string& text) { Log(false, "speech (not yet spoken in VPX): " + text); }
+
+void VpxGameController::Trigger(char source, uint16_t id, uint8_t value)
+{
+  // 'F' is a board effect, for io-boards; a table has none.
+  if (source != 'F' && m_media.trigger)
+  {
+    m_media.trigger(source, id, value);
+  }
+}
+
+bool VpxGameController::SoundCommand(int board, uint32_t cmd)
+{
+  if (!m_media.soundBytes)
+  {
+    return false;
+  }
+  std::vector<uint32_t> bytes;
+  std::string error;
+  if (!AltSoundCommand::Encode(m_soundHardware, cmd, &bytes, &error))
+  {
+    if (!m_reportedSoundError)
+    {
+      m_reportedSoundError = true;
+      Log(true, "ppuc.soundCommand not sent: " + error + " (altsoundHardware " +
+                    AltSoundCommand::HardwareName(m_soundHardware) + ")");
+    }
+    return false;
+  }
+  m_media.soundBytes(board, bytes);
+  return true;
+}
 
 void VpxGameController::Log(bool error, const std::string& message)
 {

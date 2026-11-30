@@ -70,7 +70,7 @@ SDL_Texture* Board::Picture(const std::string& name)
   if (it != m_pictures.end()) return it->second;
   std::string error;
   SDL_Texture* texture = LoadTexture(m_renderer, (std::filesystem::path(m_folder) / name).string(), &error);
-  if (texture == nullptr) SDL_Log("Scoreboard: %s", error.c_str());
+  if (texture == nullptr) SDL_Log("Scoreboard: %s", error.c_str());  // before a board has its warning hook
   m_pictures[name] = texture;
   return texture;
 }
@@ -136,7 +136,7 @@ Board::Face* Board::GetFace(const std::string& style, int pixelSize)
   face.font = TTF_OpenFont(m_fontPath.c_str(), static_cast<float>(pixelSize));
   if (face.font == nullptr)
   {
-    SDL_Log("Scoreboard: %s at %d px: %s", m_fontPath.c_str(), pixelSize, SDL_GetError());
+    Warn("Scoreboard: " + m_fontPath + " at " + std::to_string(pixelSize) + " px: " + SDL_GetError());
     return nullptr;
   }
   const auto styleIt = m_layout.styles.find(style);
@@ -211,9 +211,21 @@ static std::string EncodeUtf8(uint32_t cp)
 
 const Board::Glyph* Board::GetGlyph(Face* face, const std::string& style, int pixelSize, uint32_t codepoint)
 {
+  // A failed glyph is not final: the font renderer is shared with the host,
+  // which may be loading fonts of its own at the same moment (VPX does, while
+  // the plugin's first frame prepares every glyph), and a glyph lost then
+  // would be missing from every score for the rest of the game. So it is tried
+  // again on the next frames, a few times.
+  constexpr int kAttempts = 20;
   auto it = face->glyphs.find(codepoint);
-  if (it != face->glyphs.end()) return &it->second;
+  if (it != face->glyphs.end())
+  {
+    const Glyph& known = it->second;
+    if (known.texture || known.failures == 0 || known.failures >= kAttempts || m_drawCount < known.retryFrame)
+      return &it->second;
+  }
   Glyph glyph;
+  if (it != face->glyphs.end()) glyph.failures = it->second.failures;
 #ifdef PPUC_HAS_SDL3_TTF
   int advance = 0;
   int minx = 0, maxx = 0, miny = 0, maxy = 0;
@@ -229,18 +241,37 @@ const Board::Glyph* Board::GetGlyph(Face* face, const std::string& style, int pi
       std::vector<uint8_t> rgba;
       Burn(coverage.data(), w, h, glyphStyle, pixelSize, &rgba, &glyph.width, &glyph.height);
       glyph.texture = TextureFromRgba(m_renderer, rgba, glyph.width, glyph.height);
-      if (HasShadow(glyphStyle))
+      if (glyph.texture && HasShadow(glyphStyle))
       {
         int sw = 0, sh = 0;
         BurnShadow(coverage.data(), w, h, glyphStyle, pixelSize, &rgba, &sw, &sh);
         glyph.shadow = TextureFromRgba(m_renderer, rgba, sw, sh);
       }
     }
+    if (glyph.texture == nullptr)
+    {
+      if (glyph.failures == 0)
+        Warn(std::format("Scoreboard: glyph U+{:04X} ({}, {} px) not made: {}; trying again", codepoint, style,
+                         pixelSize, SDL_GetError()));
+      ++glyph.failures;
+      glyph.retryFrame = m_drawCount + 1;
+    }
+    else if (glyph.failures > 0)
+    {
+      Warn(std::format("Scoreboard: glyph U+{:04X} ({}, {} px) made after {} failure(s)", codepoint, style, pixelSize,
+                       glyph.failures));
+      glyph.failures = 0;
+    }
   }
 #else
   (void)style;
   (void)pixelSize;
 #endif
+  if (it != face->glyphs.end())
+  {
+    it->second = glyph;
+    return &it->second;
+  }
   return &face->glyphs.emplace(codepoint, glyph).first->second;
 }
 
@@ -323,7 +354,14 @@ void Board::DrawPosed(const std::string& text, const std::string& style, int pix
   const float a = std::clamp(alpha, 0.0f, 1.0f);
   int letters = 0;
   for (const uint32_t cp : DecodeUtf8(text))
-    if (GetGlyph(face, style, pixelSize, cp)->texture) ++letters;
+  {
+    const Glyph* glyph = GetGlyph(face, style, pixelSize, cp);
+    if (glyph->texture)
+      ++letters;
+    else if (cp != ' ' && m_missingSaid.insert({style, pixelSize, cp}).second)
+      Warn(std::format("Scoreboard: '{}' drawn without U+{:04X} ({}, {} px, {} failure(s), advance {})", text, cp,
+                       style, pixelSize, glyph->failures, glyph->advance));
+  }
   const float start = pen;
   for (int pass = face->shadowOffset != 0 ? 0 : 1; pass < 2; ++pass)
   {
@@ -368,6 +406,14 @@ void Board::DrawPosed(const std::string& text, const std::string& style, int pix
       pen += static_cast<float>(glyph->advance) * scale;
     }
   }
+}
+
+void Board::Warn(const std::string& message)
+{
+  if (m_warn)
+    m_warn(message);
+  else
+    SDL_Log("%s", message.c_str());
 }
 
 void Board::StartCallout(const Callout& callout, uint64_t nowMs)
@@ -474,6 +520,7 @@ bool Board::MakeLogo(int pixelSize, std::string* pError)
 
 void Board::Draw(int w, int h, const Snapshot& snapshot, bool fillWindow, uint64_t nowMs)
 {
+  ++m_drawCount;
   if (m_renderer == nullptr || w <= 0 || h <= 0) return;
   // The board keeps its own shape: on a screen of another shape (a 21:9
   // monitor, a 4:3 one) it is the largest board that fits, in the middle, and

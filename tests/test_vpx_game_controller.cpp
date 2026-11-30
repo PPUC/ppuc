@@ -12,6 +12,7 @@
 #include <string>
 #include <vector>
 
+#include "AltSoundCommand.h"
 #include "doctest.h"
 #include "game/GameCore.h"
 #include "vpxplugin/VpxGameController.h"
@@ -327,4 +328,63 @@ TEST_CASE("without a scoreboard, or with a broken one, the game plays without it
   CHECK_FALSE(logged.HasScoreboard());
   REQUIRE(errors.size() == 1);
   CHECK(errors[0].find("Scoreboard not loaded") != std::string::npos);
+}
+
+TEST_CASE("a side-load file names the sound board the AltSound pack was recorded from")
+{
+  Games games;
+  const std::string file = (fs::path(games.Root()) / "table.ppuc.yaml").string();
+  SideLoad sideLoad;
+  std::string error;
+
+  std::ofstream(file) << "game: demo\n";
+  REQUIRE_MESSAGE(LoadSideLoad(file, &sideLoad, &error), error);
+  CHECK(sideLoad.altsoundHardware == AltSoundCommand::kGenNone);
+
+  std::ofstream(file) << "game: demo\naltsoundHardware: wpcs\n";
+  REQUIRE_MESSAGE(LoadSideLoad(file, &sideLoad, &error), error);
+  CHECK(sideLoad.altsoundHardware == AltSoundCommand::kGenWpcSecurity);
+
+  std::ofstream(file) << "game: demo\naltsoundHardware: wpc2000\n";
+  CHECK_FALSE(LoadSideLoad(file, &sideLoad, &error));
+  CHECK(error.find("unknown altsoundHardware 'wpc2000'") != std::string::npos);
+}
+
+TEST_CASE("the rules' sound commands and PUP triggers reach the media, split as the ROM would")
+{
+  Harness h;
+  std::ofstream(h.games.Demo() / "rules" / "rules.lua") << R"(
+ppuc.soundCommand(0x03f2)
+ppuc.soundCommand(0x0064, 1)
+ppuc.pupTrigger("D", 502, 1)
+ppuc.pupTrigger("F", 7, 1)
+)";
+  std::vector<std::pair<int, std::vector<uint32_t>>> sounds;
+  std::vector<std::string> triggers;
+  VpxGameController::Media media;
+  media.soundBytes = [&](int board, const std::vector<uint32_t>& bytes) { sounds.emplace_back(board, bytes); };
+  media.trigger = [&](char source, uint16_t id, uint8_t value)
+  { triggers.push_back(std::string(1, source) + std::to_string(id) + "=" + std::to_string(value)); };
+  h.game.SetMedia(media);
+  h.game.SetSoundHardware(AltSoundCommand::kGenWpcSecurity);
+  h.Start();
+  h.Advance(5);
+
+  // WPC-S writes every command as two bytes, high first.
+  REQUIRE(sounds.size() == 2);
+  CHECK(sounds[0].first == 0);
+  CHECK(sounds[0].second == std::vector<uint32_t>{0x03, 0xf2});
+  CHECK(sounds[1].first == 1);
+  CHECK(sounds[1].second == std::vector<uint32_t>{0x00, 0x64});
+  // 'F' is a board effect: a table has no boards.
+  CHECK(triggers == std::vector<std::string>{"D502=1"});
+}
+
+TEST_CASE("without a media sink the rules' sound commands report failure")
+{
+  Harness h;
+  std::ofstream(h.games.Demo() / "rules" / "rules.lua") << "sent = ppuc.soundCommand(0x03f2)\n"
+                                                           "assert(sent == false, 'sent')\n";
+  h.Start();
+  h.Advance(1);
 }

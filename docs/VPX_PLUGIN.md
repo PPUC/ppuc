@@ -1,6 +1,6 @@
 # PPUC as a Visual Pinball X plugin
 
-Status: **phase 2 done, the scoreboard shown in VPX; sound next**, branch `vpx-plugin`.
+Status: **phase 2 done, the scoreboard shown in VPX; AltSound and PUP wired, checking in VPX**, branch `vpx-plugin`.
 
 **Goal of the first milestone:** Trinity playable in VPX on the Dirty Harry
 table as it looks today, with Trinity's Full HD scoreboard on a VPX window.
@@ -28,9 +28,10 @@ Next, in this order (phases 3-5 below, reordered for the milestone):
    table; play-testing in VPX is next.
 2. [x] The scoreboard on VPX's Backglass window (see "Scoreboard" below):
    the game folder's `scoreboard/scoreboard.yaml`, drawn with live scores
-   from the game. Layering it over PUP's scene videos is still open.
-3. Sound: effects, music and speech as an audio source; AltSound, PUP and
-   Serum through a published controller.
+   from the game, over PUP's scene videos.
+3. Sound: [x] AltSound and PUP through a published controller (see
+   "AltSound and PUP" below); [ ] effects, music and speech as an audio
+   source; [ ] Serum scenes.
 
 
 Phase 1. Each piece is in `src/runtime/`, has its own tests, and is
@@ -61,8 +62,9 @@ shared phases. It calls the same shared phase functions in the same order, so
 the two hosts cannot drift on what the rules see, but the loop stays its own.
 
 Still host-specific: switch groups (libppuc parses them from `io-boards.yaml`;
-Trinity uses none, so the plugin passes none), and the `[Game]`
-`AltSoundHardware` generation for sound commands (needed with AltSound).
+Trinity uses none, so the plugin passes none), and the `AltSoundHardware`
+generation for sound commands, which the side-load file names
+(`altsoundHardware:`).
 
 ## Goal
 
@@ -180,18 +182,23 @@ before the plugin depends on it. The PinMAME engine path stays in `ppuc.cpp`.
 
 - `DmdCanvas` → CTLPI display source (luminance, 128x32). VPX's DMD, B2S and
   Serum plugins consume it.
-- A ControllerDef provider, the same as `MediaPluginHost` with
-  `provideController`, publishes `PMPI_GAMEID_PREFIX + "dh_lx2"`, so that
-  AltSound, PUP (`trinity/pup/dh_lx2`) and Serum bind unchanged. The pieces
-  to port from `MediaPluginHost.cpp`:
-  - sound commands → `PMPI_EVT_ON_AUDIO_CMD`, via `AltSoundCommand`
-  - 'D' triggers → `B2S`/`OnStateChange:1`
-  - Serum scenes → the scene message
-  
-  These go onto VPX's bus instead of libvpxhost's.
+- **AltSound and PUP** (done, checking in VPX). While the game runs, the
+  plugin publishes a ControllerDef `PMPI_GAMEID_PREFIX + <the ROM the table
+  asked for>`, as `MediaPluginHost` does with `provideController`, and
+  answers `PMPI_GET_MACHINE_STATE` with the side-load file's
+  `altsoundHardware` (libpinmame answers only while it emulates). VPX's
+  AltSound and PUP plugins bind to it unchanged and find their packs beside
+  the table: `pinmame/altsound/<rom>` and `pupvideos/<rom>` (Trinity's
+  `tools/vpx.sh` links them). From the game thread, through
+  `RunOnMainThread`:
+  - `ppuc.soundCommand` → `PMPI_EVT_ON_AUDIO_CMD`, split into the ROM's
+    bytes by `AltSoundCommand` (a pair is queued whole, never split)
+  - `ppuc.pupTrigger` → `B2S`/`OnStateChange:1` (`'F'` board effects are
+    dropped: a table has no boards)
+  - still open: Serum scenes → the scene message
 - Sound effects, music and speech → `AudioMixer` → a CTLPI audio source.
   Flite links statically. eSpeak-ng is optional.
-- **Scoreboard** (done, without PUP). A game folder with
+- **Scoreboard** (done, with PUP's videos). A game folder with
   `scoreboard/scoreboard.yaml` shows its scoreboard on VPX's Backglass
   window, through the ancillary renderer `PPUC_Scoreboard`
   (`VPXPI_MSG_GET_AUX_RENDERER`). The pieces:
@@ -226,7 +233,9 @@ before the plugin depends on it. The PinMAME engine path stays in `ppuc.cpp`.
   own, works too, but on macOS it goes behind the playfield window as soon
   as that has the focus. When another plugin (PUP, B2S) also offers a
   Backglass renderer, `[Backglass] Priority.PPUC_Scoreboard` picks (higher
-  wins); PUP and B2S offer theirs but draw nothing for a side-loaded game.
+  wins): give it more than `Priority.PUP`, since VPX draws the first
+  renderer that draws and PUP's would take the window without the
+  scoreboard.
 
   Checked in VPX 10.8.1 (macOS arm64) on the Dirty Harry table with
   Trinity's scoreboard, embedded: live scores, ball and player. The first
@@ -234,13 +243,14 @@ before the plugin depends on it. The PinMAME engine path stays in `ppuc.cpp`.
   is about 1 ms on the painter thread (6 ms at most), and the plugin logs
   those numbers every 30 s while the board changes.
 
-  Still open: **PUP's scene videos under the scoreboard.** On the machine,
-  `MediaPluginHost` draws the scoreboard over PUP's backglass screen, the
-  videos showing through the frame's window. In VPX that means the
-  scoreboard renderer first runs PUP's Backglass renderer and draws the
-  picture on top, with the window transparent (`Board::Draw` with
-  `fillWindow = false`); PUP must then be published a controller to bind to
-  (the ControllerDef provider above).
+  PUP's scene videos show through the frame's window, as on the machine:
+  the scoreboard renderer runs PUP's Backglass renderer first, into the
+  scoreboard's rectangle (a copy of the render context whose `DrawImage`
+  is moved there), and draws the scoreboard on top with its window
+  transparent (`ScoreboardPainter::SetFillWindow(false)`). When PUP draws
+  nothing (no pack, or not started), the idle picture fills the window.
+  PUP's authored displays (`DrawDisplay`) are not moved; Trinity's pack
+  has none.
 
 ### 5. The table: side-loading, no changes
 

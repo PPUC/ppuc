@@ -846,6 +846,7 @@ if(PPUC_BUILD_VPX_PLUGIN)
    add_library(PpucVpxPlugin MODULE
       ${PPUC_GAME_RUNTIME_SOURCES}
       ${PPUC_LUA_SOURCES}
+      src/AltSoundCommand.cpp
       src/vpxplugin/SideLoad.cpp
       src/vpxplugin/VpxGameController.cpp
       src/vpxplugin/PpucPlugin.cpp

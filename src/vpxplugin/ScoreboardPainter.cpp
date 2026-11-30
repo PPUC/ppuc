@@ -64,6 +64,18 @@ void ScoreboardPainter::Stop()
   m_thread.join();
 }
 
+void ScoreboardPainter::SetFillWindow(bool fill)
+{
+  if (m_fillWindow.exchange(fill, std::memory_order_acq_rel) == fill)
+  {
+    return;
+  }
+  {
+    std::lock_guard<std::mutex> lock(m_wakeMutex);  // not lost between the check and the wait
+  }
+  m_wake.notify_all();
+}
+
 bool ScoreboardPainter::TakeFrame(std::vector<uint8_t>& frame)
 {
   std::lock_guard<std::mutex> lock(m_frameMutex);
@@ -95,6 +107,7 @@ void ScoreboardPainter::ThreadMain(scoreboard::Layout layout, std::string folder
 
   {
     scoreboard::Board board;
+    board.SetWarn([this](const std::string& message) { Log(true, message); });
     std::string error;
     if (!board.Load(layout, folder, renderer, &error))
     {
@@ -107,6 +120,7 @@ void ScoreboardPainter::ThreadMain(scoreboard::Layout layout, std::string folder
       std::vector<scoreboard::Callout> callouts;
       std::vector<uint8_t> back;
       bool first = true;
+      bool drawnFill = true;
       // What drawing costs, said every 30 s while the board changes.
       uint64_t statsSinceMs = SteadyMs();
       unsigned int statsFrames = 0;
@@ -119,17 +133,20 @@ void ScoreboardPainter::ThreadMain(scoreboard::Layout layout, std::string folder
         const bool newCallouts = feed->HasCallouts();
         // Nothing else on the board moves: a picture that did not change is
         // one VPX already has.
-        if (changed || newCallouts || board.Animating(nowMs) || first)
+        const bool fill = m_fillWindow.load(std::memory_order_acquire);
+        if (changed || newCallouts || board.Animating(nowMs) || first || fill != drawnFill)
         {
+          drawnFill = fill;
           feed->TakeCallouts(&callouts);
           for (const scoreboard::Callout& callout : callouts)
           {
             board.StartCallout(callout, nowMs);
           }
           const auto started = std::chrono::steady_clock::now();
-          SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255);
+          // Transparent where nothing is drawn, when videos show through.
+          SDL_SetRenderDrawColor(renderer, 0, 0, 0, fill ? 255 : 0);
           SDL_RenderClear(renderer);
-          board.Draw(w, h, snapshot, true, nowMs);
+          board.Draw(w, h, snapshot, fill, nowMs);
           SDL_FlushRenderer(renderer);
 
           back.resize(static_cast<size_t>(w) * h * 4);
@@ -173,7 +190,9 @@ void ScoreboardPainter::ThreadMain(scoreboard::Layout layout, std::string folder
         }
 
         std::unique_lock<std::mutex> lock(m_wakeMutex);
-        if (m_wake.wait_for(lock, kFramePeriod, [this] { return m_stop; }))
+        if (m_wake.wait_for(lock, kFramePeriod,
+                            [this, drawnFill] { return m_stop || m_fillWindow.load() != drawnFill; }) &&
+            m_stop)
         {
           break;
         }

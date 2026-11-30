@@ -83,6 +83,23 @@ class VpxGameController final : public ScriptRuntimeHost
   // returns its id (0 before the first frame). Thread safe.
   unsigned int CopyDmdFrame(std::vector<float>& out) const;
 
+  // ---- Sound commands and PUP triggers ----------------------------------
+  // Where the rules' ppuc.soundCommand and ppuc.pupTrigger go: the plugin puts
+  // them on VPX's plugin bus, for AltSound and PUP. Both are called on the game
+  // thread. Set before Run.
+  struct Media
+  {
+    // A sound command as the bytes the CPU board would write to sound board
+    // `board`, in order.
+    std::function<void(int board, const std::vector<uint32_t>& bytes)> soundBytes;
+    // A PUP trigger: 'D' and an id, as the PUP pack's triggers.pup names it.
+    std::function<void(char source, uint16_t id, uint8_t value)> trigger;
+  };
+  void SetMedia(Media media) { m_media = std::move(media); }
+  // The sound board generation the AltSound pack was recorded from
+  // (AltSoundCommand::kGen*): how a sound command is split into bytes.
+  void SetSoundHardware(uint64_t hardwareGen) { m_soundHardware = hardwareGen; }
+
   // ---- The scoreboard ---------------------------------------------------
   // The game folder's scoreboard/scoreboard.yaml, loaded by Run. A game without
   // one, or with a broken one (logged), plays without it. Valid from Run until
@@ -106,6 +123,8 @@ class VpxGameController final : public ScriptRuntimeHost
   void OnDmdFrame(const uint8_t* data, int depth, int width, int height) override;
   bool PlaySound(const std::string& path) override;
   void Speak(const std::string& text) override;
+  void Trigger(char source, uint16_t id, uint8_t value) override;
+  bool SoundCommand(int board, uint32_t cmd) override;
   void Log(bool error, const std::string& message) override;
 
  private:
@@ -159,6 +178,10 @@ class VpxGameController final : public ScriptRuntimeHost
   mutable std::mutex m_dmdMutex;
   std::vector<float> m_dmdFrame;
   unsigned int m_dmdFrameId = 0;
+
+  Media m_media;
+  uint64_t m_soundHardware = 0;
+  bool m_reportedSoundError = false;
 
   bool m_hasScoreboard = false;
   scoreboard::Layout m_scoreboardLayout;

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <atomic>
 #include <condition_variable>
 #include <cstdint>
 #include <functional>
@@ -42,6 +43,11 @@ class ScoreboardPainter
   int Width() const { return m_width; }
   int Height() const { return m_height; }
 
+  // Whether the idle picture fills the scene window (the default), or the
+  // window is left transparent for videos drawn underneath: PUP's, which the
+  // plugin draws first. Thread safe; a change draws a new picture.
+  void SetFillWindow(bool fill);
+
   // The newest picture, when there is one newer than the last call: swapped
   // into `frame` (whose old contents become the painter's next buffer), true.
   // Thread safe.
@@ -56,6 +62,7 @@ class ScoreboardPainter
   std::mutex m_wakeMutex;
   std::condition_variable m_wake;
   bool m_stop = false;
+  std::atomic<bool> m_fillWindow{true};
 
   int m_width = 0;
   int m_height = 0;

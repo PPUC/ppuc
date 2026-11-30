@@ -12,6 +12,7 @@
 #include <cstring>
 #include <filesystem>
 #include <memory>
+#include <mutex>
 #include <sstream>
 #include <string>
 #include <vector>
@@ -19,6 +20,7 @@
 using std::string;
 using namespace std::string_literals;
 
+#include "pinmame/PinMAMEPlugin.h"
 #include "plugins/ControllerPlugin.h"
 #include "plugins/LoggingPlugin.h"
 #include "plugins/MsgPlugin.h"
@@ -184,6 +186,18 @@ class Controller
 
 static Controller* controller = nullptr;
 
+// PUP drew in this game (see "Scoreboard window"). Sticky: VPX also calls the renderer for other
+// surfaces (a flasher showing the Backglass), where PUP may not draw, and a
+// painter following every answer swaps the idle picture in and out over the
+// videos, many times a second.
+static bool pupShown = false;
+
+// The game as a ROM's media plugins see it (see "AltSound and PUP" below).
+static void PublishGame(const string& gameName, uint64_t hardwareGen);
+static void WithdrawGame();
+static void QueueSoundBytes(int board, const std::vector<uint32_t>& bytes);
+static void QueueTrigger(char source, uint16_t id, uint8_t value);
+
 // The DMD on VPX's ScoreView window and the scoreboard on its Backglass window
 // (see "DMD window" and "Scoreboard window" below).
 static void AnnounceRenderers();
@@ -298,6 +312,7 @@ Controller::Controller()
       m_scoreboard(LogMessage)
 #endif
 {
+  m_game.SetMedia({QueueSoundBytes, QueueTrigger});
 }
 
 Controller::~Controller()
@@ -330,6 +345,7 @@ void Controller::Run(int32_t, int)
       return;
     }
     m_game.SetGameFolder(sideLoad.gameFolder);
+    m_game.SetSoundHardware(sideLoad.altsoundHardware);
   }
 
   // Game folders: a ppuc/ folder beside the table first, so a table and its
@@ -357,9 +373,11 @@ void Controller::Run(int32_t, int)
     return;
   }
   PublishDisplay();
+  PublishGame(m_game.GetGameName(), tookOver ? sideLoad.altsoundHardware : 0);
 #ifdef PPUC_VPX_SCOREBOARD
   if (m_game.HasScoreboard())
   {
+    pupShown = false;
     m_scoreboard.Start(m_game.ScoreboardLayout(), m_game.ScoreboardFolder(), m_game.ScoreboardFeed());
   }
 #endif
@@ -368,6 +386,7 @@ void Controller::Run(int32_t, int)
 
 void Controller::Stop()
 {
+  WithdrawGame();
   WithdrawDisplay();
 #ifdef PPUC_VPX_SCOREBOARD
   m_scoreboard.Stop();  // before the game: it reads the game's feed
@@ -413,6 +432,152 @@ void Controller::WithdrawDisplay()
   {
     m_displays->ClearItems();
   }
+}
+
+///////////////////////////////////////////////////////////////////////////////
+// AltSound and PUP
+//
+// VPX's AltSound and PUP plugins play a ROM's packs. They bind to whichever
+// controller says which ROM it emulates (a ControllerDef "pinmame::<rom>"),
+// look for <table folder>/pinmame/altsound/<rom> and pupvideos/<rom>, and then
+// listen: AltSound to the bytes the CPU board writes to the sound board
+// (PMPI_EVT_ON_AUDIO_CMD), PUP to B2S state events ('D' triggers). For a
+// side-loaded game that controller is this plugin, under the ROM name the table
+// asked for; the rules' ppuc.soundCommand and ppuc.pupTrigger are those bytes
+// and events, as ppuc-pinmame sends them (MediaPluginHost.cpp).
+//
+// The prefix is PinMAME's although no PinMAME runs: the game id names what is
+// emulated and how it is exposed, and the packs are keyed by the ROM's name.
+
+static unsigned int getMachineStateMsgId = 0;
+static unsigned int onAudioCmdMsgId = 0;
+static unsigned int b2sStateChangeMsgId = 0;
+static std::unique_ptr<PinballPlugin::Controller::CtrlItemProvider<ControllerDef>> gameProvider;
+static string publishedGameId;  // "pinmame::<rom>"; empty: none published
+static string publishedRom;
+static uint64_t publishedHardwareGen = 0;
+
+// B2SPluginEventStream's "B2S"/"OnStateChange:1" payload, byte for byte.
+struct B2SStateEvent
+{
+  uint8_t type;
+  int32_t index;
+  int32_t value;
+};
+
+// What the game thread asks for, broadcast on the main thread: the plugin bus
+// belongs to it.
+struct MediaEvent
+{
+  bool sound;  // a byte to sound board `a`, else a B2S event of type `a`
+  uint32_t a;
+  int32_t index;
+  int32_t value;
+};
+static std::mutex mediaMutex;
+static std::vector<MediaEvent> mediaQueue;
+static bool mediaScheduled = false;
+
+static void PublishGame(const string& gameName, uint64_t hardwareGen)
+{
+  if (gameName.empty())
+  {
+    return;
+  }
+  publishedRom = gameName;
+  publishedGameId = string(PMPI_GAMEID_PREFIX) + gameName;
+  publishedHardwareGen = hardwareGen;
+  if (!gameProvider)
+  {
+    gameProvider = std::make_unique<PinballPlugin::Controller::CtrlItemProvider<ControllerDef>>(
+        msgApi, endpointId, CTLPI_CONTROLLERS_GET_MSG, CTLPI_CONTROLLERS_ON_CHG_MSG);
+  }
+  gameProvider->SetItem({.endpointId = endpointId, .gameId = publishedGameId.c_str()});
+}
+
+static void WithdrawGame()
+{
+  if (gameProvider)
+  {
+    gameProvider->ClearItems();
+  }
+  publishedGameId.clear();
+  publishedRom.clear();
+  publishedHardwareGen = 0;
+}
+
+// AltSound asks before it reads a command: libaltsound pairs the bytes by the
+// rules of the hardware generation. libpinmame answers only while it emulates.
+static void MSGPIAPI OnGetMachineState(const unsigned int, void*, void* msgData)
+{
+  auto* msg = static_cast<PinMAMEMachineStateMsg*>(msgData);
+  if (msg == nullptr || publishedGameId.empty())
+  {
+    return;
+  }
+  msg->version = 1;
+  msg->game = publishedRom.c_str();
+  msg->rom = publishedRom.c_str();
+  msg->hardwareGen = publishedHardwareGen;
+}
+
+static void MSGPIAPI DispatchMedia(void*)
+{
+  std::vector<MediaEvent> events;
+  {
+    std::lock_guard<std::mutex> lock(mediaMutex);
+    events.swap(mediaQueue);
+    mediaScheduled = false;
+  }
+  if (msgApi == nullptr || publishedGameId.empty())
+  {
+    return;
+  }
+  for (const MediaEvent& event : events)
+  {
+    if (event.sound)
+    {
+      PinMAMEChildBoardEventMsg msg{.boardNo = event.a, .cmd = static_cast<uint32_t>(event.value)};
+      msgApi->BroadcastMsg(endpointId, onAudioCmdMsgId, &msg);
+    }
+    else
+    {
+      B2SStateEvent msg{static_cast<uint8_t>(event.a), event.index, event.value};
+      msgApi->BroadcastMsg(endpointId, b2sStateChangeMsgId, &msg);
+    }
+  }
+}
+
+static void QueueMedia(const MediaEvent* events, size_t count)
+{
+  std::lock_guard<std::mutex> lock(mediaMutex);
+  if (msgApi == nullptr || mediaQueue.size() + count > 4096)
+  {
+    return;  // a main thread that stopped taking them: drop, do not grow
+  }
+  mediaQueue.insert(mediaQueue.end(), events, events + count);
+  if (!mediaScheduled)
+  {
+    mediaScheduled = true;
+    msgApi->RunOnMainThread(endpointId, 0.0, DispatchMedia, nullptr);
+  }
+}
+
+static void QueueSoundBytes(int board, const std::vector<uint32_t>& bytes)
+{
+  std::vector<MediaEvent> events;
+  events.reserve(bytes.size());
+  for (const uint32_t byte : bytes)
+  {
+    events.push_back({true, static_cast<uint32_t>(board), 0, static_cast<int32_t>(byte)});
+  }
+  QueueMedia(events.data(), events.size());  // one queue: a pair is never split
+}
+
+static void QueueTrigger(char source, uint16_t id, uint8_t value)
+{
+  const MediaEvent event{false, static_cast<uint32_t>(static_cast<uint8_t>(source)), id, value};
+  QueueMedia(&event, 1);
 }
 
 ///////////////////////////////////////////////////////////////////////////////
@@ -476,10 +641,90 @@ static AncillaryRendererDef dmdRenderer{"PPUC_DMD", "PPUC DMD", "The DMD of the 
 // renderer uploads a new picture when there is one and draws it as large as
 // fits, in the middle (black bars on a screen of another shape, as
 // ppuc-pinmame does).
+//
+// The scene videos of a PUP pack show through the scoreboard's window: VPX
+// draws one renderer per window, so this one draws PUP's Backglass first, into
+// the scoreboard's rectangle, and the scoreboard over it with its window left
+// transparent. The pack's screens.pup puts its video screen there (CustomPos
+// in percent of the Backglass, scoreboard::PupCustomPos). Give this renderer
+// the higher Backglass priority in VPX (Priority.PPUC_Scoreboard), or PUP's
+// own takes the window without the scoreboard.
 
 #ifdef PPUC_VPX_SCOREBOARD
-static VPXTexture scoreboardTexture = nullptr;
+// Two textures, taken in turn, and a new picture at most every third frame:
+// VPX uploads a texture after the frame that updated it, and a texture updated
+// again before that is thrown away and made anew, which shows as a flicker
+// while the board changes quickly (points and callouts over the videos).
+static VPXTexture scoreboardTextures[2] = {nullptr, nullptr};
+static int scoreboardShown = -1;  // the texture drawn; -1: none yet
+static unsigned int scoreboardRenders = 0;
+static unsigned int scoreboardUpdatedAt[2] = {0, 0};
+constexpr unsigned int kScoreboardUpdateEvery = 3;
 static std::vector<uint8_t> scoreboardFrame;
+
+static AncillaryRendererDef pupRenderer{};
+static bool pupRendererStale = true;
+static VPXRenderContext2D* pupOuterCtx = nullptr;
+static float pupOffsetX = 0.f;
+static float pupOffsetY = 0.f;
+
+static void MSGPIAPI OnAuxRendererChanged(const unsigned int, void*, void*) { pupRendererStale = true; }
+
+static void FindPupRenderer()
+{
+  pupRendererStale = false;
+  pupRenderer = {};
+  GetAncillaryRendererMsg msg{VPXWINDOW_Backglass, 0, 0, nullptr};
+  msgApi->BroadcastMsg(endpointId, getAuxRendererMsgId, &msg);
+  std::vector<AncillaryRendererDef> entries(msg.count);
+  msg = {VPXWINDOW_Backglass, static_cast<unsigned int>(entries.size()), 0, entries.data()};
+  msgApi->BroadcastMsg(endpointId, getAuxRendererMsgId, &msg);
+  for (const AncillaryRendererDef& entry : entries)
+  {
+    if (entry.id != nullptr && std::strcmp(entry.id, "PUP") == 0 && entry.Render != nullptr)
+    {
+      pupRenderer = entry;
+    }
+  }
+}
+
+// PUP draws into a surface of the scoreboard's size; moved to where it is.
+static void MSGPIAPI PupDrawImage(VPXRenderContext2D*, VPXTexture texture, const float tintR, const float tintG,
+                                  const float tintB, const float alpha, const float texX, const float texY,
+                                  const float texW, const float texH, const float pivotX, const float pivotY,
+                                  const float rotation, const float srcX, const float srcY, const float srcW,
+                                  const float srcH)
+{
+  pupOuterCtx->DrawImage(pupOuterCtx, texture, tintR, tintG, tintB, alpha, texX, texY, texW, texH, pivotX, pivotY,
+                         rotation, srcX + pupOffsetX, srcY + pupOffsetY, srcW, srcH);
+}
+
+// True when PUP drew something.
+static bool RenderPupUnder(VPXRenderContext2D* ctx, float x, float y, float w, float h)
+{
+  if (pupRendererStale)
+  {
+    FindPupRenderer();
+    LPI_LOGI_CPP(pupRenderer.Render != nullptr ? "PPUC: PUP's Backglass renderer found"s
+                                               : "PPUC: no PUP Backglass renderer"s);
+  }
+  if (pupRenderer.Render == nullptr)
+  {
+    return false;
+  }
+  VPXRenderContext2D inner = *ctx;
+  inner.srcWidth = w;
+  inner.srcHeight = h;
+  inner.outWidth = w;
+  inner.outHeight = h;
+  inner.DrawImage = PupDrawImage;
+  pupOuterCtx = ctx;
+  pupOffsetX = x;
+  pupOffsetY = y;
+  const bool drawn = pupRenderer.Render(&inner, pupRenderer.context) != 0;
+  pupOuterCtx = nullptr;
+  return drawn;
+}
 
 static int MSGPIAPI RenderScoreboard(VPXRenderContext2D* ctx, void*)
 {
@@ -496,10 +741,24 @@ static int MSGPIAPI RenderScoreboard(VPXRenderContext2D* ctx, void*)
   ScoreboardPainter& painter = controller->Scoreboard();
   const int w = painter.Width();
   const int h = painter.Height();
-  if (painter.TakeFrame(scoreboardFrame) && scoreboardFrame.size() == static_cast<size_t>(w) * h * 4)
+  ++scoreboardRenders;
+  const int next = scoreboardShown < 0 ? 0 : 1 - scoreboardShown;
+  const bool due =
+      scoreboardShown < 0 || (scoreboardRenders - scoreboardUpdatedAt[scoreboardShown] >= kScoreboardUpdateEvery &&
+                              scoreboardRenders - scoreboardUpdatedAt[next] >= 2 * kScoreboardUpdateEvery);
+  if (due && painter.TakeFrame(scoreboardFrame) && scoreboardFrame.size() == static_cast<size_t>(w) * h * 4)
   {
-    vpxApi->UpdateTexture(&scoreboardTexture, w, h, VPXTEXFMT_sRGBA8, scoreboardFrame.data());
+    // VPX decides once per texture whether it is opaque, and draws an opaque
+    // one without blending; an update in place does not ask again (VPX's
+    // BaseTexture::Update). The first pictures, before PUP plays, are opaque
+    // (the idle picture fills the window), so later ones with the window left
+    // open would draw it black. One pixel short of opaque keeps it blended.
+    scoreboardFrame[3] = std::min<uint8_t>(scoreboardFrame[3], 254);
+    vpxApi->UpdateTexture(&scoreboardTextures[next], w, h, VPXTEXFMT_sRGBA8, scoreboardFrame.data());
+    scoreboardUpdatedAt[next] = scoreboardRenders;
+    scoreboardShown = next;
   }
+  VPXTexture scoreboardTexture = scoreboardShown < 0 ? nullptr : scoreboardTextures[scoreboardShown];
   if (scoreboardTexture == nullptr || ctx->outWidth <= 0.f || ctx->outHeight <= 0.f)
   {
     return 0;  // nothing drawn yet: let another renderer have the window
@@ -509,6 +768,14 @@ static int MSGPIAPI RenderScoreboard(VPXRenderContext2D* ctx, void*)
   const float scale = std::min(ctx->outWidth / static_cast<float>(w), ctx->outHeight / static_cast<float>(h));
   const float dw = static_cast<float>(w) * scale;
   const float dh = static_cast<float>(h) * scale;
+  // Without PUP (no pack, nothing played yet) the idle picture fills the
+  // window; the painter switches on the next picture.
+  if (RenderPupUnder(ctx, (ctx->outWidth - dw) * 0.5f, (ctx->outHeight - dh) * 0.5f, dw, dh) && !pupShown)
+  {
+    pupShown = true;
+    LPI_LOGI_CPP("PPUC: PUP's videos show through the scoreboard's window"s);
+  }
+  painter.SetFillWindow(!pupShown);
   ctx->DrawImage(ctx, scoreboardTexture, 1.f, 1.f, 1.f, 1.f,
                  // the whole picture
                  0.f, 0.f, static_cast<float>(w), static_cast<float>(h),
@@ -579,17 +846,18 @@ static void ReleaseDmdTexture()
 static void ReleaseScoreboardTexture()
 {
 #ifdef PPUC_VPX_SCOREBOARD
-  if (scoreboardTexture == nullptr)
-  {
-    return;
-  }
   VPXPluginAPI* vpxApi = nullptr;
   msgApi->BroadcastMsg(endpointId, getVpxApiMsgId, &vpxApi);
-  if (vpxApi != nullptr)
+  for (VPXTexture& texture : scoreboardTextures)
   {
-    vpxApi->DeleteTexture(scoreboardTexture);
+    if (texture != nullptr && vpxApi != nullptr)
+    {
+      vpxApi->DeleteTexture(texture);
+    }
+    texture = nullptr;
   }
-  scoreboardTexture = nullptr;
+  scoreboardShown = -1;
+  scoreboardUpdatedAt[0] = scoreboardUpdatedAt[1] = 0;
   scoreboardFrame.clear();
 #endif
 }
@@ -711,6 +979,13 @@ MSGPI_EXPORT void MSGPIAPI PPUCPluginLoad(const uint32_t sessionId, const MsgPlu
   getAuxRendererMsgId = msgApi->GetMsgID(VPXPI_NAMESPACE, VPXPI_MSG_GET_AUX_RENDERER);
   auxRendererChangedMsgId = msgApi->GetMsgID(VPXPI_NAMESPACE, VPXPI_EVT_AUX_RENDERER_CHG);
   msgApi->SubscribeMsg(endpointId, getAuxRendererMsgId, OnGetAuxRenderer, nullptr);
+#ifdef PPUC_VPX_SCOREBOARD
+  msgApi->SubscribeMsg(endpointId, auxRendererChangedMsgId, OnAuxRendererChanged, nullptr);
+#endif
+  getMachineStateMsgId = msgApi->GetMsgID(PMPI_NAMESPACE, PMPI_GET_MACHINE_STATE);
+  msgApi->SubscribeMsg(endpointId, getMachineStateMsgId, OnGetMachineState, nullptr);
+  onAudioCmdMsgId = msgApi->GetMsgID(PMPI_NAMESPACE, PMPI_EVT_ON_AUDIO_CMD);
+  b2sStateChangeMsgId = msgApi->GetMsgID("B2S", "OnStateChange:1");
   CheckSideLoad();
 }
 
@@ -722,6 +997,21 @@ MSGPI_EXPORT void MSGPIAPI PPUCPluginUnload()
     controller->Stop();
   }
   GiveBackControllers();
+  WithdrawGame();
+  gameProvider = nullptr;
+  {
+    std::lock_guard<std::mutex> lock(mediaMutex);
+    mediaQueue.clear();
+  }
+  msgApi->FlushPendingCallbacks(endpointId);
+  msgApi->UnsubscribeMsg(getMachineStateMsgId, OnGetMachineState, nullptr);
+#ifdef PPUC_VPX_SCOREBOARD
+  msgApi->UnsubscribeMsg(auxRendererChangedMsgId, OnAuxRendererChanged, nullptr);
+  pupRenderer = {};
+#endif
+  msgApi->ReleaseMsgID(getMachineStateMsgId);
+  msgApi->ReleaseMsgID(onAudioCmdMsgId);
+  msgApi->ReleaseMsgID(b2sStateChangeMsgId);
   msgApi->UnsubscribeMsg(onPluginLoadedMsgId, OnPluginLoaded, nullptr);
   msgApi->UnsubscribeMsg(onGameEndMsgId, OnGameEnd, nullptr);
   msgApi->UnsubscribeMsg(getAuxRendererMsgId, OnGetAuxRenderer, nullptr);

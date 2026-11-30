@@ -6,6 +6,8 @@
 #include <filesystem>
 #include <system_error>
 
+#include "AltSoundCommand.h"
+
 std::string SideLoadFileFor(const std::string& tablePath)
 {
   if (tablePath.empty())
@@ -60,6 +62,16 @@ bool LoadSideLoad(const std::string& file, SideLoad* sideLoad, std::string* erro
     if (const YAML::Node rom = root["rom"]; rom && rom.IsScalar())
     {
       sideLoad->rom = rom.as<std::string>();
+    }
+    if (const YAML::Node hardware = root["altsoundHardware"]; hardware && hardware.IsScalar())
+    {
+      if (!AltSoundCommand::ParseHardware(hardware.as<std::string>(), &sideLoad->altsoundHardware))
+      {
+        *error =
+            file + ": unknown altsoundHardware '" + hardware.as<std::string>() + "' (wpc95, wpcs, wpcdcs, s11c, ...)";
+        *sideLoad = SideLoad{};
+        return false;
+      }
     }
     return true;
   }

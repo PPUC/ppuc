@@ -1,8 +1,11 @@
 #pragma once
 
 #include <cstdint>
+#include <functional>
 #include <map>
+#include <set>
 #include <string>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -29,6 +32,10 @@ class Board
  public:
   Board() = default;
   ~Board();
+  // Where the board's warnings go (a glyph not made, a picture not loaded).
+  // Without one they go to SDL_Log, which a host such as VPX may not show.
+  using WarnFn = std::function<void(const std::string&)>;
+  void SetWarn(WarnFn warn) { m_warn = std::move(warn); }
   Board(const Board&) = delete;
   Board& operator=(const Board&) = delete;
 
@@ -66,6 +73,10 @@ class Board
     int width = 0;                  // the texture, scorch included
     int height = 0;
     int advance = 0;
+    // A glyph whose rendering failed is tried again on later frames (see
+    // GetGlyph); a glyph without ink (a space) has no texture and no failure.
+    int failures = 0;
+    uint64_t retryFrame = 0;
   };
   struct Face
   {
@@ -104,6 +115,12 @@ class Board
   std::string m_fontPath;
   SDL_Renderer* m_renderer = nullptr;
   SDL_Texture* m_frame = nullptr;
+  uint64_t m_drawCount = 0;  // Draw calls, for spacing glyph retries
+  WarnFn m_warn;
+  // (style, pixel size, codepoint) of the characters a drawing found without
+  // a glyph, each said once
+  std::set<std::tuple<std::string, int, uint32_t>> m_missingSaid;
+  void Warn(const std::string& message);
   SDL_Texture* m_idle = nullptr;
   SDL_Texture* m_logo = nullptr;
   int m_logoPixels = 0;
