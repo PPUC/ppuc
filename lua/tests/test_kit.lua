@@ -806,6 +806,31 @@ test("shooter: launch button, lock-out, a saved ball launched by itself, playfie
   eq(pulsed() .. "/" .. s.env.launches, "2/1", "a saved ball: launched by itself, no launch event")
 end)
 
+test("lines: a running mode's line stays up, the score for a moment when it changes", function()
+  local s = kitSim([[
+    M = kit.mode{name = "m", priority = 200, scoreboard = "Mode",
+                 tutorial = {text = "Shoot the ramps!"}}
+    kit.lines.config{scoreMs = 1000}
+  ]])
+  local k = s.env.kit
+  local values = {}
+  s.env.ppuc.scoreboardSet = function(name, value) values[name] = value end
+  s:startGame()
+  k.modes.start("m")
+  eq(values.tip, "Shoot the ramps!", "the line")
+  eq(values.lines_player, "Player 1", "the player beside it")
+  s:advance(20000)
+  eq(values.tip, "Shoot the ramps!", "still up")
+  k.score(100, "x")
+  eq(values.tip, "", "the score shows")
+  s:advance(1100)
+  eq(values.tip, "Shoot the ramps!", "and the line again")
+  k.modes.stop("m")
+  eq(values.tip, "", "gone with the mode")
+  local pages = k.lines.pages(string.rep("word ", 30))
+  assert(#pages >= 2, "a long line in pages")
+end)
+
 for _, t in ipairs(tests) do
   local ok, err = pcall(t[2])
   print((ok and "ok   " or "FAIL ") .. t[1] .. (ok and "" or ("\n     " .. tostring(err))))
