@@ -67,6 +67,9 @@ enum class GameActionType
   SetLamp,
   SetGi,
   SetTiltInhibit,
+  // A switch the host owns (GameConfig::hostSwitches), closed (value 1) or
+  // opened for the rules: ppuc.game.hostSwitch.
+  SetHostSwitch,
   BallSearch,
 };
 

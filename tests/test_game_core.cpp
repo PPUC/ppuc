@@ -583,3 +583,68 @@ TEST_CASE("SetGiLevel dims one GI string and refuses an unconfigured one")
   REQUIRE(on != nullptr);
   CHECK(on->value == h.config().giOnLevel);
 }
+
+TEST_CASE("SetHostSwitch drives a declared host switch, changes only, and refuses others")
+{
+  GameHarness h;
+  h.config().freePlay = true;
+  h.config().hostSwitches = {251};
+  h.Start();
+  h.StartGameAndServe();
+  h.ClearRecorded();
+
+  CHECK(h.core().SetHostSwitch(251, true));
+  CHECK(h.core().SetHostSwitch(251, true));
+  h.Update();
+  CHECK(h.CountAction(GameActionType::SetHostSwitch, 251) == 1);
+  const GameAction* closed = h.LastAction(GameActionType::SetHostSwitch, 251);
+  REQUIRE(closed != nullptr);
+  CHECK(closed->value == 1);
+  CHECK(h.core().IsHostSwitchClosed(251));
+
+  CHECK(h.core().SetHostSwitch(251, false));
+  h.Update();
+  CHECK(h.LastAction(GameActionType::SetHostSwitch, 251)->value == 0);
+
+  // Not one of them, and the tilt inhibit is GameCore's alone.
+  h.ClearRecorded();
+  CHECK_FALSE(h.core().SetHostSwitch(252, true));
+  CHECK_FALSE(h.core().SetHostSwitch(h.config().tilt.inhibitSwitch, false));
+  CHECK_FALSE(h.core().SetHostSwitch(0, true));
+  h.Update();
+  CHECK(h.actions.empty());
+}
+
+TEST_CASE("a host switch left closed is opened when the ball ends and when the game ends")
+{
+  GameHarness h;
+  h.config().freePlay = true;
+  h.config().ballsPerGame = 2;
+  h.config().hostSwitches = {251, 252};
+  h.Start();
+  h.StartGameAndServe();
+
+  REQUIRE(h.core().SetHostSwitch(251, true));
+  h.Update();
+  h.ClearRecorded();
+  h.Drain();
+  const GameAction* opened = h.LastAction(GameActionType::SetHostSwitch, 251);
+  REQUIRE_MESSAGE(opened != nullptr, "a drain must open the host switch");
+  CHECK(opened->value == 0);
+  CHECK_FALSE(h.core().IsHostSwitchClosed(251));
+  // Only the one that was closed.
+  CHECK(h.LastAction(GameActionType::SetHostSwitch, 252) == nullptr);
+
+  h.AdvanceAndUpdate(h.config().bonusTimeoutMs + 10);
+  h.Update();
+  h.ServeCompletes();
+  REQUIRE(h.core().SetHostSwitch(252, true));
+  h.Update();
+  h.ClearRecorded();
+  h.core().EndGame();
+  for (int i = 0; i < 5; ++i) h.AdvanceAndUpdate(1000);
+  const GameAction* atEnd = h.LastAction(GameActionType::SetHostSwitch, 252);
+  REQUIRE_MESSAGE(atEnd != nullptr, "the game's end must open the host switch");
+  CHECK(atEnd->value == 0);
+  CHECK_FALSE(h.core().IsHostSwitchClosed(252));
+}

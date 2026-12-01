@@ -130,6 +130,42 @@ bool GameCore::SetGiLevel(int level, int string)
   return true;
 }
 
+bool GameCore::SetHostSwitch(int number, bool closed)
+{
+  if (number == 0 ||
+      std::find(m_config.hostSwitches.begin(), m_config.hostSwitches.end(), number) == m_config.hostSwitches.end())
+  {
+    return false;
+  }
+  // Only changes go out: a rule asserting it on every tick costs nothing.
+  if (closed == IsHostSwitchClosed(number))
+  {
+    return true;
+  }
+  if (closed)
+  {
+    m_hostSwitchesClosed.insert(number);
+  }
+  else
+  {
+    m_hostSwitchesClosed.erase(number);
+  }
+  Act({GameActionType::SetHostSwitch, number, static_cast<uint8_t>(closed ? 1 : 0), 0});
+  return true;
+}
+
+// A rule that closed one and never opened it - a mode whose stop did not run,
+// a rules error - must not leave the jets dead for the next ball, let alone
+// the next game.
+void GameCore::OpenHostSwitches()
+{
+  for (int number : m_hostSwitchesClosed)
+  {
+    Act({GameActionType::SetHostSwitch, number, 0, 0});
+  }
+  m_hostSwitchesClosed.clear();
+}
+
 bool GameCore::Allow(const char* what, int arg) { return m_allow ? m_allow(what, arg) : true; }
 
 std::vector<GameEvent> GameCore::TakeEvents() { return std::move(m_events); }
@@ -465,6 +501,7 @@ void GameCore::EnterAttract()
     Act({GameActionType::SetCoil, m_config.gameOnCoil, 0, 0});
   }
   ClearTilt();
+  OpenHostSwitches();
   SetGi(m_config.giOnLevel);
   SetLamp(m_config.gameOverLamp, 1);
   SetLamp(m_config.ballInPlayLamp, 0);
@@ -519,6 +556,7 @@ void GameCore::ServeKick()
 void GameCore::FinishBall()
 {
   m_ballsInPlay = 0;
+  OpenHostSwitches();
   // No ball in play: the flippers rest until the next ball is served
   // (BeginBall, the extra-ball serve, or the game's end clear it).
   if (m_config.tilt.inhibitBetweenBalls)
@@ -1029,6 +1067,7 @@ void GameCore::RunStateMachine()
         Act({GameActionType::SetCoil, m_config.gameOnCoil, 0, 0});
       }
       ClearTilt();
+      OpenHostSwitches();
       SetGi(m_config.giOnLevel);
       SetLamp(m_config.ballInPlayLamp, 0);
       SetLamp(m_config.gameOverLamp, 1);

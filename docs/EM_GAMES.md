@@ -69,6 +69,7 @@ emGame:
   serviceCreditSwitch: 6
   gameOnCoil: 10            # 0 when the machine has no game-on relay
   knockerCoil: 4
+  hostSwitches: [251]       # host-owned switches the rules drive, see "Switching outputs off for a mode"
 
   gameOverLamp: 40
   tiltLamp: 41
@@ -224,10 +225,11 @@ is needed to get the balls back. A tilt that killed all high power could strand 
 ball with no way to recover it.
 
 Flippers, slingshots and pop bumpers are fired by the boards from their own switch
-bitmap (`fastFlipSwitch`), with the host uninvolved. The host cannot suppress an
-individual fast-flip output at runtime: `fastFlipSwitch` and `stopSwitches` are
-set once during configuration, and `PPUC::SetSwitchState` only works for switches
-on a board the host owns.
+bitmap (`fastFlipSwitch`), with the host uninvolved. The host cannot change an
+output's switches at runtime: `fastFlipSwitch` and `stopSwitches` are set once
+during configuration, and `PPUC::SetSwitchState` only works for switches on a
+board the host owns. What it can do is close such a switch, and the boards watch
+some of them.
 
 So tilt works like this:
 
@@ -263,6 +265,46 @@ genuinely stuck ball, not the normal path.
 firmware, tilt still suppresses scoring and darkens GI, but the flippers stay
 alive. `ppuc-pinmame` logs a warning at startup when a tilt switch is configured
 but no inhibit switch is declared.
+
+## Switching outputs off for a mode
+
+Tilt kills every fast-flip output. A mode that wants only some of them dead -
+the pop bumpers, while the flippers and slings keep working (Trinity's Collect
+the Bounty) - uses a switch of its own the same way:
+
+1. `io-boards.yaml` declares another switch on the virtual board, and names it
+   as `inhibitSwitch` on each of those outputs:
+
+   ```yaml
+   switches:
+     - {description: 'Jets off (host-owned)', number: 251, board: 6, port: 4,
+        debounce: 0, debounceMode: standard}
+   pwmOutput:
+     - description: 'Left Jet'
+       fastFlipSwitch: 63
+       inhibitSwitch: 251
+       # ...
+   ```
+
+   libppuc refuses an `inhibitSwitch` that is not declared (the boards would
+   never see it) and sends it as `CONFIG_TOPIC_INHIBIT_SWITCH`. While it is
+   closed the board does not fire that output from its switch and cuts a kick
+   in progress; once it opens, a switch still held closed has to open first.
+   Tilt still applies on top. Needs io-boards firmware 0.5.10; an older board
+   ignores it and its output stays live, with a warning in the log.
+2. `game.yaml` lists the switch under `emGame.hostSwitches`, which makes it the
+   rules': `ppuc.game.hostSwitch(251, true)` closes it, `false` opens it. A
+   switch not listed is an error, and so is `tilt.inhibitSwitch`, which is
+   GameCore's. ppuc logs once and drives nothing when the switch is not on a
+   board declared `virtual: true`.
+3. GameCore opens every one again when a ball ends, when the game ends and in
+   attract, so a mode whose stop never ran does not leave the jets dead for the
+   next ball. A mode that outlives its ball closes it again on the next.
+
+In Visual Pinball X there are no boards: the plugin reports a host switch the
+game holds closed as closed in `Controller.Switch(n)`, and the table's script
+has to act on it - for the jets, take their bumpers' force (Trinity's
+`tools/vpx_art.py` adds that to its table).
 
 Note also that WS2812 lamps and GI are not power-gated on the boards, while
 `type: lamp` PWM outputs are. A tilt indicator should therefore be an LED lamp or
@@ -411,6 +453,8 @@ of every configured string, or of one string, 0-8; no level: the configured
 on level; a string the configuration does not have is an error). GameCore
 itself sets every string back to the on level when a game or ball starts,
 in attract and after a tilt, so a rule that keeps a level sets it again then.
+`hostSwitch(number, closed)` closes or opens one of `emGame.hostSwitches`
+(see "Switching outputs off for a mode"); any other switch is an error.
 
 **Variables** — `get/set/add(name [, player])` live for the game;
 `getBall/setBall/addBall(name)` are cleared at each ball start but survive an

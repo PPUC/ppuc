@@ -193,6 +193,23 @@ TEST_CASE("the tilt inhibit drops the game-on solenoid, so fast flips die, and l
   CHECK(changes[2].value == 1);
 }
 
+TEST_CASE("a switch the game holds closed reads closed to the table until it opens it")
+{
+  // How the table hears that the rules switched its jets off.
+  Harness h;
+  h.Start();
+  CHECK_FALSE(h.game.GetSwitch(251));
+  h.game.SetHostSwitch(251, 1);
+  CHECK(h.game.GetSwitch(251));
+  h.game.SetHostSwitch(251, 0);
+  CHECK_FALSE(h.game.GetSwitch(251));
+
+  // The table's own switches are untouched by it.
+  h.game.SetSwitch(63, true);
+  h.game.SetHostSwitch(63, 0);
+  CHECK(h.game.GetSwitch(63));
+}
+
 TEST_CASE("DMD frames arrive as linear luminance with a growing id")
 {
   Harness h;

@@ -65,6 +65,11 @@ class VpxGameController final : public ScriptRuntimeHost
 
   // ---- The table's side -------------------------------------------------
   void SetSwitch(int number, bool closed);
+  // Closed when the table closed it, or when the game holds it closed as a
+  // switch the host owns (ppuc.game.hostSwitch). That is how a table learns
+  // that the rules switched its pop bumpers off: on the machine such a switch
+  // is the jets' inhibitSwitch on the boards, in VPX the table's script reads
+  // it and takes their force (Trinity: tools/vpx_art.py).
   bool GetSwitch(int number) const;
   bool GetLamp(int number) const;
   bool GetSolenoid(int number) const;
@@ -120,6 +125,7 @@ class VpxGameController final : public ScriptRuntimeHost
   void SetLamp(int number, uint8_t state) const override;
   void SetGi(int string, uint8_t level) override;
   void SetTiltInhibit(int number, uint8_t state) override;
+  void SetHostSwitch(int number, uint8_t state) override;
   void OnDmdFrame(const uint8_t* data, int depth, int width, int height) override;
   bool PlaySound(const std::string& path) override;
   void Speak(const std::string& text) override;
@@ -160,6 +166,8 @@ class VpxGameController final : public ScriptRuntimeHost
   mutable std::mutex m_switchMutex;
   std::vector<std::pair<int, bool>> m_switchQueue;
   std::map<int, bool> m_switches;
+  // The switches the game holds closed, see GetSwitch.
+  std::map<int, bool> m_hostSwitches;
 
   // Mutable: InterceptorOutputs::Sink drives through const methods.
   mutable std::mutex m_outputMutex;

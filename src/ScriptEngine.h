@@ -51,6 +51,9 @@ class ScriptEngine final : public GameEngine
     // the machine has no inhibit switch configured, in which case tilt still
     // suppresses scoring but cannot drop a held flipper.
     std::function<void(int number, uint8_t state)> setTiltInhibit;
+    // Closes or opens a switch the host owns for the rules (ppuc.game.hostSwitch,
+    // GameConfig::hostSwitches). Absent: the rules' calls change nothing.
+    std::function<void(int number, uint8_t state)> setHostSwitch;
     std::function<void()> requestBallSearch;
   };
 

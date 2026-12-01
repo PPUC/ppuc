@@ -511,3 +511,33 @@ TEST_CASE("ppuc.game.gi dims one string; an unconfigured string is an error")
   CHECK(h.HasFatalError());
   CHECK(h.FatalError().find("GI string 3") != std::string::npos);
 }
+
+TEST_CASE("ppuc.game.hostSwitch closes and opens a declared host switch; another is an error")
+{
+  GameApiHarness h;
+  h.game().config().freePlay = true;
+  h.game().config().hostSwitches = {251};
+  h.game().Start();
+  h.Load(R"(
+    function ppuc.onSwitchChanged(number, state)
+      if number == 22 then ppuc.game.hostSwitch(251, state == 1) end
+      if number == 23 and state == 1 then ppuc.game.hostSwitch(250, true) end
+    end
+  )");
+
+  h.game().StartGameAndServe();
+  h.game().ClearRecorded();
+  h.engine().ProcessSwitchState(22, 1);
+  h.Pump();
+  const GameAction* closed = h.game().LastAction(GameActionType::SetHostSwitch, 251);
+  REQUIRE(closed != nullptr);
+  CHECK(closed->value == 1);
+  h.engine().ProcessSwitchState(22, 0);
+  h.Pump();
+  CHECK(h.game().LastAction(GameActionType::SetHostSwitch, 251)->value == 0);
+  CHECK_FALSE(h.HasFatalError());
+
+  h.engine().ProcessSwitchState(23, 1);
+  CHECK(h.HasFatalError());
+  CHECK(h.FatalError().find("switch 250 is not in emGame.hostSwitches") != std::string::npos);
+}

@@ -244,6 +244,7 @@ bool ParseGameConfig(const YAML::Node& root, const MachineDevices& devices, Game
     config.startSwitch = Read<int>(em, "startSwitch", 0);
     config.serviceCreditSwitch = Read<int>(em, "serviceCreditSwitch", 0);
     config.coinSwitches = ReadIntList(em, "coinSwitches");
+    config.hostSwitches = ReadIntList(em, "hostSwitches");
     config.gameOnCoil = Read<int>(em, "gameOnCoil", 0);
     config.knockerCoil = Read<int>(em, "knockerCoil", 0);
     config.knockerPulseMs = static_cast<uint32_t>(Read<int>(em, "knockerPulseMs", 80));
@@ -347,7 +348,21 @@ bool ParseGameConfig(const YAML::Node& root, const MachineDevices& devices, Game
 
     // The tilt inhibit switch is deliberately NOT cross-referenced: it is a
     // host-owned number on a board declared `virtual: true`, so it may well not
-    // appear among the physically wired switches.
+    // appear among the physically wired switches. Nor are the host switches,
+    // for the same reason; whether the host owns them is the machine's to say
+    // (ppuc checks it once the boards are configured).
+    for (int number : config.hostSwitches)
+    {
+      if (number <= 0 || number > 255)
+      {
+        Fail("emGame.hostSwitches: " + std::to_string(number) + " is not a switch number");
+      }
+      if (number == config.tilt.inhibitSwitch)
+      {
+        Fail("emGame.hostSwitches: " + std::to_string(number) +
+             " is tilt.inhibitSwitch, which GameCore asserts itself");
+      }
+    }
 
     if (config.enabled)
     {

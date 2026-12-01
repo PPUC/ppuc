@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <deque>
 #include <functional>
+#include <set>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -93,6 +94,13 @@ class GameCore
   // playfield, as a ROM dims its GI strings. False: the string is not
   // configured (nothing changes).
   bool SetGiLevel(int level, int string = 0);
+  // Closes or opens one of the switches the host owns (emGame.hostSwitches),
+  // for the rules: a mode switching the pop bumpers off, whose inhibitSwitch
+  // it is on the boards. False: not one of them (nothing changes). Every one
+  // is opened again when a ball ends, when the game ends and in attract, so a
+  // mode that outlives its ball closes it again on the next.
+  bool SetHostSwitch(int number, bool closed);
+  bool IsHostSwitchClosed(int number) const { return m_hostSwitchesClosed.count(number) != 0; }
   void AwardExtraBall(uint8_t player = 0);
   void AddCredits(int delta);
   void Knock();
@@ -158,6 +166,7 @@ class GameCore
   void ApplyTilt(bool slam);
   void InhibitFlippers();
   void ClearTilt();
+  void OpenHostSwitches();
   void AdvancePlayer();
   uint8_t BallsOut() const;
   void CheckReplay(uint8_t player);
@@ -195,6 +204,7 @@ class GameCore
 
   uint8_t m_kickAttempts = 0;
   bool m_tiltInhibitAsserted = false;
+  std::set<int> m_hostSwitchesClosed;
   bool m_bonusDone = false;
   bool m_startHandledThisTick = false;
   uint64_t m_attractPageSinceMs = 0;

@@ -147,6 +147,21 @@ int GameSetScore(lua_State* L)
   return 0;
 }
 
+// ppuc.game.hostSwitch(number, closed) -- closes or opens a switch the host
+// owns (emGame.hostSwitches): a mode switching the pop bumpers off, whose
+// inhibitSwitch it is on the boards. A switch that is not one of them is an
+// error. GameCore opens them all again when the ball ends.
+int GameHostSwitch(lua_State* L)
+{
+  const lua_Integer number = luaL_checkinteger(L, 1);
+  luaL_checktype(L, 2, LUA_TBOOLEAN);
+  if (number <= 0 || number > 255 || !Game(L)->SetHostSwitch(static_cast<int>(number), lua_toboolean(L, 2) != 0))
+  {
+    return luaL_error(L, "ppuc.game.hostSwitch: switch %d is not in emGame.hostSwitches", static_cast<int>(number));
+  }
+  return 0;
+}
+
 int GameAwardExtraBall(lua_State* L)
 {
   Game(L)->AwardExtraBall(PlayerArg(L, 1));
@@ -425,6 +440,7 @@ void RegisterLuaGameApi(lua_State* L, GameCore* pGameCore)
   SetLuaFunction(L, pGameCore, "addScore", GameAddScore);
   SetLuaFunction(L, pGameCore, "setScore", GameSetScore);
   SetLuaFunction(L, pGameCore, "gi", GameGi);
+  SetLuaFunction(L, pGameCore, "hostSwitch", GameHostSwitch);
   SetLuaFunction(L, pGameCore, "awardExtraBall", GameAwardExtraBall);
   SetLuaFunction(L, pGameCore, "addCredits", GameAddCredits);
   SetLuaFunction(L, pGameCore, "knock", GameKnock);

@@ -132,6 +132,10 @@ bool VpxGameController::StartRuntime(std::string* error, std::function<uint64_t(
     m_gameOnRaw = 0;
     m_tiltInhibit = false;
   }
+  {
+    std::lock_guard<std::mutex> lock(m_switchMutex);
+    m_hostSwitches.clear();
+  }
   m_reportedFatal = false;
 
   Log(false, "Starting " + m_gameName + " from " + folder);
@@ -305,8 +309,19 @@ void VpxGameController::SetSwitch(int number, bool closed)
 bool VpxGameController::GetSwitch(int number) const
 {
   std::lock_guard<std::mutex> lock(m_switchMutex);
+  const auto host = m_hostSwitches.find(number);
+  if (host != m_hostSwitches.end() && host->second)
+  {
+    return true;
+  }
   const auto it = m_switches.find(number);
   return it != m_switches.end() && it->second;
+}
+
+void VpxGameController::SetHostSwitch(int number, uint8_t state)
+{
+  std::lock_guard<std::mutex> lock(m_switchMutex);
+  m_hostSwitches[number] = state != 0;
 }
 
 bool VpxGameController::GetLamp(int number) const

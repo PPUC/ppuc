@@ -31,6 +31,7 @@
 #include <mutex>
 #include <optional>
 #include <queue>
+#include <set>
 #include <sstream>
 #include <string>
 #include <thread>
@@ -11151,6 +11152,22 @@ int main(int argc, char** argv)
       // Only succeeds when the switch belongs to a board the host owns. On a
       // machine without one, tilt still suppresses scoring; it just cannot drop
       // a flipper the player is holding.
+      pPpuc->SetSwitchState(number, state);
+    };
+    machineIo.setHostSwitch = [](int number, uint8_t state)
+    {
+      // The rules' own (emGame.hostSwitches). Only a switch the host owns can
+      // be driven: one on a wired board would be overwritten by that board's
+      // next report, and the output whose inhibitSwitch it is stays live.
+      if (!pPpuc->IsSwitchVirtualized(number))
+      {
+        static std::set<int> s_reported;
+        if (s_reported.insert(number).second)
+        {
+          printf("GameCore: hostSwitch %d is not on a board declared virtual; the rules cannot drive it\n", number);
+        }
+        return;
+      }
       pPpuc->SetSwitchState(number, state);
     };
 
