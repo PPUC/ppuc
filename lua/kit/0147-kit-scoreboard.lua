@@ -1,0 +1,132 @@
+-- What the game tells PPUC's scoreboard (scoreboard/scoreboard.yaml in the
+-- game folder) beyond what GameCore already knows.
+--
+-- Scores, ball, player and every kit.player / kit.ball value reach the
+-- scoreboard by themselves: they live in GameCore, and a layout reads them as
+-- {player.rank} or {ball.bonus_x}. Only what is not a number in GameCore
+-- needs a hand: the name of the mode the player is in, shown as {value.mode}.
+--
+-- The mode shown is the highest-priority running mode a player would call a
+-- mode: one with a tutorial, or one that says `scoreboard = "Its Name"` (or
+-- {en = ..., de = ...}, see kit.t). A mode can say `scoreboard = false` to
+-- stay off. The layout learns the language as {value.language}. Without a scoreboard
+-- ppuc.scoreboardSet does nothing, so this costs nothing on other machines.
+-- Callouts below.
+
+kit.scoreboard = {}
+
+local shown
+
+local function title(m)
+  if m.scoreboard == false then return nil end
+  if type(m.scoreboard) == "string" or type(m.scoreboard) == "table" then return kit.t(m.scoreboard) end
+  if m.tutorial and m.tutorial.title then return kit.t(m.tutorial.title) end
+  return nil
+end
+
+-- The values as the rules last set them (kit.scoreboard.value(name)).
+local values = {}
+function kit.scoreboard.set(name, value)
+  values[name] = value
+  if ppuc and ppuc.scoreboardSet then ppuc.scoreboardSet(name, value) end
+  kit.emit("scoreboardValue", name, value)
+end
+function kit.scoreboard.value(name) return values[name] end
+
+-- The mode name to show now, or nil; and that mode.
+function kit.scoreboard.modeTitle()
+  for _, name in ipairs(kit.modes.list()) do
+    local m = kit.modes.get(name)
+    local t = m and title(m)
+    if t then return t, m end
+  end
+  return nil
+end
+
+-- kit.scoreboard.coloredModes = true: a mode with a colour (color =
+-- "RRGGBB") is named in value mode_RRGGBB instead of mode, for a layout
+-- that draws each in its colour.
+local shownKey = "mode"
+local function refresh()
+  local t, m = kit.scoreboard.modeTitle()
+  local key = "mode"
+  if t and kit.scoreboard.coloredModes and type(m.color) == "string" then key = "mode_" .. m.color:upper() end
+  if t ~= shown or key ~= shownKey then
+    if key ~= shownKey then kit.scoreboard.set(shownKey, nil) end
+    shown, shownKey = t, key
+    kit.scoreboard.set(key, t)
+  end
+end
+
+for _, event in ipairs({"modeStarted", "modeResumed", "modeStopped", "modeSuspended"}) do
+  kit.on(event, refresh)
+end
+
+-- The layout's own words follow the operator's language, and so does the
+-- mode's name when the language is changed at the machine.
+kit.scoreboard.set("language", kit.language())
+kit.on("languageChanged", function(lang)
+  kit.scoreboard.set("language", lang)
+  shown = nil
+  refresh()
+end)
+
+-- Callouts: a few words or a number over the scene for a moment. `spec` is
+-- what ppuc.scoreboardCallout takes: a text or number, or
+-- {text, spot, style, size, ms, effect, priority}.
+function kit.scoreboard.callout(spec)
+  if ppuc and ppuc.scoreboardCallout then ppuc.scoreboardCallout(spec) end
+end
+
+-- Calls out every score of at least `min` points by itself, as the number:
+-- kit.scoreboard.calloutScores(1000000). nil turns it off.
+local calloutMin
+function kit.scoreboard.calloutScores(min) calloutMin = min end
+
+-- A shot often scores twice at once: 10,000,000 for the mode and 1,000,000
+-- for the switch. The bigger one is the shot, so a smaller score does not
+-- replace it for a moment.
+local lastPoints, lastAt = 0, -1e9
+-- A score the rules show some other way (an arrest's reward on its poster):
+-- kit.scoreboard.skipScore(points) before it is scored, and the next score
+-- of just these points is not called out.
+local skip = {}
+function kit.scoreboard.skipScore(points) skip[points] = kit.hw.now() end
+
+-- Scores at the place they were made: what a switch scores while its
+-- closing is handled (by every mode and rule together) pops up, added up,
+-- at a spot of its own, small, whatever the amount; it is not called out in
+-- the middle. kit.scoreboard.scoreSpots{[switch] = "spot", ...} or
+-- {[switch] = {spot = "spot", ms = 900, effect = "pop"}}.
+local scoreSpots = {}
+local hit                        -- {switch, points} of the switch being handled
+function kit.scoreboard.scoreSpots(map) scoreSpots = map or {} end
+kit.on("switchHandled", function(number)
+  if not hit or hit.switch ~= number then return end
+  if ppuc.game and ppuc.game.tilted and ppuc.game.tilted() then hit = nil; return end
+  local s = scoreSpots[number]
+  if type(s) ~= "table" then s = {spot = s} end
+  kit.scoreboard.callout{text = hit.points, spot = s.spot, effect = s.effect or "pop",
+                         priority = s.priority or 1, ms = s.ms or 900}
+  hit = nil
+end)
+
+kit.on("scored", function(points)
+  if type(points) ~= "number" then return end
+  local sw = kit.closingSwitch
+  if sw and scoreSpots[sw] then
+    if not hit or hit.switch ~= sw then hit = {switch = sw, points = 0} end
+    hit.points = hit.points + points
+    return
+  end
+  if not calloutMin or points < calloutMin then return end
+  local now = kit.hw.now()
+  if skip[points] then
+    local at = skip[points]
+    skip[points] = nil
+    if now - at < 1000 then return end
+  end
+  if points < lastPoints and now - lastAt < 400 then return end
+  lastPoints, lastAt = points, now
+  kit.scoreboard.callout(points)
+end)
