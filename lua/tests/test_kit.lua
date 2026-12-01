@@ -746,6 +746,39 @@ test("high scores: off until a game configures them; entry, table, reset", funct
   eq(k.setting("high_score_reset"), false, "the setting back off")
 end)
 
+test("high scores: a record beside the table – best player, strictly more, one entry, attract page, reset", function()
+  local s = kitSim([[
+    kit.highScores.config{defaults = {{"AAA", 300}, {"BBB", 200}},
+                          previousButton = 114, nextButton = 112, selectButtons = {13}}
+    kit.highScores.record{name = "champ", title = {en = "CHAMP"}, unit = {en = "ARRESTS"},
+                          defaults = {"WAG", 2},
+                          value = function(p) return kit.player.get("arrests", p) end}
+  ]])
+  local k = s.env.kit
+  local values = {}
+  s.env.ppuc.scoreboardSet = function(name, value) values[name] = value end
+  local pages = k.tutorials.pages()
+  eq(pages[3].title .. " " .. pages[3].text, "CHAMP WAG  2 ARRESTS", "its attract page after the table")
+  s:startGame()
+  k.player.set("arrests", 2)
+  s.env.ppuc.game.endGame()
+  s:advance(20)
+  assert(not k.highScores.entering(), "equal is not enough")
+  s:startGame()
+  s.game.scores[1] = 250
+  k.player.set("arrests", 3)
+  s.env.ppuc.game.endGame()
+  s:advance(20)
+  eq(values.tip_title, "PLAYER 1  –  HIGH SCORE #1 + CHAMP", "one entry for both")
+  s:switch(112); s:switch(13); s:switch(13); s:switch(13)     -- B A A
+  local initials, value = k.highScores.recordValue("champ")
+  eq(initials .. value, "BAA3", "the record")
+  eq(k.highScores.table()[2][1], "BAA", "and the high score")
+  k.settings.set("high_score_reset", true)
+  initials, value = k.highScores.recordValue("champ")
+  eq(initials .. value, "WAG2", "reset with the table")
+end)
+
 test("buy-in: offered after the last ball, a shoot-again with its ball save; next ball otherwise", function()
   local s = kitSim([[
     kit.settings.define{{"balls_per_game", 3}, {"buy_extra_ball", true}, {"buy_in_count", 1}}
