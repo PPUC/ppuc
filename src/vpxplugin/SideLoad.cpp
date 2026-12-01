@@ -73,6 +73,28 @@ bool LoadSideLoad(const std::string& file, SideLoad* sideLoad, std::string* erro
         return false;
       }
     }
+    if (const YAML::Node buttons = root["coinDoorButtons"]; buttons && buttons.IsScalar())
+    {
+      std::string buttonsError;
+      if (!CoinDoorButtons::Parse(buttons.as<std::string>(), &sideLoad->coinDoorButtons, &buttonsError))
+      {
+        *error = file + ": coinDoorButtons: " + buttonsError;
+        *sideLoad = SideLoad{};
+        return false;
+      }
+      sideLoad->hasCoinDoorButtons = true;
+    }
+    if (const YAML::Node door = root["coinDoorClosedSwitch"]; door && door.IsScalar())
+    {
+      const int number = door.as<int>();
+      if (number < 0)
+      {
+        *error = file + ": coinDoorClosedSwitch must be a switch number, or 0 for none";
+        *sideLoad = SideLoad{};
+        return false;
+      }
+      sideLoad->coinDoorClosedSwitch = number;
+    }
     return true;
   }
   catch (const std::exception& ex)

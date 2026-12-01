@@ -32,6 +32,8 @@ Next, in this order (phases 3-5 below, reordered for the milestone):
 3. Sound: [x] AltSound and PUP through a published controller (see
    "AltSound and PUP" below); [ ] effects, music and speech as an audio
    source; [ ] Serum scenes.
+4. [x] The service tools over the scoreboard, from the table's coin door
+   keys, with the machine's Adjustments screen (see "Service tools" below).
 
 
 Phase 1. Each piece is in `src/runtime/`, has its own tests, and is
@@ -251,6 +253,39 @@ before the plugin depends on it. The PinMAME engine path stays in `ppuc.cpp`.
   nothing (no pack, or not started), the idle picture fills the window.
   PUP's authored displays (`DrawDisplay`) are not moved; Trinity's pack
   has none.
+- **Service tools** (done). With the coin door open, its ENTER opens PPUC's
+  service menu over the scoreboard, as ppuc-pinmame opens it over the
+  backbox screen (HANDBOOK.md, "The service tools"). The pieces:
+  - `src/tools/`, shared with ppuc-pinmame: `ToolsPage.h` (a screen as
+    rows, help and a yes/no question, and the `PageFeed` that hands one to
+    another thread), `AdjustmentsTool` (the Adjustments screen: edit on a
+    copy, keep on ENTER, restore the defaults after asking; no SDL, so in
+    `ppuc_tests`) and `ToolsCanvas` (drawing a page, the panels, rows and
+    help lines into any SDL renderer). ppuc-pinmame's own tools draw with
+    the same canvas.
+  - `VpxServiceTools`, on the game thread: the machine's `CoinDoorRouter`
+    decides, before the game sees a switch, whether a coin door button is
+    the tools'. The menu has one entry, Adjustments: VPX has no boards to
+    test and its audio is VPX's. A change goes through
+    `ScriptGameRuntime::OnAdjustmentChanged`, which applies it (between
+    games), writes `state/adjustments.txt` and tells the rules.
+  - `ScoreboardPainter` draws the page from the feed over the board, with
+    UiStyle.h's fonts.
+
+  The table sends the buttons as its ROM's switches. For a WPC table
+  (`WPC.VBS`) those are keys 7, 8, 9 and 0 (Escape, Down, Up, Enter:
+  switches 5 to 8) and END, which opens and closes the door (switch 22,
+  closed while the door is). That is the default; another table names its
+  own in the side-load file. The tools are there only with a scoreboard:
+  without a screen to draw on, ENTER stays the game's. The tool sounds
+  (`[Runtime] ToolSounds`) are not played in VPX.
+
+  Checked with Trinity's game folder (`out/vpx`) through `VpxGameController`
+  and `ScoreboardPainter`, outside VPX: ENTER with the door shut reaches the
+  game; with it open, the menu and the Adjustments screen are drawn over the
+  scoreboard, Bounty time changed with the buttons is written to
+  `state/adjustments.txt`, and ESC twice gives the buttons back. Not yet
+  played in VPX's own window.
 
 ### 5. The table: side-loading, no changes
 
@@ -261,6 +296,9 @@ place of its ROM:
 ```yaml
 game: '/path/to/trinity/out/vpx'   # game.yaml and rules/; relative to this file
 rom: dh_lx2                       # optional: only when the table asks for it
+altsoundHardware: wpcs            # optional: see "AltSound and PUP"
+coinDoorButtons: 5, 6, 7, 8       # optional: escape, down, up, enter; WPC's
+coinDoorClosedSwitch: 22          # optional: 0 for none; WPC's 22
 ```
 
 VPX loads plugins per table session, after loading the table and before

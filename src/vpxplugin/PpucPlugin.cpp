@@ -346,7 +346,19 @@ void Controller::Run(int32_t, int)
     }
     m_game.SetGameFolder(sideLoad.gameFolder);
     m_game.SetSoundHardware(sideLoad.altsoundHardware);
+    if (sideLoad.hasCoinDoorButtons || sideLoad.coinDoorClosedSwitch >= 0)
+    {
+      // What is not named stays WPC's.
+      m_game.SetCoinDoor(
+          sideLoad.hasCoinDoorButtons ? sideLoad.coinDoorButtons : VpxGameController::WpcCoinDoorButtons(),
+          sideLoad.coinDoorClosedSwitch >= 0 ? sideLoad.coinDoorClosedSwitch
+                                             : VpxGameController::kWpcCoinDoorClosedSwitch);
+    }
   }
+#ifdef PPUC_VPX_SCOREBOARD
+  // The service tools are drawn over the scoreboard.
+  m_game.SetToolsScreen(true);
+#endif
 
   // Game folders: a ppuc/ folder beside the table first, so a table and its
   // game travel together, then the GamesPath setting.
@@ -378,7 +390,8 @@ void Controller::Run(int32_t, int)
   if (m_game.HasScoreboard())
   {
     pupShown = false;
-    m_scoreboard.Start(m_game.ScoreboardLayout(), m_game.ScoreboardFolder(), m_game.ScoreboardFeed());
+    m_scoreboard.Start(m_game.ScoreboardLayout(), m_game.ScoreboardFolder(), m_game.ScoreboardFeed(),
+                       &m_game.ToolsFeed());
   }
 #endif
   AnnounceRenderers();

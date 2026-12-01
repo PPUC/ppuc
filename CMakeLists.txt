@@ -381,6 +381,8 @@ add_executable(ppuc-pinmame
    ${PPUC_LUA_SOURCES}
    src/SpeechCliSupport.cpp
    src/SpeechService.cpp
+   src/tools/AdjustmentsTool.cpp
+   src/tools/ToolsCanvas.cpp
    src/ppuc.cpp
 )
 
@@ -847,8 +849,11 @@ if(PPUC_BUILD_VPX_PLUGIN)
       ${PPUC_GAME_RUNTIME_SOURCES}
       ${PPUC_LUA_SOURCES}
       src/AltSoundCommand.cpp
+      src/CoinDoor.cpp
+      src/tools/AdjustmentsTool.cpp
       src/vpxplugin/SideLoad.cpp
       src/vpxplugin/VpxGameController.cpp
+      src/vpxplugin/VpxServiceTools.cpp
       src/vpxplugin/PpucPlugin.cpp
    )
    target_include_directories(PpucVpxPlugin PRIVATE ${PPUC_INCLUDE_DIRS})
@@ -869,6 +874,7 @@ if(PPUC_BUILD_VPX_PLUGIN)
       target_sources(PpucVpxPlugin PRIVATE
          src/scoreboard/BurnEffect.cpp
          src/scoreboard/Scoreboard.cpp
+         src/tools/ToolsCanvas.cpp
          src/vpxplugin/ScoreboardPainter.cpp
       )
       target_compile_definitions(PpucVpxPlugin PRIVATE PPUC_HAS_SDL3_TTF PPUC_VPX_SCOREBOARD)
@@ -1039,8 +1045,10 @@ if(PPUC_BUILD_TESTS)
       src/runtime/ScoreboardFacts.cpp
       src/runtime/ScriptGameRuntime.cpp
       src/scoreboard/ScoreboardYaml.cpp
+      src/tools/AdjustmentsTool.cpp
       src/vpxplugin/SideLoad.cpp
       src/vpxplugin/VpxGameController.cpp
+      src/vpxplugin/VpxServiceTools.cpp
       ${PPUC_LUA_SOURCES}
       tests/main.cpp
       tests/GameFixture.h
@@ -1052,6 +1060,7 @@ if(PPUC_BUILD_TESTS)
       tests/test_game_tilt.cpp
       tests/test_game_config_yaml.cpp
       tests/test_tool_sounds.cpp
+      tests/test_service_tools.cpp
       tests/test_board_flipper_gate.cpp
       tests/test_health_log.cpp
       tests/test_playfield_assist.cpp

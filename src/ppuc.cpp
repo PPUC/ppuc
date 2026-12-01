@@ -93,6 +93,8 @@
 #include "runtime/MachineAdjustments.h"
 #include "runtime/MachineStore.h"
 #include "runtime/RulesScripts.h"
+#include "tools/AdjustmentsTool.h"
+#include "tools/ToolsCanvas.h"
 #include "SDL3/SDL.h"
 #include "SDL3/SDL_filesystem.h"
 #include "SDL3_image/SDL_image.h"
@@ -2563,62 +2565,6 @@ static void EnsureFirmwareFont()
     printf("PPUC: no text on the firmware screen: no usable font found\n");
 }
 
-// Shortens text in place until it fits, measuring it rather than guessing at
-// a character width: names are proportional and an estimate that is wrong by
-// 20% either wastes half a column or runs into the next one.
-static void TruncateToWidth(char* text, TTF_Font* font, int maxWidth)
-{
-    if (!font || !text || maxWidth <= 0)
-    {
-        return;
-    }
-    int w = 0;
-    int h = 0;
-    while (*text && TTF_GetStringSize(font, text, 0, &w, &h) && w > maxWidth)
-    {
-        text[strlen(text) - 1] = '\0';
-    }
-}
-
-static int MeasureTextWidth(const char* text, TTF_Font* font)
-{
-    int w = 0;
-    int h = 0;
-    if (!font || !text || !*text || !TTF_GetStringSize(font, text, 0, &w, &h))
-    {
-        return 0;
-    }
-    return w;
-}
-
-// Left-aligned, for anything laid out in columns rather than centred.
-static void DrawFirmwareTextLeft(const char* text, TTF_Font* font, int x, int y, SDL_Color colour)
-{
-    if (!font || !text || !*text)
-    {
-        return;
-    }
-
-    SDL_Surface* surface = TTF_RenderText_Blended(font, text, 0, colour);
-    if (!surface)
-    {
-        return;
-    }
-
-    SDL_Texture* texture = SDL_CreateTextureFromSurface(g_uiRenderer, surface);
-    const float w = static_cast<float>(surface->w);
-    const float h = static_cast<float>(surface->h);
-    SDL_DestroySurface(surface);
-    if (!texture)
-    {
-        return;
-    }
-
-    const SDL_FRect dst{static_cast<float>(x), static_cast<float>(y), w, h};
-    SDL_RenderTexture(g_uiRenderer, texture, nullptr, &dst);
-    SDL_DestroyTexture(texture);
-}
-
 // Left-aligned and word-wrapped to `maxWidth`. Only the slideshow needs this:
 // everything else on these screens is one measured line per row, while a slide
 // carries a sentence somebody typed into a text field.
@@ -2674,36 +2620,8 @@ static int MeasureWrappedTextHeight(const char* text, TTF_Font* font, int maxWid
     return h;
 }
 
-static void DrawFirmwareText(const char* text, TTF_Font* font, int centerX, int y, SDL_Color colour)
-{
-    if (!font || !text || !*text)
-    {
-        return;
-    }
-
-    SDL_Surface* surface = TTF_RenderText_Blended(font, text, 0, colour);
-    if (!surface)
-    {
-        return;
-    }
-
-    SDL_Texture* texture = SDL_CreateTextureFromSurface(g_uiRenderer, surface);
-    const float w = static_cast<float>(surface->w);
-    const float h = static_cast<float>(surface->h);
-    SDL_DestroySurface(surface);
-    if (!texture)
-    {
-        return;
-    }
-
-    const SDL_FRect dst{static_cast<float>(centerX) - w / 2.0f, static_cast<float>(y), w, h};
-    SDL_RenderTexture(g_uiRenderer, texture, nullptr, &dst);
-    SDL_DestroyTexture(texture);
-}
 #else
 static void EnsureFirmwareFont() {}
-static void DrawFirmwareText(const char*, TTF_Font*, int, int, SDL_Color) {}
-static void DrawFirmwareTextLeft(const char*, TTF_Font*, int, int, SDL_Color) {}
 static void DrawFirmwareTextWrapped(const char*, TTF_Font*, int, int, int, SDL_Color) {}
 static int MeasureWrappedTextHeight(const char*, TTF_Font*, int) { return 0; }
 static void MeasureWrappedText(const char*, TTF_Font*, int, int* w, int* h)
@@ -2711,9 +2629,32 @@ static void MeasureWrappedText(const char*, TTF_Font*, int, int* w, int* h)
     if (w) *w = 0;
     if (h) *h = 0;
 }
-static void TruncateToWidth(char*, TTF_Font*, int) {}
-static int MeasureTextWidth(const char*, TTF_Font*) { return 0; }
 #endif
+
+// The tools' drawing (tools/ToolsCanvas.h), into whichever renderer the service
+// UI is drawing into this frame.
+static tools::ToolsCanvas UiCanvas()
+{
+    return tools::ToolsCanvas(g_uiRenderer, {pFirmwareFontLarge, pFirmwareFontSmall, pFirmwareFontCompact});
+}
+
+static void TruncateToWidth(char* text, TTF_Font* font, int maxWidth)
+{
+    tools::ToolsCanvas::TruncateToWidth(text, font, maxWidth);
+}
+
+static int MeasureTextWidth(const char* text, TTF_Font* font) { return tools::ToolsCanvas::MeasureTextWidth(text, font); }
+
+// Left-aligned, for anything laid out in columns rather than centred.
+static void DrawFirmwareTextLeft(const char* text, TTF_Font* font, int x, int y, SDL_Color colour)
+{
+    UiCanvas().TextLeft(text, font, x, y, colour);
+}
+
+static void DrawFirmwareText(const char* text, TTF_Font* font, int centerX, int y, SDL_Color colour)
+{
+    UiCanvas().Text(text, font, centerX, y, colour);
+}
 
 // Opens a window for the warning when the game has no translite.
 //
@@ -2897,7 +2838,6 @@ enum class OverlayAction
     // The ROM's own service menu: the coin door buttons go to the ROM until
     // the door closes. No confirmation; it ends nothing.
     RomServiceMenu,
-    ResetAdjustments,
     ResetSwitchReport,
 };
 
@@ -2963,21 +2903,18 @@ static std::vector<int> VisibleOverlayMenu()
     return items;
 }
 
-// The adjustments screen: a list, and one value being edited at a time. A value
-// is edited on a copy and only stored on ENTER, so ESC leaves it as it was --
-// with four buttons and no keyboard, stepping through a value is easy to
-// overshoot, and giving up has to cost nothing.
-static int g_adjustSelection = 0;
-static bool g_adjustEditing = false;
-static StateValue g_adjustEditValue;
+// Defined with the machine state further down; the tools only call them.
+static void OnAdjustmentChanged(const std::string& name);
+
+// The adjustments screen (tools/AdjustmentsTool.h, shared with plugin-ppuc).
+static tools::AdjustmentsTool g_adjustmentsTool(
+    g_adjustments, [](const std::string& name) { OnAdjustmentChanged(name); },
+    [](const std::string& message) { printf("PPUC: %s\n", message.c_str()); });
 // The switch report screen: the flagged switches, then "reset".
 static int g_reportSelection = 0;
 // Volume, edited the same way when only the coin door buttons are there: ENTER
 // starts and ends, UP and DOWN change it.
 static bool g_volumeEditing = false;
-
-// Defined with the machine state further down; the tools only call them.
-static void OnAdjustmentChanged(const std::string& name);
 
 // One section of the screen: a background of its own, a heading, and as many
 // columns of rows as fit.
@@ -3583,170 +3520,38 @@ static void DrawServiceTestInto(int w, int h)
 }
 
 
-// Panel geometry, shared by every tool so they line up with each other.
-static constexpr int kOverlayPanelTop = 104;     // heading, down to the first row
-static constexpr int kOverlayRowHeight = 52;
-static constexpr int kOverlayPanelFooter = 116;  // two lines of help below the rows
-// The column the tools' rows are laid out in, on a screen of any width.
-static constexpr float kOverlayColumnWidth = 1100.0f;
+// Panel geometry and the parts of a tool's screen: tools/ToolsCanvas.h, shared
+// with plugin-ppuc.
+static constexpr int kOverlayPanelTop = tools::ToolsCanvas::kPanelTop;
+static constexpr int kOverlayRowHeight = tools::ToolsCanvas::kRowHeight;
 
-// The screen behind a tool and the column its rows go in, with the heading.
-//
-// The service tools take the whole screen: a box in the middle left long
-// setting names and their help running out over its edge, and on a backbox
-// screen there is room to spare. Their rows sit in a column of
-// kOverlayColumnWidth in the middle, so the label and its value stay close
-// together on a wide screen. fullScreen false is the old box, for what is
-// shown over a game rather than instead of it: the music chooser and the
-// health notice. minWidth widens that box for content that does not fit it.
 static SDL_FRect DrawOverlayPanel(int w, int h, int rows, const char* title, float minWidth = 0.0f,
                                   bool fullScreen = true)
 {
-    const SDL_Color white{235, 235, 235, 255};
-    // Sized from the parts rather than a round number: heading, one row per
-    // item, then two lines of help. Guessing the height once put the help text
-    // across the last item.
-    float panelW = fullScreen ? kOverlayColumnWidth : 760.0f;
-    if (minWidth > panelW)
-    {
-        panelW = minWidth;
-    }
-    // Never wider than the screen it is drawn on, whatever the text wants.
-    const float maxPanelW = static_cast<float>(w) - 48.0f;
-    if (panelW > maxPanelW)
-    {
-        panelW = maxPanelW;
-    }
-    const float panelH = static_cast<float>(kOverlayPanelTop + rows * kOverlayRowHeight + kOverlayPanelFooter);
-    const SDL_FRect panel{(static_cast<float>(w) - panelW) / 2.0f, (static_cast<float>(h) - panelH) / 2.0f, panelW,
-                          panelH};
-    const SDL_FRect full{0.0f, 0.0f, static_cast<float>(w), static_cast<float>(h)};
-
-    SDL_SetRenderDrawBlendMode(g_uiRenderer, SDL_BLENDMODE_BLEND);
-    if (fullScreen)
-    {
-        // Nearly opaque: the game behind is only a hint that it still runs.
-        SDL_SetRenderDrawColor(g_uiRenderer, 24, 26, 34, 245);
-        SDL_RenderFillRect(g_uiRenderer, &full);
-    }
-    else
-    {
-        // Dimmed rather than cleared: whatever is behind stays faintly
-        // visible, so it is obvious the machine is still running underneath.
-        SDL_SetRenderDrawColor(g_uiRenderer, 0, 0, 0, 200);
-        SDL_RenderFillRect(g_uiRenderer, &full);
-        SDL_SetRenderDrawColor(g_uiRenderer, 24, 26, 34, 255);
-        SDL_RenderFillRect(g_uiRenderer, &panel);
-        SDL_SetRenderDrawColor(g_uiRenderer, 90, 96, 120, 255);
-        SDL_RenderRect(g_uiRenderer, &panel);
-    }
-    SDL_SetRenderDrawBlendMode(g_uiRenderer, SDL_BLENDMODE_NONE);
-
-    DrawFirmwareText(title, pFirmwareFontLarge, w / 2, static_cast<int>(panel.y) + 24, white);
-    return panel;
+    return UiCanvas().Panel(w, h, rows, title, minWidth, fullScreen);
 }
 
-// A line of help under a tool's rows, centred in its column. A line wider than
-// the column is split at the space nearest its middle into two, and a half
-// still too wide is cut short. Returns the lines drawn.
 static int DrawOverlayHelpLine(const SDL_FRect& panel, const std::string& text, int y, SDL_Color colour)
 {
-    if (text.empty())
-    {
-        return 0;
-    }
-    const int maxWidth = static_cast<int>(panel.w) - 32;
-    const int centre = static_cast<int>(panel.x + panel.w / 2.0f);
-    const auto draw = [&](std::string line, int lineY)
-    {
-        std::vector<char> buffer(line.begin(), line.end());
-        buffer.push_back('\0');
-        TruncateToWidth(buffer.data(), pFirmwareFontSmall, maxWidth);
-        DrawFirmwareText(buffer.data(), pFirmwareFontSmall, centre, lineY, colour);
-    };
-    if (MeasureTextWidth(text.c_str(), pFirmwareFontSmall) <= maxWidth)
-    {
-        draw(text, y);
-        return 1;
-    }
-    size_t split = std::string::npos;
-    for (size_t i = 0; i < text.size(); ++i)
-    {
-        if (text[i] == ' ' && (split == std::string::npos ||
-                               std::abs(static_cast<long>(i) - static_cast<long>(text.size() / 2)) <
-                                   std::abs(static_cast<long>(split) - static_cast<long>(text.size() / 2))))
-        {
-            split = i;
-        }
-    }
-    if (split == std::string::npos)
-    {
-        draw(text, y);
-        return 1;
-    }
-    draw(text.substr(0, split), y);
-    draw(text.substr(split + 1), y + 32);
-    return 2;
+    return UiCanvas().HelpLine(panel, text, y, colour);
 }
 
-// The two lines under a tool's rows: what the selected row is about, then the
-// buttons. The buttons move down when the first line needed two.
 static void DrawOverlayHelp(const SDL_FRect& panel, int helpY, const std::string& about, const char* keys)
 {
-    const SDL_Color dim{140, 140, 150, 255};
-    const int lines = DrawOverlayHelpLine(panel, about, helpY, dim);
-    DrawOverlayHelpLine(panel, keys, helpY + (lines == 2 ? 72 : 40), dim);
+    UiCanvas().Help(panel, helpY, about, keys);
 }
 
-// How many rows of a list fit on a screen `h` high. A backbox screen can be
-// 480 lines; the panel's heading and help take their share first.
-static int OverlayRowsThatFit(int h)
-{
-    return std::max(3, (h - 24 - kOverlayPanelTop - kOverlayPanelFooter) / kOverlayRowHeight);
-}
+static int OverlayRowsThatFit(int h) { return tools::ToolsCanvas::RowsThatFit(h); }
 
-// The first row to draw so that `selection` stays in a window of `visible`
-// rows, scrolled as little as possible around the middle.
 static int OverlayFirstRow(int selection, int count, int visible)
 {
-    if (count <= visible)
-    {
-        return 0;
-    }
-    return std::clamp(selection - visible / 2, 0, count - visible);
+    return tools::ToolsCanvas::FirstRow(selection, count, visible);
 }
 
-// One row of a list: the marker, the label, and an optional value on the right.
 static void DrawOverlayRow(const SDL_FRect& panel, int y, bool selected, const char* label, const char* value,
                            SDL_Color valueColour)
 {
-    const SDL_Color white{235, 235, 235, 255};
-    const SDL_Color dim{140, 140, 150, 255};
-    const SDL_Color amber{255, 200, 70, 255};
-    if (selected)
-    {
-        SDL_SetRenderDrawColor(g_uiRenderer, 44, 48, 62, 255);
-        const SDL_FRect row{panel.x + 16.0f, static_cast<float>(y) - 6.0f, panel.w - 32.0f, 44.0f};
-        SDL_RenderFillRect(g_uiRenderer, &row);
-    }
-    DrawFirmwareTextLeft(selected ? ">" : " ", pFirmwareFontSmall, static_cast<int>(panel.x) + 32, y,
-                         selected ? amber : dim);
-    // The value column: at least 280 pixels from the right, and a label never
-    // runs into it -- "Game: Midnight trigger" was drawn on top of its value.
-    const int valueX = static_cast<int>(panel.x + panel.w) - std::max(280, static_cast<int>(panel.w * 0.38f));
-    const int labelX = static_cast<int>(panel.x) + 64;
-    std::vector<char> shown(label, label + strlen(label) + 1);
-    if (value != nullptr && value[0] != '\0')
-    {
-        TruncateToWidth(shown.data(), pFirmwareFontSmall, valueX - labelX - 24);
-    }
-    DrawFirmwareTextLeft(shown.data(), pFirmwareFontSmall, labelX, y, selected ? white : dim);
-    if (value != nullptr && value[0] != '\0')
-    {
-        std::vector<char> shownValue(value, value + strlen(value) + 1);
-        TruncateToWidth(shownValue.data(), pFirmwareFontSmall, static_cast<int>(panel.x + panel.w) - 24 - valueX);
-        DrawFirmwareTextLeft(shownValue.data(), pFirmwareFontSmall, valueX, y, valueColour);
-    }
+    UiCanvas().Row(panel, y, selected, label, value, valueColour);
 }
 
 static void RenderOverlayMenu(int w, int h)
@@ -3779,74 +3584,6 @@ static void RenderOverlayMenu(int w, int h)
 
     const int helpY = static_cast<int>(panel.y) + kOverlayPanelTop + visible * kOverlayRowHeight + 12;
     DrawOverlayHelp(panel, helpY, kOverlayMenu[items[g_menuSelection]].hint, "up/down move    ENTER selects    ESC closes");
-}
-
-// Every adjustment, the machine's first, then the game's, then a way back to
-// the defaults.
-static void RenderOverlayAdjustments(int w, int h)
-{
-    const SDL_Color white{235, 235, 235, 255};
-    const SDL_Color dim{140, 140, 150, 255};
-    const SDL_Color amber{255, 200, 70, 255};
-    const SDL_Color changed{120, 200, 255, 255};
-
-    const std::vector<Adjustments::Entry> entries = g_adjustments.List();
-    const int count = static_cast<int>(entries.size()) + 1;
-    g_adjustSelection = std::clamp(g_adjustSelection, 0, count - 1);
-    const int visible = std::min(count, OverlayRowsThatFit(h));
-    const int first = OverlayFirstRow(g_adjustSelection, count, visible);
-    const SDL_FRect panel = DrawOverlayPanel(w, h, visible, "ADJUSTMENTS", 900.0f);
-
-    for (int row = 0; row < visible; ++row)
-    {
-        const int i = first + row;
-        const int y = static_cast<int>(panel.y) + kOverlayPanelTop + row * kOverlayRowHeight;
-        const bool selected = i == g_adjustSelection;
-        if (i == count - 1)
-        {
-            DrawOverlayRow(panel, y, selected, "Restore all defaults", nullptr, dim);
-            continue;
-        }
-        const Adjustments::Entry& entry = entries[i];
-        std::string label = entry.definition.label;
-        if (entry.definition.group == "Game")
-        {
-            label = "Game: " + label;
-        }
-        std::string value;
-        SDL_Color colour = selected ? white : dim;
-        if (selected && g_adjustEditing)
-        {
-            value = "< " + Adjustments::Display(entry.definition, g_adjustEditValue) + " >";
-            colour = amber;
-        }
-        else
-        {
-            value = Adjustments::Display(entry.definition, entry.value);
-            // A value somebody changed stands out from the defaults.
-            if (entry.value != entry.definition.defaultValue)
-            {
-                colour = changed;
-            }
-        }
-        DrawOverlayRow(panel, y, selected, label.c_str(), value.c_str(), colour);
-    }
-
-    const int helpY = static_cast<int>(panel.y) + kOverlayPanelTop + visible * kOverlayRowHeight + 12;
-    std::string about = "Factory defaults for everything on this list";
-    if (g_adjustSelection < count - 1)
-    {
-        const Adjustments::Entry& entry = entries[g_adjustSelection];
-        about = entry.definition.about;
-        if (entry.value != entry.definition.defaultValue)
-        {
-            about += (about.empty() ? "" : "  ") + std::string("Default: ") +
-                     Adjustments::Display(entry.definition, entry.definition.defaultValue);
-        }
-    }
-    DrawOverlayHelp(panel, helpY, about,
-                    g_adjustEditing ? "up/down changes    ENTER keeps    ESC cancels"
-                                    : "up/down move    ENTER changes    ESC goes back");
 }
 
 // The switches that stopped changing, worst first, then a way to start over.
@@ -4209,8 +3946,6 @@ static const char* PendingActionLabel()
             return "Power off the machine?";
         case OverlayAction::OpenTest:
             return "A game is in progress. Open this test?";
-        case OverlayAction::ResetAdjustments:
-            return "Restore every adjustment to its default?";
         case OverlayAction::ResetSwitchReport:
             return "Reset the switch report?";
         default:
@@ -4220,54 +3955,29 @@ static const char* PendingActionLabel()
 
 static void RenderOverlayConfirm(int w, int h)
 {
-    const SDL_Color white{235, 235, 235, 255};
-    const SDL_Color dim{140, 140, 150, 255};
-    const SDL_Color amber{255, 200, 70, 255};
-
-    const SDL_FRect panel = DrawOverlayPanel(w, h, 2, "ARE YOU SURE?");
-
-    DrawFirmwareText(PendingActionLabel(), pFirmwareFontSmall, w / 2, static_cast<int>(panel.y) + 96, white);
-    const char* consequence = "The game ends and PPUC starts again.";
+    tools::Page page;
+    page.kind = tools::Page::Kind::Confirm;
+    page.title = "ARE YOU SURE?";
+    page.question = PendingActionLabel();
+    page.consequence = "The game ends and PPUC starts again.";
     if (g_pendingAction == OverlayAction::PowerOff)
     {
-        consequence = "The game ends and the machine shuts down.";
+        page.consequence = "The game ends and the machine shuts down.";
     }
     else if (g_pendingAction == OverlayAction::OpenTest)
     {
         // The one confirmation that is not destructive, and it should not read
         // as if it were: nothing is lost, but a coil is about to fire with a
         // ball somewhere on the playfield.
-        consequence = "The game freezes and coils fire. It resumes when you leave.";
-    }
-    else if (g_pendingAction == OverlayAction::ResetAdjustments)
-    {
-        consequence = "Everything set at the machine is undone.";
+        page.consequence = "The game freezes and coils fire. It resumes when you leave.";
     }
     else if (g_pendingAction == OverlayAction::ResetSwitchReport)
     {
-        consequence = "Every switch starts again from 0 games.";
+        page.consequence = "Every switch starts again from 0 games.";
     }
-    DrawFirmwareText(consequence, pFirmwareFontSmall, w / 2, static_cast<int>(panel.y) + 136, dim);
-
-    // No on the left, and selected to begin with: the harmless answer is the
-    // one a stray ENTER gives.
-    const int y = static_cast<int>(panel.y) + kOverlayPanelTop + 2 * kOverlayRowHeight - 10;
-    const char* options[2] = {"No", "Yes"};
-    for (int i = 0; i < 2; ++i)
-    {
-        const bool selected = (i == 1) == g_confirmYes;
-        const int x = w / 2 + (i == 0 ? -160 : 40);
-        if (selected)
-        {
-            SDL_SetRenderDrawColor(g_uiRenderer, 58, 62, 80, 255);
-            const SDL_FRect box{static_cast<float>(x) - 16.0f, static_cast<float>(y) - 6.0f, 136.0f, 44.0f};
-            SDL_RenderFillRect(g_uiRenderer, &box);
-        }
-        DrawFirmwareTextLeft(options[i], pFirmwareFontSmall, x, y, selected ? (i == 1 ? amber : white) : dim);
-    }
-
-    DrawFirmwareText("up/down chooses    ENTER confirms    ESC goes back", pFirmwareFontSmall, w / 2,
-                     static_cast<int>(panel.y + panel.h) - 46, dim);
+    page.yes = g_confirmYes;
+    page.keys = "up/down chooses    ENTER confirms    ESC goes back";
+    UiCanvas().Draw(page, w, h);
 }
 
 // Both of these end the session. The restart leans on the launcher script,
@@ -4302,21 +4012,6 @@ static void PerformPendingAction()
             }
             return;
         }
-        case OverlayAction::ResetAdjustments:
-        {
-            g_pendingAction = OverlayAction::None;
-            printf("PPUC: every adjustment restored to its default from the tools menu\n");
-            for (const Adjustments::Entry& entry : g_adjustments.List())
-            {
-                if (entry.value != entry.definition.defaultValue)
-                {
-                    g_adjustments.ResetToDefault(entry.definition.name);
-                    OnAdjustmentChanged(entry.definition.name);
-                }
-            }
-            g_overlay = OverlayScreen::Adjustments;
-            return;
-        }
         case OverlayAction::ResetSwitchReport:
             g_pendingAction = OverlayAction::None;
             printf("PPUC: switch report reset from the tools menu\n");
@@ -4338,8 +4033,6 @@ static OverlayScreen ConfirmOrigin()
     {
         case OverlayAction::OpenTest:
             return OverlayScreen::Tests;
-        case OverlayAction::ResetAdjustments:
-            return OverlayScreen::Adjustments;
         case OverlayAction::ResetSwitchReport:
             return OverlayScreen::SwitchReport;
         default:
@@ -4369,32 +4062,6 @@ static void EnterRomServiceMenu()
         g_injectedSwitches.Push({enter, 0});
     }
     printf("PPUC: the coin door buttons are the ROM's until the coin door is closed\n");
-}
-
-// The adjustment the selection is on, or empty on the "restore" row.
-static std::string SelectedAdjustmentName()
-{
-    const std::vector<Adjustments::Entry> entries = g_adjustments.List();
-    if (g_adjustSelection < 0 || g_adjustSelection >= static_cast<int>(entries.size()))
-    {
-        return {};
-    }
-    return entries[g_adjustSelection].definition.name;
-}
-
-static void StepAdjustmentEdit(int direction)
-{
-    const std::string name = SelectedAdjustmentName();
-    if (name.empty())
-    {
-        return;
-    }
-    if (!g_adjustEditing)
-    {
-        g_adjustEditing = true;
-        g_adjustEditValue = g_adjustments.Get(name);
-    }
-    g_adjustEditValue = g_adjustments.Stepped(name, g_adjustEditValue, direction);
 }
 
 static void StepVolume(int step)
@@ -4469,6 +4136,21 @@ static bool HandleOverlayKey(SDL_Keycode key)
     }
 
     PlayToolSoundForKey(key);
+    if (g_overlay == OverlayScreen::Adjustments)
+    {
+        static const std::unordered_map<SDL_Keycode, tools::Key> kToolKeys = {
+            {SDLK_UP, tools::Key::Up},       {SDLK_DOWN, tools::Key::Down},     {SDLK_LEFT, tools::Key::Left},
+            {SDLK_RIGHT, tools::Key::Right}, {SDLK_RETURN, tools::Key::Enter}, {SDLK_KP_ENTER, tools::Key::Enter},
+            {SDLK_ESCAPE, tools::Key::Escape},
+        };
+        // Everything else is swallowed, as on every screen of the tools.
+        const auto it = kToolKeys.find(key);
+        if (it != kToolKeys.end() && g_adjustmentsTool.OnKey(it->second) == tools::AdjustmentsTool::Result::Leave)
+        {
+            g_overlay = OverlayScreen::Menu;
+        }
+        return true;
+    }
     switch (key)
     {
         case SDLK_ESCAPE:
@@ -4485,11 +4167,6 @@ static bool HandleOverlayKey(SDL_Keycode key)
                 // so leaving a test can never leave a coil held.
                 CloseServiceTest();
                 g_overlay = OverlayScreen::Tests;
-            }
-            else if (g_overlay == OverlayScreen::Adjustments && g_adjustEditing)
-            {
-                // Cancelled: the stored value never changed.
-                g_adjustEditing = false;
             }
             else if (g_overlay == OverlayScreen::Volume && g_volumeEditing)
             {
@@ -4529,19 +4206,6 @@ static bool HandleOverlayKey(SDL_Keycode key)
                 else
                 {
                     g_volumeSelection = (g_volumeSelection + delta + kVolumeCount) % kVolumeCount;
-                }
-            }
-            else if (g_overlay == OverlayScreen::Adjustments)
-            {
-                if (g_adjustEditing)
-                {
-                    // UP is more, as on every coin door.
-                    StepAdjustmentEdit(-delta);
-                }
-                else
-                {
-                    const int count = static_cast<int>(g_adjustments.List().size()) + 1;
-                    g_adjustSelection = (g_adjustSelection + delta + count) % count;
                 }
             }
             else if (g_overlay == OverlayScreen::SwitchReport)
@@ -4589,11 +4253,6 @@ static bool HandleOverlayKey(SDL_Keycode key)
                 g_confirmYes = key == SDLK_RIGHT;
                 return true;
             }
-            if (g_overlay == OverlayScreen::Adjustments)
-            {
-                StepAdjustmentEdit(key == SDLK_RIGHT ? 1 : -1);
-                return true;
-            }
             if (g_overlay == OverlayScreen::Test && !g_serviceTest.rows.empty())
             {
                 const int count = static_cast<int>(g_serviceTest.rows.size());
@@ -4635,40 +4294,16 @@ static bool HandleOverlayKey(SDL_Keycode key)
                 }
                 g_pendingAction = item.action;
                 g_confirmYes = false;
-                g_adjustEditing = false;
+                if (item.opens == OverlayScreen::Adjustments)
+                {
+                    g_adjustmentsTool.Open();
+                }
                 g_volumeEditing = false;
                 g_overlay = item.opens;
             }
             else if (g_overlay == OverlayScreen::Volume)
             {
                 g_volumeEditing = !g_volumeEditing;
-            }
-            else if (g_overlay == OverlayScreen::Adjustments)
-            {
-                const std::string name = SelectedAdjustmentName();
-                if (name.empty())
-                {
-                    AskToConfirm(OverlayAction::ResetAdjustments);
-                }
-                else if (!g_adjustEditing)
-                {
-                    g_adjustEditing = true;
-                    g_adjustEditValue = g_adjustments.Get(name);
-                }
-                else
-                {
-                    g_adjustEditing = false;
-                    const StateValue before = g_adjustments.Get(name);
-                    std::string error;
-                    if (!g_adjustments.Set(name, g_adjustEditValue, nullptr, &error))
-                    {
-                        printf("PPUC: %s\n", error.c_str());
-                    }
-                    else if (g_adjustments.Get(name) != before)
-                    {
-                        OnAdjustmentChanged(name);
-                    }
-                }
             }
             else if (g_overlay == OverlayScreen::SwitchReport)
             {
@@ -4843,7 +4478,7 @@ static void DrawOverlayInto(SDL_Renderer* renderer, int w, int h, bool clearFirs
     }
     else if (g_overlay == OverlayScreen::Adjustments)
     {
-        RenderOverlayAdjustments(w, h);
+        UiCanvas().Draw(g_adjustmentsTool.BuildPage(), w, h);
     }
     else if (g_overlay == OverlayScreen::SwitchReport)
     {

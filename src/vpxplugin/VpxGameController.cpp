@@ -55,7 +55,34 @@ void VpxGameController::Outputs::Set(int number, int value)
   }
 }
 
-VpxGameController::VpxGameController(LogFn log) : m_log(std::move(log)) {}
+VpxGameController::VpxGameController(LogFn log)
+    : m_log(std::move(log)),
+      m_tools(
+          m_runtime.Store().adjustments, [this](const std::string& name) { OnToolsAdjustmentChanged(name); },
+          [this](bool error, const std::string& message) { Log(error, message); })
+{
+  m_tools.Configure(WpcCoinDoorButtons(), kWpcCoinDoorClosedSwitch);
+}
+
+CoinDoorButtons VpxGameController::WpcCoinDoorButtons()
+{
+  CoinDoorButtons buttons;
+  buttons.numbers = {5, 6, 7, 8};
+  return buttons;
+}
+
+void VpxGameController::SetCoinDoor(const CoinDoorButtons& buttons, int doorClosedSwitch)
+{
+  m_tools.Configure(buttons, doorClosedSwitch);
+}
+
+// Like OnAdjustmentChanged in ppuc-pinmame: applied (between games), written
+// to state/adjustments.txt and told to the rules -- by the runtime.
+void VpxGameController::OnToolsAdjustmentChanged(const std::string& name)
+{
+  m_runtime.OnAdjustmentChanged(name);
+  Log(false, "Adjustment " + name + " = " + m_runtime.Store().adjustments.Display(name));
+}
 
 VpxGameController::~VpxGameController() { Stop(); }
 
@@ -139,6 +166,12 @@ bool VpxGameController::StartRuntime(std::string* error, std::function<uint64_t(
   {
     return false;
   }
+  m_tools.SetAvailable(ToolsAvailable());
+  if (ToolsAvailable())
+  {
+    Log(false, "Service tools: with the coin door open, its ENTER opens them over the scoreboard (" +
+                   m_tools.Router().Buttons().Describe() + ")");
+  }
   m_gameOnCoil = m_runtime.Game() ? m_runtime.Game()->GetConfig().gameOnCoil : 0;
 
   // Whatever the table set before the game ran (coin door closed, balls in
@@ -219,6 +252,7 @@ void VpxGameController::Stop()
     m_stop.store(true, std::memory_order_release);
     m_thread.join();
   }
+  m_tools.Close();
   m_runtime.Stop();
 }
 
@@ -283,6 +317,11 @@ void VpxGameController::DrainSwitches()
   }
   for (const auto& [number, closed] : pending)
   {
+    // The coin door's buttons, while the tools have them, are not the game's.
+    if (m_tools.OnSwitch(number, closed))
+    {
+      continue;
+    }
     m_runtime.OnSwitch(number, closed ? 1 : 0);
   }
 }

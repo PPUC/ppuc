@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "scoreboard/ScoreboardModel.h"
+#include "tools/ToolsPage.h"
 
 // Draws a game's scoreboard into a picture, for a host that shows pictures
 // rather than an SDL window: the VPX plugin uploads it as a texture of VPX's
@@ -20,6 +21,9 @@
 // window. That is a few milliseconds of CPU per frame, so it runs on a thread
 // of its own, and only draws when the feed changed or a callout is moving:
 // neither the game's 1 kHz thread nor VPX's frames wait for it.
+//
+// While PPUC's service tools are open (VpxServiceTools.h), their page is drawn
+// over the scoreboard, as ppuc-pinmame draws them over the backbox screen.
 //
 // The picture is RGBA, 8 bits per channel, sRGB, rows top to bottom with no
 // padding: VPX's VPXTEXFMT_sRGBA8.
@@ -33,10 +37,12 @@ class ScoreboardPainter
   ScoreboardPainter(const ScoreboardPainter&) = delete;
   ScoreboardPainter& operator=(const ScoreboardPainter&) = delete;
 
-  // Starts drawing `layout` (pictures and font in `folder`) from `feed`, which
-  // must outlive Stop. A layout that does not load (a missing picture or font)
-  // is logged and nothing is drawn.
-  void Start(const scoreboard::Layout& layout, const std::string& folder, scoreboard::Feed& feed);
+  // Starts drawing `layout` (pictures and font in `folder`) from `feed`, and
+  // the service tools from `tools` when given; both must outlive Stop. A
+  // layout that does not load (a missing picture or font) is logged and
+  // nothing is drawn.
+  void Start(const scoreboard::Layout& layout, const std::string& folder, scoreboard::Feed& feed,
+             const tools::PageFeed* tools = nullptr);
   void Stop();
   bool IsRunning() const { return m_thread.joinable(); }
 
@@ -54,7 +60,7 @@ class ScoreboardPainter
   bool TakeFrame(std::vector<uint8_t>& frame);
 
  private:
-  void ThreadMain(scoreboard::Layout layout, std::string folder, scoreboard::Feed* feed);
+  void ThreadMain(scoreboard::Layout layout, std::string folder, scoreboard::Feed* feed, const tools::PageFeed* tools);
   void Log(bool error, const std::string& message) const;
 
   LogFn m_log;
