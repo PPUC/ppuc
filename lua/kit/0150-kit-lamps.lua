@@ -17,7 +17,8 @@
 --      claims at that priority set `share`, then they alternate every
 --      kit.lamps.shareMs, but only on a clear insert (machine.insert[n] ==
 --      "clear"): on a colored insert alternating colors would lie, so the
---      first claim wins.
+--      first claim wins. A clear insert also takes the colour of the mode
+--      that claims it when the claim names none.
 --
 -- kit.lamps.set(n, state) is the lowest layer (priority 0) for simple
 -- games; Dirty Harry uses persistent modes instead.
@@ -55,6 +56,11 @@ local function compose(n)
   for _, c in ipairs(claims) do
     local nc = normalize(c.claim)
     nc.priority = c.priority
+    -- a clear insert takes the colour of the mode that claims it, unless the
+    -- claim names one (an arrow blinking in the running mode's colour)
+    if not nc.color and c.mode and type(c.mode.color) == "string" and insertIsClear(n) then
+      nc.color = c.mode.color
+    end
     if nc.weak then weak[#weak + 1] = nc else strong[#strong + 1] = nc end
   end
   local list = #strong > 0 and strong or weak
