@@ -49,6 +49,14 @@ function kit.language()
   return ok and byName[name] or codes[1]
 end
 
+-- Points with the language's thousands separator: 1,000,000 in English,
+-- 1.000.000 otherwise (for texts; the scoreboard formats its own numbers).
+function kit.points(n)
+  local sep = kit.language() == "en" and "," or "."
+  local out = tostring(math.floor(n)):reverse():gsub("(%d%d%d)", "%1" .. sep):reverse()
+  return (out:gsub("^%" .. sep, ""))
+end
+
 function kit.t(text)
   if type(text) ~= "table" then return text end
   local lang = kit.language()

@@ -717,6 +717,35 @@ test("tilt: every ball device kicks its ball out, also one that arrives later", 
   eq(#s.env.kicked, 2, "not without a tilt")
 end)
 
+test("high scores: off until a game configures them; entry, table, reset", function()
+  local s = kitSim()
+  eq(#s.env.kit.tutorials.pages(), 0, "no pages without a table")
+  s = kitSim([[
+    kit.highScores.config{defaults = {{"AAA", 300}, {"BBB", 200}, {"CCC", 100}},
+                          previousButton = 114, nextButton = 112, selectButtons = {13}}
+  ]])
+  local k = s.env.kit
+  local values = {}
+  s.env.ppuc.scoreboardSet = function(name, value) values[name] = value end
+  eq(#k.tutorials.pages(), 3, "the Grand Champion and two more in attract")
+  s:startGame()
+  s.game.scores[1] = 250
+  s.env.ppuc.game.endGame()
+  s:advance(20)
+  assert(k.highScores.entering(), "initials")
+  eq(values.tip_title, "PLAYER 1  –  HIGH SCORE #1", "where")
+  s.env.ppuc.game.startGame()
+  assert(not s.game.inGame, "no start meanwhile")
+  s:switch(112); s:switch(13)                    -- B
+  s:switch(13); s:switch(13)                     -- A, A
+  assert(not k.highScores.entering(), "in")
+  local t = k.highScores.table()
+  eq(t[2][1] .. t[2][2] .. " " .. t[3][1], "BAA250 BBB", "placed, CCC out")
+  k.settings.set("high_score_reset", true)
+  eq(k.highScores.table()[2][1], "BBB", "reset to the factory table")
+  eq(k.setting("high_score_reset"), false, "the setting back off")
+end)
+
 for _, t in ipairs(tests) do
   local ok, err = pcall(t[2])
   print((ok and "ok   " or "FAIL ") .. t[1] .. (ok and "" or ("\n     " .. tostring(err))))
