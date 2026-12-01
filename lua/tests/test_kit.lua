@@ -831,6 +831,20 @@ test("lines: a running mode's line stays up, the score for a moment when it chan
   assert(#pages >= 2, "a long line in pages")
 end)
 
+test("modes: a chase over one lamp blinks, it does not stand lit", function()
+  local s = kitSim([[C = kit.mode{name = "c", priority = 10}
+    function C:onStart() self:chase({11}, {stepMs = 100}) end]])
+  local k = s.env.kit
+  s:startGame()
+  k.modes.start("c")
+  local seen = {}
+  for _ = 1, 4 do
+    seen[#seen + 1] = k.lamps.state(11)
+    s:advance(100)
+  end
+  eq(table.concat(seen, ","), "on,off,on,off", "blinking")
+end)
+
 for _, t in ipairs(tests) do
   local ok, err = pcall(t[2])
   print((ok and "ok   " or "FAIL ") .. t[1] .. (ok and "" or ("\n     " .. tostring(err))))

@@ -50,7 +50,8 @@
 --                                          {"blink", rate = "fast", color =
 --                                          "FF0000", share = true, weak = true}
 --   self:chase(lamps, {stepMs, bounce})    idle chase with weak claims (any
---                                          normal claim on a lamp wins);
+--                                          normal claim on a lamp wins; a
+--                                          single lamp blinks);
 --                                          lamps is a list or a function
 --                                          returning the current list;
 --                                          handle :stop()
@@ -301,8 +302,13 @@ function Mode:chase(lamps, opts)
         h.pos = 1
       end
       local n = l[h.pos]
-      mode._chase[n] = {h = h, claim = {"on", weak = true}}
-      if kit.lamps then kit.lamps.refresh(n) end
+      -- a chase over one lamp would hold it steadily on, as if it were lit:
+      -- it blinks instead (on every other step)
+      h.single = #l == 1 and not h.single
+      if #l > 1 or h.single then
+        mode._chase[n] = {h = h, claim = {"on", weak = true}}
+        if kit.lamps then kit.lamps.refresh(n) end
+      end
     end
     mode:after(stepMs, step)
   end
