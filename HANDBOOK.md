@@ -536,6 +536,30 @@ a game.
 off at the wall: pulling power from a running Linux host eventually corrupts the
 card it boots from.
 
+### In Visual Pinball X
+
+A game played in VPX through PPUC's plugin (`plugin-ppuc`) has the same tools,
+drawn over its scoreboard, with the same coin door. On a WPC table the coin door
+is VPX's usual keys:
+
+| key | what it is |
+|---|---|
+| **END** | opens and closes the coin door |
+| **0** | ENTER |
+| **9** / **8** | UP / DOWN |
+| **7** | ESCAPE |
+
+Open the door, press **0**, and the menu is up; while it is, those four keys are
+the tools' and the game never sees them, as on the machine. The menu has
+**Adjustments** only: there are no boards to test, and the volume is VPX's. A
+changed adjustment is kept in the game folder's `state/adjustments.txt`, as on
+the machine.
+
+The tools need the scoreboard: a game without one keeps ENTER for itself. A
+table that is not WPC names its coin door in the `.ppuc.yaml` beside it, as
+`coinDoorButtons: escape, down, up, enter` and `coinDoorClosedSwitch:`, the
+switch numbers its script sends.
+
 ## 6. The how-to-play slideshow
 
 A machine standing idle in a bar has a screen doing nothing and a crowd who have

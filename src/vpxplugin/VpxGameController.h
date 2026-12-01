@@ -10,8 +10,11 @@
 #include <thread>
 #include <vector>
 
+#include "CoinDoor.h"
 #include "runtime/ScriptGameRuntime.h"
 #include "scoreboard/ScoreboardModel.h"
+#include "tools/ToolsPage.h"
+#include "vpxplugin/VpxServiceTools.h"
 
 // A ROM-less PPUC game seen the way a Visual Pinball X table sees a VPinMAME
 // controller: switches in, lamps, solenoids and GI out, as current states and
@@ -116,6 +119,24 @@ class VpxGameController final : public ScriptRuntimeHost
   const std::string& ScoreboardFolder() const { return m_scoreboardFolder; }
   scoreboard::Feed& ScoreboardFeed() { return m_scoreboardFeed; }
 
+  // ---- The service tools --------------------------------------------------
+  // PPUC's service menu (VpxServiceTools.h), opened with the coin door's
+  // ENTER and drawn over the scoreboard. Which switches are the coin door's:
+  // WPC's unless set (buttons 5 to 8, door 22). Set before Run.
+  void SetCoinDoor(const CoinDoorButtons& buttons, int doorClosedSwitch);
+  // What a WPC table sends (WPC.vbs): Escape, Down, Up and Enter are switches
+  // 5 to 8, and 22 is closed while the coin door is.
+  static CoinDoorButtons WpcCoinDoorButtons();
+  static constexpr int kWpcCoinDoorClosedSwitch = 22;
+  // Whether the host draws the tools page (ToolsFeed) over the scoreboard.
+  // The tools are there only then, and only for a game with a scoreboard:
+  // without a screen, ENTER stays the game's. Set before Run.
+  void SetToolsScreen(bool shown) { m_toolsScreen = shown; }
+  bool ToolsAvailable() const { return m_toolsScreen && m_hasScoreboard; }
+  // What the tools show, for the thread that draws them. Valid as long as
+  // this object.
+  const tools::PageFeed& ToolsFeed() const { return m_tools.Feed(); }
+
   // For tests: runs one tick on the caller's thread instead of the game
   // thread. Only valid when started with RunWithoutThread.
   bool RunWithoutThread(std::string* error, std::function<uint64_t()> clock);
@@ -146,6 +167,7 @@ class VpxGameController final : public ScriptRuntimeHost
   void LoadScoreboard(const std::string& gameFolder);
   void ThreadMain();
   void DrainSwitches();
+  void OnToolsAdjustmentChanged(const std::string& name);
   void SetSolenoidLocked(int number, int value) const;
   uint64_t GameClockMs();
 
@@ -155,6 +177,10 @@ class VpxGameController final : public ScriptRuntimeHost
   std::string m_gameName;
 
   ScriptGameRuntime m_runtime;
+  // The game thread's, as the adjustments are; after m_runtime, whose store
+  // it edits.
+  VpxServiceTools m_tools;
+  bool m_toolsScreen = false;
   std::thread m_thread;
   std::atomic<bool> m_stop{false};
   std::atomic<bool> m_paused{false};

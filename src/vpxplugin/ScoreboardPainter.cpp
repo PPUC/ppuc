@@ -6,6 +6,7 @@
 
 #include "SDL3/SDL.h"
 #include "scoreboard/Scoreboard.h"
+#include "tools/ToolsCanvas.h"
 
 namespace
 {
@@ -33,7 +34,8 @@ void ScoreboardPainter::Log(bool error, const std::string& message) const
   }
 }
 
-void ScoreboardPainter::Start(const scoreboard::Layout& layout, const std::string& folder, scoreboard::Feed& feed)
+void ScoreboardPainter::Start(const scoreboard::Layout& layout, const std::string& folder, scoreboard::Feed& feed,
+                              const tools::PageFeed* tools)
 {
   Stop();
   m_width = layout.width;
@@ -47,7 +49,7 @@ void ScoreboardPainter::Start(const scoreboard::Layout& layout, const std::strin
     std::lock_guard<std::mutex> lock(m_wakeMutex);
     m_stop = false;
   }
-  m_thread = std::thread(&ScoreboardPainter::ThreadMain, this, layout, folder, &feed);
+  m_thread = std::thread(&ScoreboardPainter::ThreadMain, this, layout, folder, &feed, tools);
 }
 
 void ScoreboardPainter::Stop()
@@ -88,7 +90,8 @@ bool ScoreboardPainter::TakeFrame(std::vector<uint8_t>& frame)
   return true;
 }
 
-void ScoreboardPainter::ThreadMain(scoreboard::Layout layout, std::string folder, scoreboard::Feed* feed)
+void ScoreboardPainter::ThreadMain(scoreboard::Layout layout, std::string folder, scoreboard::Feed* feed,
+                                   const tools::PageFeed* tools)
 {
   const int w = layout.width;
   const int h = layout.height;
@@ -121,6 +124,14 @@ void ScoreboardPainter::ThreadMain(scoreboard::Layout layout, std::string folder
       std::vector<uint8_t> back;
       bool first = true;
       bool drawnFill = true;
+      // The service tools, over the board while they are open. Their fonts
+      // are opened the first time they are, on this thread, which owns the
+      // renderer they draw with.
+      uint64_t toolsVersion = 0;
+      bool toolsOpen = false;
+      tools::Page toolsPage;
+      tools::ToolsFonts toolsFonts;
+      bool toolsFontsTried = false;
       // What drawing costs, said every 30 s while the board changes.
       uint64_t statsSinceMs = SteadyMs();
       unsigned int statsFrames = 0;
@@ -131,10 +142,19 @@ void ScoreboardPainter::ThreadMain(scoreboard::Layout layout, std::string folder
         const uint64_t nowMs = SteadyMs();
         const bool changed = feed->ReadIfNewer(snapshot.version, &snapshot);
         const bool newCallouts = feed->HasCallouts();
+        const bool toolsChanged = tools != nullptr && tools->ReadIfNewer(&toolsVersion, &toolsOpen, &toolsPage);
+        if (toolsOpen && !toolsFontsTried)
+        {
+          toolsFontsTried = true;
+          if (!toolsFonts.Open())
+          {
+            Log(true, "Service tools: no font found, they are drawn without text");
+          }
+        }
         // Nothing else on the board moves: a picture that did not change is
         // one VPX already has.
         const bool fill = m_fillWindow.load(std::memory_order_acquire);
-        if (changed || newCallouts || board.Animating(nowMs) || first || fill != drawnFill)
+        if (changed || newCallouts || toolsChanged || board.Animating(nowMs) || first || fill != drawnFill)
         {
           drawnFill = fill;
           feed->TakeCallouts(&callouts);
@@ -147,6 +167,10 @@ void ScoreboardPainter::ThreadMain(scoreboard::Layout layout, std::string folder
           SDL_SetRenderDrawColor(renderer, 0, 0, 0, fill ? 255 : 0);
           SDL_RenderClear(renderer);
           board.Draw(w, h, snapshot, fill, nowMs);
+          if (toolsOpen)
+          {
+            tools::ToolsCanvas(renderer, toolsFonts).Draw(toolsPage, w, h);
+          }
           SDL_FlushRenderer(renderer);
 
           back.resize(static_cast<size_t>(w) * h * 4);
@@ -197,6 +221,7 @@ void ScoreboardPainter::ThreadMain(scoreboard::Layout layout, std::string folder
           break;
         }
       }
+      toolsFonts.Close();
     }
     board.Unload();
   }

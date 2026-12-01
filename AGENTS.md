@@ -68,6 +68,11 @@ Repository-local reference documentation:
   standard library only, written by the main thread only.
 - `src/CoinDoor.*`: who the four coin door buttons belong to, decided on the
   switch thread before the rules and the engine see them.
+- `src/tools/`: the service tools shared by `ppuc-pinmame` and the VPX plugin:
+  `ToolsPage.h` (a screen as data, and the feed that hands it to the drawing
+  thread), `AdjustmentsTool` (the Adjustments screen; no SDL, in `ppuc_tests`)
+  and `ToolsCanvas` (drawing pages, panels, rows and help into any SDL
+  renderer). `ppuc.cpp` keeps the machine-only tools and draws them with it.
 - `src/GameEngine.h`: the engine seam. `GameEngine` (start/stop/update/poll/
   send-switch) and the `GameEngineHost` sink that everything else hangs off.
   Depends on nothing but the standard library, which is what lets `ppuc_tests`
