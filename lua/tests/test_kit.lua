@@ -870,6 +870,19 @@ test("scoreboard: a mode's clock – m:ss, red in the last 10 s, the latest show
   eq((values.clock or "") .. (values.clock_low or ""), "", "gone with the mode")
 end)
 
+test("scoreboard: clock.count for each of a timer's last ten seconds", function()
+  local s = kitSim([[
+    T = kit.mode{name = "t", priority = 100}
+    function T:onStart() self.cd = self:countdown(12, 1000, nil, {clock = true}) end
+    told = {}
+    kit.on("clock.count", function(d) told[#told + 1] = d.seconds end)
+  ]])
+  s:startGame()
+  s.env.kit.modes.start("t")
+  s:advance(12500)
+  eq(table.concat(s.env.told, ","), "10,9,8,7,6,5,4,3,2,1", "ten to one, once each")
+end)
+
 for _, t in ipairs(tests) do
   local ok, err = pcall(t[2])
   print((ok and "ok   " or "FAIL ") .. t[1] .. (ok and "" or ("\n     " .. tostring(err))))

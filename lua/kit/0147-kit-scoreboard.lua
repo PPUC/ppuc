@@ -72,13 +72,29 @@ end
 -- countdown with {clock = true} does it by itself, novice play for its game
 -- clock; nil takes the owner's away. The one shown is the one set up last
 -- that still runs, as "m:ss" in value clock, in the last clockLowSeconds
--- (10) in value clock_low instead (a layout draws that one red).
+-- (10) in value clock_low instead (a layout draws that one red), and the
+-- event "clock.count" for each of those seconds.
 kit.scoreboard.clockValues = {normal = "clock", low = "clock_low"}
 kit.scoreboard.clockLowSeconds = 10
 local clocks = {}                -- {owner, seconds}, in the order they came
 local shownClock = ""        -- nothing shown yet
+-- "clock.count" {owner, seconds}: the shown timer counting down through its
+-- last clockLowSeconds (10 .. 1), once a second, for a voice that counts.
+local counted                    -- {owner, seconds} last told
+local function tellCount(top)
+  if not top then return end
+  -- another timer, or time added: count anew
+  if not counted or counted.owner ~= top.owner or top.seconds > counted.seconds then
+    counted = {owner = top.owner, seconds = math.huge}
+  end
+  if top.seconds >= 1 and top.seconds <= kit.scoreboard.clockLowSeconds and top.seconds < counted.seconds then
+    counted.seconds = top.seconds
+    kit.emit("clock.count", {owner = top.owner, seconds = top.seconds})
+  end
+end
 local function showClock()
   local top = clocks[#clocks]
+  tellCount(top)
   local V = kit.scoreboard.clockValues
   local text, low = "", false
   if top then
