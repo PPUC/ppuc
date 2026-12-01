@@ -10621,10 +10621,18 @@ int main(int argc, char** argv)
 
     std::vector<std::string> ruleScripts;
     std::string error;
-    if (!CollectRulesScripts(HasOptionValue(opt_rules) ? opt_rules : "", ruleScripts, error))
+    std::string kitDir;
+    // PPUC's game kit first when the game's game.yaml asks for it (kit: true).
+    if (!CollectGameScripts(HasOptionValue(opt_rules) ? opt_rules : "",
+                            config_file != nullptr ? GameYamlBeside(config_file) : std::string(), ruleScripts, kitDir,
+                            error))
     {
       printf("%s: %s\n", error.c_str(), opt_rules);
       return 1;
+    }
+    if (!kitDir.empty())
+    {
+      printf("PPUC: game kit from %s\n", kitDir.c_str());
     }
 
     // Deliberately not loaded yet. `ppuc.game` and `ppuc.dmd` are registered

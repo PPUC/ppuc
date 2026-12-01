@@ -110,3 +110,44 @@ TEST_CASE("empty, missing and script-less rules paths fail with a reason")
   CHECK_FALSE(CollectRulesScripts(dir.path().string(), scripts, error));
   CHECK(error == "Lua rules directory contains no .lua files");
 }
+
+#ifndef _WIN32  // setenv
+TEST_CASE("a game with kit: true gets PPUC's game kit before its rules, once")
+{
+  TempDir kit;
+  kit.Touch("0100-kit-core.lua");
+  kit.Touch("0190-kit-game.lua");
+  TempDir game;
+  fs::create_directories(game.path() / "rules");
+  std::ofstream(game.path() / "game.yaml") << "kit: true\n";
+  std::ofstream(game.path() / "rules" / "0400-machine.lua") << "-- machine\n";
+  std::ofstream(game.path() / "rules" / "0100-kit-core.lua") << "-- an old copy of the kit\n";
+  setenv("PPUC_KIT", kit.path().string().c_str(), 1);
+
+  std::vector<std::string> scripts;
+  std::string kitDir, error;
+  REQUIRE(CollectGameScripts((game.path() / "rules").string(), (game.path() / "game.yaml").string(), scripts, kitDir,
+                             error));
+  CHECK(error.empty());
+  CHECK(kitDir == kit.path().string());
+  REQUIRE(scripts.size() == 3);
+  CHECK(Names(scripts) == std::vector<std::string>{"0100-kit-core.lua", "0190-kit-game.lua", "0400-machine.lua"});
+  CHECK(fs::path(scripts[0]).parent_path() == kit.path());   // the kit's, not the old copy
+
+  // without kit: true only the game's own files
+  std::ofstream(game.path() / "game.yaml") << "emGame: {}\n";
+  REQUIRE(CollectGameScripts((game.path() / "rules").string(), (game.path() / "game.yaml").string(), scripts, kitDir,
+                             error));
+  CHECK(kitDir.empty());
+  CHECK(Names(scripts) == std::vector<std::string>{"0100-kit-core.lua", "0400-machine.lua"});
+
+  // asked for but not found
+  setenv("PPUC_KIT", (game.path() / "nowhere").string().c_str(), 1);
+  std::ofstream(game.path() / "game.yaml") << "kit: true\n";
+  // the source tree's kit (PPUC_LUA_KIT_DIR) is still found after PPUC_KIT
+  CHECK(CollectGameScripts((game.path() / "rules").string(), (game.path() / "game.yaml").string(), scripts, kitDir,
+                           error));
+  CHECK(!kitDir.empty());
+  unsetenv("PPUC_KIT");
+}
+#endif

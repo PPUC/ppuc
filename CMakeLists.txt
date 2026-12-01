@@ -160,6 +160,9 @@ else()
 endif()
 list(APPEND PPUC_INCLUDE_DIRS "${CMAKE_CURRENT_SOURCE_DIR}/src")
 get_filename_component(PPUC_REAL_SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}" REALPATH)
+# PPUC's game kit in this source tree: the last place ppuc looks for it
+# (runtime/RulesScripts.cpp FindLuaKit), for a build run from here.
+add_compile_definitions(PPUC_LUA_KIT_DIR="${PPUC_REAL_SOURCE_DIR}/lua/kit")
 if(NOT DEFINED PPUC_VPINBALL_DIR OR PPUC_VPINBALL_DIR STREQUAL "")
    set(PPUC_VPINBALL_DIR "${PPUC_REAL_SOURCE_DIR}/../vpinball")
    if(DEFINED ENV{PPUC_LOCAL_DEPS_ROOT} AND EXISTS "$ENV{PPUC_LOCAL_DEPS_ROOT}/vpinball")
@@ -913,6 +916,9 @@ if(PPUC_BUILD_VPX_PLUGIN)
       COMMAND "${CMAKE_COMMAND}" -E make_directory "${PPUC_VPX_PLUGIN_DIR}"
       COMMAND "${CMAKE_COMMAND}" -E copy "${CMAKE_CURRENT_SOURCE_DIR}/src/vpxplugin/plugin.cfg" "${PPUC_VPX_PLUGIN_DIR}/plugin.cfg"
       COMMAND "${CMAKE_COMMAND}" -E copy "$<TARGET_FILE:PpucVpxPlugin>" "${PPUC_VPX_PLUGIN_DIR}"
+      # PPUC's game kit beside the plugin (lua/kit), for script games
+      COMMAND "${CMAKE_COMMAND}" -E rm -rf "${PPUC_VPX_PLUGIN_DIR}/lua"
+      COMMAND "${CMAKE_COMMAND}" -E copy_directory "${CMAKE_CURRENT_SOURCE_DIR}/lua/kit" "${PPUC_VPX_PLUGIN_DIR}/lua/kit"
    )
    # The plugin finds yaml-cpp beside itself (@loader_path / $ORIGIN), in the
    # build tree as in a VPX plugins folder.
@@ -1127,6 +1133,12 @@ if(PPUC_BUILD_TESTS)
    )
 
    add_test(NAME ppuc_tests COMMAND ppuc_tests)
+
+   # PPUC's game kit (lua/kit): its own offline tests, in the simulator, with
+   # a Lua built from the staged sources.
+   if(NOT WIN32)
+      add_test(NAME ppuc_lua_kit COMMAND sh "${CMAKE_CURRENT_SOURCE_DIR}/lua/test.sh")
+   endif()
 
    # The one test that runs a real ROM. It is the only check that a solenoid
    # edge produced by the emulator actually reaches a host sink -- the RT poll

@@ -27,6 +27,8 @@ cp build/ppuc-backbox ppuc/
 if [ -f build/ppuc-scoreboard-preview ]; then cp build/ppuc-scoreboard-preview ppuc/; fi
 cp -P third-party/runtime-libs/win-mingw-x64/*.dll ppuc/
 cp -R third-party/pinmame-nvram-maps ppuc/
+# PPUC's game kit, loaded before a script game's rules (lua/README.md)
+rm -rf ppuc/lua && mkdir -p ppuc/lua && cp -R lua/kit ppuc/lua/
 ppuc_stage_license_notices
 
 ppuc_build_vpinball_media_plugins windows-mingw x64

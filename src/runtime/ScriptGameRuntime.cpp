@@ -205,10 +205,16 @@ bool ScriptGameRuntime::Start(const Options& options, ScriptRuntimeHost& host, s
   std::vector<std::string> scripts;
   if (!options.rulesPath.empty())
   {
-    if (!CollectRulesScripts(options.rulesPath, scripts, error))
+    std::string kitDir;
+    if (!CollectGameScripts(options.rulesPath, options.gameYaml, scripts, kitDir, error))
     {
       error += ": " + options.rulesPath;
       return false;
+    }
+    m_kitDir = kitDir;
+    if (!kitDir.empty() && m_host != nullptr)
+    {
+      m_host->Log(false, "game kit from " + kitDir);
     }
     m_rules = std::make_unique<LuaRulesEngine>();
     ConfigureRules();

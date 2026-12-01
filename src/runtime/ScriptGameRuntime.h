@@ -157,6 +157,7 @@ class ScriptGameRuntime
   std::mutex m_assistMutex;
   InterceptorOutputs m_outputs;
   std::unique_ptr<LuaRulesEngine> m_rules;
+  std::string m_kitDir;  // PPUC's game kit loaded before the rules (CollectGameScripts), or empty
   std::unique_ptr<EngineHost> m_engineHost;
   std::unique_ptr<ScriptEngine> m_engine;
   std::unique_ptr<GameConfig> m_pendingConfig;

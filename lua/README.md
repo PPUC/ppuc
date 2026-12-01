@@ -72,11 +72,26 @@ end)
 
 ## A game on the kit
 
-A game's rules folder holds the kit's files first, then its own
-(`machine.lua`, settings, modes, ...), in filename order. Today a game's
-assembler copies (or links) `../ppuc/lua/kit/*.lua` in front of its rules:
-Trinity's `tools/assemble.sh`, wpc-re's `tools/lua/assemble.sh` (both take
-`PPUC_KIT` for another kit). Their tests load `../ppuc/lua/sim.lua`.
+A game says `kit: true` in its `game.yaml`. ppuc then loads the kit's files
+first, then the game's rules folder (`machine.lua`, settings, modes, ...),
+both in filename order; the game folder carries only its own rules. A rules
+file with a kit file's name is left out, so a folder assembled the old way
+(the kit copied in) loads the kit once. ppuc logs where it took the kit from
+(`game kit from ...`). It looks, first found:
+
+1. the environment's `PPUC_KIT`;
+2. `lua/kit` beside the ppuc executable or the VPX plugin (the platform
+   builds copy it into `ppuc/lua/kit`, the plugin build into
+   `plugins/ppuc/lua/kit`);
+3. `../share/ppuc/lua/kit` from there (an installed ppuc);
+4. the source tree ppuc was built from (`lua/kit`), for a build run in place.
+
+Without `kit: true` ppuc loads the rules folder alone, as before.
+
+A game's offline tests assemble the kit in front of its rules and use
+`sim.lua`: Trinity's `tools/assemble.sh` (`--no-kit` for game folders ppuc
+loads), wpc-re's `tools/lua/assemble.sh`; both take `PPUC_KIT` for another
+kit.
 
 ## Constraints from ppuc
 

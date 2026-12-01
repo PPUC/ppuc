@@ -240,7 +240,9 @@ One game = one **game folder**, passed as `ppuc-pinmame --game <dir>`:
 <game>/
   io-boards.yaml        # machine hardware description, consumed by libppuc
   ppuc.ini              # runtime settings ([Game], [Runtime], DMD, translite …)
-  rules/*.lua           # Lua rules, loaded in filename order
+  game.yaml             # a ROM-less game's definition (emGame:, tilt:, ...);
+                        #   kit: true loads PPUC's game kit (lua/kit) first
+  rules/*.lua           # Lua rules, loaded in filename order (after the kit)
   music/*               # background music playlist
   translite-on.*        # in-game backglass image
   translite-off.*       # attract backglass image
