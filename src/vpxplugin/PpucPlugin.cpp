@@ -148,8 +148,16 @@ class Controller
   ChangeList GetChangedGIStrings() { return {m_game.TakeChangedGIStrings()}; }
   ChangeList GetChangedLampColors() { return {m_game.TakeChangedLampColors()}; }
   ChangeList GetChangedGIColors() { return {m_game.TakeChangedGIColors()}; }
-  int32_t GetSolMask(int) const { return m_solMask; }
-  void SetSolMask(int, int32_t mask) { m_solMask = mask; }
+  // SolMask(0) and (1) mask solenoids in PinMAME and are kept, unused;
+  // SolMask(2) is the output mode (VpxGameController::SetOutputMode).
+  int32_t GetSolMask(int index) const { return index == 2 ? m_game.OutputMode() : m_solMask[index == 1 ? 1 : 0]; }
+  void SetSolMask(int index, int32_t mask)
+  {
+    if (index == 2)
+      m_game.SetOutputMode(mask);
+    else
+      m_solMask[index == 1 ? 1 : 0] = mask;
+  }
   int32_t GetDip(int) const { return 0; }
   void SetDip(int, int32_t) {}
   void SetMech(int, int32_t) {}
@@ -190,7 +198,7 @@ class Controller
 #ifdef PPUC_VPX_SCOREBOARD
   ScoreboardPainter m_scoreboard;
 #endif
-  int32_t m_solMask = 0;
+  int32_t m_solMask[2] = {0, 0};
   string m_splash;
   string m_b2sName;
   string m_tableName;

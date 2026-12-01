@@ -170,6 +170,11 @@ before the plugin depends on it. The PinMAME engine path stays in `ppuc.cpp`.
 - The runtime ticks on a plugin thread. Switch writes come in from the script
   thread through a queue. Coil, lamp and GI states go out as state
   tables plus change lists, the way PinMAME's `Changed*` works.
+- **Modulated outputs.** A table with `UseVPMModSol` makes core.vbs set
+  `Controller.SolMask(2)` and divide every value by 255. The plugin answers
+  as PinMAME does: mode 1 reports solenoids as 0/255, mode 2 also lamps as
+  0/255 and GI levels 0-8 as 0-255. Without it such a table (Terminator 2,
+  `UseVPMModSol = 2`) never sees a coil switch on.
 - **Flippers.** On a machine the io-boards fire flippers, slings and jets.
   In VPX the table's physics fires slings and jets, and a WPC table flips
   its flippers itself: with `UseSolenoids = 2`, `WPC.VBS`'s fast flips

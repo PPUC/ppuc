@@ -373,6 +373,35 @@ TEST_CASE("a side-load file maps table switches to the game's")
   }
 }
 
+TEST_CASE("modulated outputs: a table with UseVPMModSol gets solenoids, lamps and GI as 0-255")
+{
+  Harness h;
+  h.Start();
+  h.game.DriveSolenoid(4, 1);
+  h.game.DriveSolenoid(4, 0);
+  h.game.SetLamp(11, 1);
+  auto sol = h.game.TakeChangedSolenoids();
+  CHECK(Harness::Has(sol, 4, 1));
+  CHECK(Harness::Has(sol, 4, 0));
+  CHECK(Harness::Has(h.game.TakeChangedLamps(), 11, 1));
+
+  h.game.SetOutputMode(1);  // modulated solenoids
+  h.game.DriveSolenoid(4, 1);
+  h.game.DriveSolenoid(4, 0);
+  h.game.SetLamp(11, 0);
+  sol = h.game.TakeChangedSolenoids();
+  CHECK(Harness::Has(sol, 4, 255));
+  CHECK(Harness::Has(sol, 4, 0));
+  CHECK(Harness::Has(h.game.TakeChangedLamps(), 11, 0));
+
+  h.game.SetOutputMode(2);  // physical outputs
+  h.game.SetLamp(11, 1);
+  CHECK(Harness::Has(h.game.TakeChangedLamps(), 11, 255));
+  h.game.DriveSolenoid(3, 1);
+  CHECK(Harness::Has(h.game.TakeChangedSolenoids(), 3, 255));
+  CHECK(h.game.GetSolenoid(3));
+}
+
 TEST_CASE("a mapped table switch reaches the game under the game's number")
 {
   Harness h;
@@ -506,3 +535,4 @@ TEST_CASE("without a media sink the rules' sound commands report failure")
   h.Start();
   h.Advance(1);
 }
+

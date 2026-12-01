@@ -427,6 +427,10 @@ std::vector<VpxGameController::Change> VpxGameController::TakeChangedLamps()
   std::lock_guard<std::mutex> lock(m_outputMutex);
   std::vector<Change> out;
   out.swap(m_lamps.changes);
+  if (m_outputMode >= 2)
+  {
+    for (auto& change : out) change.value = change.value != 0 ? 255 : 0;
+  }
   return out;
 }
 
@@ -435,6 +439,10 @@ std::vector<VpxGameController::Change> VpxGameController::TakeChangedSolenoids()
   std::lock_guard<std::mutex> lock(m_outputMutex);
   std::vector<Change> out;
   out.swap(m_solenoids.changes);
+  if (m_outputMode >= 1)
+  {
+    for (auto& change : out) change.value = change.value != 0 ? 255 : 0;
+  }
   return out;
 }
 
@@ -443,6 +451,10 @@ std::vector<VpxGameController::Change> VpxGameController::TakeChangedGIStrings()
   std::lock_guard<std::mutex> lock(m_outputMutex);
   std::vector<Change> out;
   out.swap(m_gi.changes);
+  if (m_outputMode >= 2)
+  {
+    for (auto& change : out) change.value = change.value * 255 / 8;  // WPC's 8 levels
+  }
   return out;
 }
 

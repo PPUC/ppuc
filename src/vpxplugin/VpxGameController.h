@@ -100,6 +100,13 @@ class VpxGameController final : public ScriptRuntimeHost
   // Everything that changed since the last call, in order. A lamp or coil that
   // went on and off again in between is in the list twice, so a short pulse is
   // not lost between two polls of the table.
+  // How the table wants output values (core.vbs sets Controller.SolMask(2)
+  // from the table's UseVPMModSol): 0 on/off (lamps and solenoids 0/1, GI
+  // levels 0-8); 1 modulated solenoids (solenoids 0/255); 2 physical outputs
+  // (solenoids and lamps 0/255, GI 0-255). core.vbs divides by 255 then, so a
+  // 1 would never count as on.
+  void SetOutputMode(int mode) { m_outputMode = mode; }
+  int OutputMode() const { return m_outputMode; }
   std::vector<Change> TakeChangedLamps();
   std::vector<Change> TakeChangedSolenoids();
   std::vector<Change> TakeChangedGIStrings();
@@ -232,6 +239,7 @@ class VpxGameController final : public ScriptRuntimeHost
   std::vector<std::pair<int, bool>> m_switchQueue;
   std::map<int, bool> m_switches;
   std::map<int, int> m_switchMap;  // table number -> game number
+  std::atomic<int> m_outputMode{0};
 
   // Mutable: InterceptorOutputs::Sink drives through const methods.
   mutable std::mutex m_outputMutex;
