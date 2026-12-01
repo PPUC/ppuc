@@ -25,6 +25,9 @@ kit = kit or {}
 -- pass); ppuc's single canStartGame / canAddPlayer handlers run them.
 kit.startChecks = kit.startChecks or {}
 kit.addPlayerChecks = kit.addPlayerChecks or {}
+-- Before the next ball (kit.bonusDone): functions(done) that may hold it
+-- back; one that returns true calls done() itself later (a buy-in offer).
+kit.beforeNextBall = kit.beforeNextBall or {}
 
 function kit.log(fmt, ...)
   print("[kit] " .. string.format(fmt, ...))

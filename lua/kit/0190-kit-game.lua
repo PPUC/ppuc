@@ -64,8 +64,17 @@ function ppuc.canAddPlayer(nextPlayer)
 end
 
 -- The bonus count must reach ppuc.game.bonusDone(). A game that counts a
--- bonus sets kit.bonusHandled = true and calls it when done.
+-- bonus sets kit.bonusHandled = true and calls kit.bonusDone() when done:
+-- what wants to come before the next ball (kit.beforeNextBall, a buy-in
+-- offer) has its turn first.
 kit.bonusHandled = false
+function kit.bonusDone()
+  local function done() if ppuc.game then ppuc.game.bonusDone() end end
+  for _, hook in ipairs(kit.beforeNextBall) do
+    if hook(done) then return end
+  end
+  done()
+end
 kit.on("bonusCount", function()
-  if not kit.bonusHandled and ppuc.game then ppuc.game.bonusDone() end
+  if not kit.bonusHandled then kit.bonusDone() end
 end)

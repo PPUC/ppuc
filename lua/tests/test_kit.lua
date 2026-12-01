@@ -746,6 +746,35 @@ test("high scores: off until a game configures them; entry, table, reset", funct
   eq(k.setting("high_score_reset"), false, "the setting back off")
 end)
 
+test("buy-in: offered after the last ball, a shoot-again with its ball save; next ball otherwise", function()
+  local s = kitSim([[
+    kit.settings.define{{"balls_per_game", 3}, {"buy_extra_ball", true}, {"buy_in_count", 1}}
+    saves = {}
+    kit.buyIn.config{button = 23, armBallSave = function(sec) saves[#saves + 1] = sec end,
+                     texts = {price = {en = "a promise"}}}
+  ]])
+  local k = s.env.kit
+  local values = {}
+  s.env.ppuc.scoreboardSet = function(name, value) values[name] = value end
+  s:startGame()
+  s.bonusDone = false
+  k.bonusDone()
+  assert(s.bonusDone, "ball 1: on at once")
+  s.game.ball, s.bonusDone = 3, false
+  k.bonusDone()
+  assert(not s.bonusDone, "the last ball: the offer first")
+  eq(values.tip_title, "BUY EXTRA BALL?  Press Buy-In  (10)", "offered")
+  eq(values.tip, "a promise", "the price")
+  s:switch(23)
+  eq(s.game.extraBalls, 1, "a shoot-again")
+  assert(s.bonusDone, "and on")
+  s:call("onExtraBall", 1)
+  eq(s.env.saves[1], 20, "its ball save")
+  s.game.extraBalls, s.bonusDone = 0, false
+  k.bonusDone()
+  assert(s.bonusDone, "one per game: no second offer")
+end)
+
 for _, t in ipairs(tests) do
   local ok, err = pcall(t[2])
   print((ok and "ok   " or "FAIL ") .. t[1] .. (ok and "" or ("\n     " .. tostring(err))))
