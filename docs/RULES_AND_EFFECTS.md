@@ -102,6 +102,7 @@ ppuc.blinkLamp(number, onMs, offMs)
 ppuc.stopBlinkLamp(number)
 ppuc.ballSave(durationMs)
 ppuc.setGiProgram(string, colors, effect, periodMs)
+ppuc.setLampColor(number, color)
 ```
 
 `ppuc.setCoil(number, true)` holds a coil on until `ppuc.setCoil(number,
@@ -115,7 +116,8 @@ its configuration allows.
 
 `ppuc.ballSave` works under both engines: ball save lives in the switch path
 ahead of the engine, not inside it. So do `ppuc.setGiProgram`, see
-[GI Colors](#gi-colors), and `ppuc.soundCommand`, see
+[GI Colors](#gi-colors), `ppuc.setLampColor`, see [Lamp Colors](#lamp-colors),
+and `ppuc.soundCommand`, see
 [AltSound Commands](#altsound-commands). Under `engine: script` a further
 `ppuc.game.*` and `ppuc.dmd.*` API is available; see [`EM_GAMES.md`](EM_GAMES.md).
 
@@ -483,6 +485,53 @@ and sends it again after a bus resync. A GI string is meant to be wired as one
 LED segment on one board. Every LED assigned to the string takes the color
 wherever it is, since the frame goes to all boards, but a fade split across two
 boards runs on two clocks and is only roughly in step.
+
+## Lamp Colors
+
+An insert lit by an RGB LED (a lamp under `ledStripes[].lamps`) can take
+another color than the one its LED is configured with, for as long as a rule
+wants:
+
+```lua
+ppuc.setLampColor(number, color)
+```
+
+- `number`: the lamp matrix number, `1`-`255`.
+- `color`: `"RRGGBB"` (a leading `#` is fine, a number like `0xFF0000` too).
+  `nil`, `""` or no color puts back the color the LEDs are configured with, and
+  so does the configured color itself.
+
+The color is separate from the lamp's state: the ROM, the game or
+`ppuc.blinkLamp` switch it on and off as before, and it blinks in its color.
+The boards keep the color while the lamp is off, so set it before or after
+switching the lamp on, whichever reads better.
+
+```lua
+-- Contraband: blinks white while lit...
+ppuc.setLampColor(48, "FFFFFF")
+ppuc.blinkLamp(48, 250, 250)
+-- ...and is red or green while Collect the Bounty's selection runs.
+ppuc.setLampColor(48, red and "FF0000" or "00FF00")
+...
+ppuc.setLampColor(48, nil)
+```
+
+Returns `true` when the boards will show it, `false` when they cannot: the lamp
+has no LED, there are no IO boards, or a board runs firmware older than 0.5.11
+(logged once). A lamp number or color it cannot take is an error naming the
+line.
+
+What it costs: one 15-byte frame per change of color, not per call (the same
+color again sends nothing), and again after a bus resync. Changes go out one
+lamp per output cycle, so even a show that recolors many inserts at once delays
+the next output frame, and the switch poll behind it, by at most 0.6 ms. A
+color that toggles every few hundred milliseconds is noise on the bus.
+
+In VPX the table shows it only if its script asks: the plugin's controller
+answers `Controller.ChangedLampColors` (lamp, color pairs since the last call)
+and `Controller.LampColor(number)`, as VBScript's `RGB(r, g, b)` makes a color,
+or `-1` for the table's own. Trinity's table sets its light's `Color` and
+`ColorFull` from them (`tools/vpx_art.py`).
 
 ## Board Effect Triggers
 

@@ -51,6 +51,10 @@ class LuaRulesEngine
   // it, which the script gets back.
   using GiProgramCallback = std::function<bool(int string, const std::vector<uint32_t>& colors,
                                                const std::string& effect, uint16_t periodMs)>;
+  // The color of a lamp's LEDs, from ppuc.setLampColor: rgb 0xRRGGBB, or
+  // (configured) the color they are configured with. The lamp is 1-255.
+  // Returns whether the boards will show it, which the script gets back.
+  using LampColorCallback = std::function<bool(int lamp, bool configured, uint32_t rgb)>;
 
   // Source of the millisecond timestamp used for named-state expiry, trigger
   // history windows, onlyOnceEvery and ppuc.after scheduling. Defaults to a
@@ -89,6 +93,7 @@ class LuaRulesEngine
   void SetSoundCommandCallback(SoundCommandCallback callback);
   void SetActionCallback(ActionCallback callback);
   void SetGiProgramCallback(GiProgramCallback callback);
+  void SetLampColorCallback(LampColorCallback callback);
   // Overrides the clock. Passing an empty function restores the default.
   void SetClock(ClockFn clock);
   void SetSwitchGroups(const std::unordered_map<std::string, std::vector<uint16_t>>& switchGroups);
@@ -248,6 +253,7 @@ class LuaRulesEngine
   static int LuaStopBlinkLamp(lua_State* L);
   static int LuaBallSave(lua_State* L);
   static int LuaSetGiProgram(lua_State* L);
+  static int LuaSetLampColor(lua_State* L);
   static int LuaDefineAdjustment(lua_State* L);
   static int LuaAdjustment(lua_State* L);
   static int LuaNvGet(lua_State* L);
@@ -277,6 +283,7 @@ class LuaRulesEngine
   SoundCommandCallback m_soundCommandCallback;
   ActionCallback m_actionCallback;
   GiProgramCallback m_giProgramCallback;
+  LampColorCallback m_lampColorCallback;
   ClockFn m_clock;
   uint8_t m_currentBall = 0;
   uint8_t m_currentPlayer = 0;

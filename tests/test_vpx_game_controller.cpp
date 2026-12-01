@@ -206,6 +206,39 @@ TEST_CASE("the table reads which coils' fast-flip the rules switched off")
   CHECK(h.game.GetFastFlip(11));
 }
 
+TEST_CASE("the table reads the colors the rules gave its inserts")
+{
+  // How Trinity's Contraband turns red and green in VPX.
+  Harness h;
+  h.Start();
+  CHECK(h.game.GetLampColor(48) == VpxGameController::kLampColorConfigured);
+  CHECK(h.game.TakeChangedLampColors().empty());
+
+  CHECK(h.game.SetLampColor(48, false, 0xFF0000));
+  // VBScript's RGB(255, 0, 0): red in the low byte.
+  CHECK(h.game.GetLampColor(48) == 0x0000FF);
+  h.game.SetLampColor(48, false, 0x00FF00);
+  h.game.SetLampColor(48, false, 0x102030);
+  // Only the latest color of a lamp, once.
+  auto changes = h.game.TakeChangedLampColors();
+  REQUIRE(changes.size() == 1);
+  CHECK(changes[0].number == 48);
+  CHECK(changes[0].value == 0x302010);
+  CHECK(h.game.TakeChangedLampColors().empty());
+
+  // The same color again is no change; the configured one is.
+  h.game.SetLampColor(48, false, 0x102030);
+  CHECK(h.game.TakeChangedLampColors().empty());
+  h.game.SetLampColor(48, true, 0);
+  changes = h.game.TakeChangedLampColors();
+  REQUIRE(changes.size() == 1);
+  CHECK(changes[0].value == VpxGameController::kLampColorConfigured);
+  CHECK(h.game.GetLampColor(48) == VpxGameController::kLampColorConfigured);
+  // Configured where nothing was set changes nothing.
+  h.game.SetLampColor(47, true, 0);
+  CHECK(h.game.TakeChangedLampColors().empty());
+}
+
 TEST_CASE("DMD frames arrive as linear luminance with a growing id")
 {
   Harness h;

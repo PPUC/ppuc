@@ -10403,6 +10403,28 @@ int main(int argc, char** argv)
           }
           return pPpuc->SetGiColorProgram(string, colors, static_cast<uint8_t>(code), periodMs);
         });
+    // An RGB insert's color, under either engine: the boards keep it for the
+    // lamp's LEDs, libppuc sends it once per change.
+    pLuaRulesEngine->SetLampColorCallback(
+        [](int lamp, bool configured, uint32_t rgb) -> bool
+        {
+          if (opt_debug || opt_debug_effects)
+          {
+            if (configured)
+            {
+              printf("[%10.3f] Lamp color: lamp=%d configured\n", DebugTimestampMs(), lamp);
+            }
+            else
+            {
+              printf("[%10.3f] Lamp color: lamp=%d rgb=%06X\n", DebugTimestampMs(), lamp, static_cast<unsigned>(rgb));
+            }
+          }
+          if (pPpuc == nullptr)
+          {
+            return false;
+          }
+          return configured ? pPpuc->ResetLampColor(lamp) : pPpuc->SetLampColor(lamp, rgb);
+        });
     pLuaRulesEngine->SetTriggerCallback(
         [](const char source, const uint16_t id, const uint8_t value)
         {

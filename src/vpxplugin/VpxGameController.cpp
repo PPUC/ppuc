@@ -159,6 +159,13 @@ bool VpxGameController::StartRuntime(std::string* error, std::function<uint64_t(
     m_gameOnRaw = 0;
     m_tiltInhibit = false;
     m_fastFlipOff.clear();
+    // A new game starts with every insert in its own color: the table puts
+    // back what the last one changed.
+    for (const auto& [lamp, color] : m_lampColors)
+    {
+      m_lampColorsChanged.insert(lamp);
+    }
+    m_lampColors.clear();
   }
   m_reportedFatal = false;
 
@@ -420,6 +427,53 @@ void VpxGameController::SetGi(int string, uint8_t level)
 {
   std::lock_guard<std::mutex> lock(m_outputMutex);
   m_gi.Set(string - 1, level > 8 ? 8 : level);
+}
+
+int VpxGameController::GetLampColor(int number) const
+{
+  std::lock_guard<std::mutex> lock(m_outputMutex);
+  const auto it = m_lampColors.find(number);
+  return it == m_lampColors.end() ? kLampColorConfigured : it->second;
+}
+
+std::vector<VpxGameController::Change> VpxGameController::TakeChangedLampColors()
+{
+  std::lock_guard<std::mutex> lock(m_outputMutex);
+  std::vector<Change> out;
+  out.reserve(m_lampColorsChanged.size());
+  for (int lamp : m_lampColorsChanged)
+  {
+    const auto it = m_lampColors.find(lamp);
+    out.push_back({lamp, it == m_lampColors.end() ? kLampColorConfigured : it->second});
+  }
+  m_lampColorsChanged.clear();
+  return out;
+}
+
+bool VpxGameController::SetLampColor(int lamp, bool configured, uint32_t rgb)
+{
+  // 0xRRGGBB to VBScript's RGB(): red in the low byte.
+  const int color = static_cast<int>(((rgb >> 16) & 0xFF) | (rgb & 0xFF00) | ((rgb & 0xFF) << 16));
+  std::lock_guard<std::mutex> lock(m_outputMutex);
+  const auto it = m_lampColors.find(lamp);
+  if (configured)
+  {
+    if (it == m_lampColors.end())
+    {
+      return true;
+    }
+    m_lampColors.erase(it);
+  }
+  else
+  {
+    if (it != m_lampColors.end() && it->second == color)
+    {
+      return true;
+    }
+    m_lampColors[lamp] = color;
+  }
+  m_lampColorsChanged.insert(lamp);
+  return true;
 }
 
 bool VpxGameController::GetFastFlip(int coil) const

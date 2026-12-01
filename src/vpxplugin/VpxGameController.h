@@ -78,12 +78,22 @@ class VpxGameController final : public ScriptRuntimeHost
   bool GetLamp(int number) const;
   bool GetSolenoid(int number) const;
   int GetGIString(int number) const;  // 0..8
+  // The color the rules gave a lamp's LEDs (ppuc.setLampColor), as VBScript's
+  // RGB(r, g, b) makes it, so the table's script can assign it to a light's
+  // Color; kLampColorConfigured while it has its own. On the machine the
+  // boards paint the insert's LEDs; in VPX the table's script has to read it
+  // (Trinity: tools/vpx_art.py).
+  static constexpr int kLampColorConfigured = -1;
+  int GetLampColor(int number) const;
   // Everything that changed since the last call, in order. A lamp or coil that
   // went on and off again in between is in the list twice, so a short pulse is
   // not lost between two polls of the table.
   std::vector<Change> TakeChangedLamps();
   std::vector<Change> TakeChangedSolenoids();
   std::vector<Change> TakeChangedGIStrings();
+  // Lamps whose color changed, with GetLampColor()'s value; only the latest
+  // per lamp.
+  std::vector<Change> TakeChangedLampColors();
 
   // ---- The DMD ----------------------------------------------------------
   int DmdWidth() const { return m_dmdWidth; }
@@ -148,6 +158,7 @@ class VpxGameController final : public ScriptRuntimeHost
   void SetGi(int string, uint8_t level) override;
   void SetTiltInhibit(int number, uint8_t state) override;
   void SetFastFlip(int coil, uint8_t enabled) override;
+  bool SetLampColor(int lamp, bool configured, uint32_t rgb) override;
   void OnDmdFrame(const uint8_t* data, int depth, int width, int height) override;
   bool PlaySound(const std::string& path) override;
   void Speak(const std::string& text) override;
@@ -207,6 +218,10 @@ class VpxGameController final : public ScriptRuntimeHost
   mutable bool m_tiltInhibit = false;
   // The coils whose fast-flip the rules switched off, see GetFastFlip.
   std::set<int> m_fastFlipOff;
+  // Lamps with a color of their own, see GetLampColor; and the ones whose
+  // color changed since the table last asked.
+  std::map<int, int> m_lampColors;
+  std::set<int> m_lampColorsChanged;
 
   int m_dmdWidth = 128;
   int m_dmdHeight = 32;

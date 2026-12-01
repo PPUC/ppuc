@@ -130,6 +130,12 @@ void LuaRulesEngine::SetGiProgramCallback(GiProgramCallback callback)
   m_giProgramCallback = std::move(callback);
 }
 
+void LuaRulesEngine::SetLampColorCallback(LampColorCallback callback)
+{
+  std::lock_guard<std::recursive_mutex> lock(m_mutex);
+  m_lampColorCallback = std::move(callback);
+}
+
 void LuaRulesEngine::SetSerumSceneCallback(SerumSceneCallback callback)
 {
   std::lock_guard<std::recursive_mutex> lock(m_mutex);
@@ -239,6 +245,7 @@ void LuaRulesEngine::RegisterApi()
   SetPpucFunction(m_lua, this, "isButtonSwitch", LuaIsButtonSwitch);
   SetPpucFunction(m_lua, this, "holdBallSearch", LuaHoldBallSearch);
   SetPpucFunction(m_lua, this, "setGiProgram", LuaSetGiProgram);
+  SetPpucFunction(m_lua, this, "setLampColor", LuaSetLampColor);
   SetPpucFunction(m_lua, this, "defineAdjustment", LuaDefineAdjustment);
   SetPpucFunction(m_lua, this, "adjustment", LuaAdjustment);
   SetPpucFunction(m_lua, this, "nvGet", LuaNvGet);
@@ -1095,15 +1102,16 @@ int LuaRulesEngine::LuaEffectTrigger(lua_State* L)
 
 namespace
 {
-// "RRGGBB" or "#RRGGBB", or a number 0xRRGGBB.
-uint32_t CheckGiColor(lua_State* L, int index)
+// "RRGGBB" or "#RRGGBB", or a number 0xRRGGBB. `function` names the call in
+// an error.
+uint32_t CheckColor(lua_State* L, int index, const char* function)
 {
   if (lua_type(L, index) == LUA_TNUMBER)
   {
     const lua_Integer value = luaL_checkinteger(L, index);
     if (value < 0 || value > 0xFFFFFF)
     {
-      luaL_error(L, "ppuc.setGiProgram: color %d is not 0xRRGGBB", static_cast<int>(value));
+      luaL_error(L, "%s: color %d is not 0xRRGGBB", function, static_cast<int>(value));
     }
     return static_cast<uint32_t>(value);
   }
@@ -1127,10 +1135,12 @@ uint32_t CheckGiColor(lua_State* L, int index)
   }
   if (!ok)
   {
-    luaL_error(L, "ppuc.setGiProgram: color '%s' is not RRGGBB", text);
+    luaL_error(L, "%s: color '%s' is not RRGGBB", function, text);
   }
   return color;
 }
+
+uint32_t CheckGiColor(lua_State* L, int index) { return CheckColor(L, index, "ppuc.setGiProgram"); }
 }  // namespace
 
 // ppuc.setGiProgram(string, colors, effect, periodMs) -- the color of a GI
@@ -1184,6 +1194,36 @@ int LuaRulesEngine::LuaSetGiProgram(lua_State* L)
   if (engine->m_giProgramCallback)
   {
     accepted = engine->m_giProgramCallback(static_cast<int>(string), colors, effect, static_cast<uint16_t>(period));
+  }
+  lua_pushboolean(L, accepted ? 1 : 0);
+  return 1;
+}
+
+// ppuc.setLampColor(lamp, color) -- the color of a lamp's LEDs (an RGB insert):
+// "RRGGBB" (a leading # is fine, or a number 0xRRGGBB); nil or "" puts back
+// the color they are configured with. The lamp's state is still the lamp's
+// (ppuc.blinkLamp, the ROM or the game), so it blinks in the color. Sent to the boards once per
+// change. Returns false when they cannot show it (no LED for the lamp, no
+// boards, or firmware before 0.5.11).
+int LuaRulesEngine::LuaSetLampColor(lua_State* L)
+{
+  auto* engine = FromLua(L);
+  const lua_Integer lamp = luaL_checkinteger(L, 1);
+  if (lamp < 1 || lamp > 255)
+  {
+    return luaL_error(L, "ppuc.setLampColor: lamp %d is not 1-255", static_cast<int>(lamp));
+  }
+  bool configured = lua_isnoneornil(L, 2);
+  if (!configured && lua_type(L, 2) == LUA_TSTRING && lua_rawlen(L, 2) == 0)
+  {
+    configured = true;
+  }
+  const uint32_t rgb = configured ? 0 : CheckColor(L, 2, "ppuc.setLampColor");
+
+  bool accepted = false;
+  if (engine->m_lampColorCallback)
+  {
+    accepted = engine->m_lampColorCallback(static_cast<int>(lamp), configured, rgb);
   }
   lua_pushboolean(L, accepted ? 1 : 0);
   return 1;

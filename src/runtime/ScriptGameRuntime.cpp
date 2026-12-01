@@ -152,6 +152,8 @@ void ScriptGameRuntime::ConfigureRules()
   m_rules->SetGiProgramCallback(
       [host](int string, const std::vector<uint32_t>& colors, const std::string& effect, uint16_t periodMs)
       { return host->SetGiProgram(string, colors, effect, periodMs); });
+  m_rules->SetLampColorCallback([host](int lamp, bool configured, uint32_t rgb)
+                                { return host->SetLampColor(lamp, configured, rgb); });
   m_rules->SetTriggerCallback([host](char source, uint16_t id, uint8_t value) { host->Trigger(source, id, value); });
   m_rules->SetSerumSceneCallback([host](uint16_t id) { host->SerumScene(id); });
   m_rules->SetSoundCommandCallback([host](int board, uint32_t cmd) { return host->SoundCommand(board, cmd); });

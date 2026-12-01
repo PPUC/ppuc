@@ -52,6 +52,9 @@ class ScriptRuntimeHost : public InterceptorOutputs::Sink
   {
     return false;
   }
+  // The color of a lamp's LEDs (ppuc.setLampColor): rgb 0xRRGGBB, or the
+  // configured one. A host whose lamps have no color ignores it.
+  virtual bool SetLampColor(int /*lamp*/, bool /*configured*/, uint32_t /*rgb*/) { return false; }
   // A PUP/B2S trigger, or ('F') a board effect.
   virtual void Trigger(char /*source*/, uint16_t /*id*/, uint8_t /*value*/) {}
   virtual void SerumScene(uint16_t /*id*/) {}

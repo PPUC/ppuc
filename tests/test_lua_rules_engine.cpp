@@ -430,6 +430,85 @@ TEST_CASE("a GI program the boards cannot take is an error naming the line") {
   }
 }
 
+TEST_CASE("a rule sets a lamp's color and puts the configured one back") {
+  RulesHarness harness(R"LUA(
+results = {}
+function ppuc.onSwitchChanged(number, state)
+  if number == 1 then
+    results[#results + 1] = ppuc.setLampColor(48, "FF0000")
+  elseif number == 2 then
+    results[#results + 1] = ppuc.setLampColor(48, "#00ff80")
+  elseif number == 3 then
+    results[#results + 1] = ppuc.setLampColor(48, 0x0000FF)
+  elseif number == 4 then
+    results[#results + 1] = ppuc.setLampColor(48, nil)
+  elseif number == 5 then
+    results[#results + 1] = ppuc.setLampColor(48, "")
+  elseif number == 6 then
+    results[#results + 1] = ppuc.setLampColor(48)
+  elseif number == 7 then
+    if results[1] ~= true or results[6] ~= false then
+      error("setLampColor did not return what the boards answered")
+    end
+  end
+end
+)LUA");
+  struct Recorded {
+    int lamp;
+    bool configured;
+    uint32_t rgb;
+  };
+  std::vector<Recorded> colors;
+  bool accept = true;
+  harness.engine().SetLampColorCallback([&](int lamp, bool configured, uint32_t rgb) {
+    colors.push_back(Recorded{lamp, configured, rgb});
+    return accept;
+  });
+  harness.LoadOrFail();
+
+  for (uint16_t sw = 1; sw <= 5; ++sw) {
+    harness.engine().ProcessSwitchState(sw, 1);
+  }
+  accept = false;
+  harness.engine().ProcessSwitchState(6, 1);
+
+  REQUIRE(colors.size() == 6);
+  CHECK(colors[0].lamp == 48);
+  CHECK_FALSE(colors[0].configured);
+  CHECK(colors[0].rgb == 0xFF0000);
+  CHECK(colors[1].rgb == 0x00FF80);
+  CHECK(colors[2].rgb == 0x0000FF);
+  // nil, "" and no color at all: the configured color.
+  CHECK(colors[3].configured);
+  CHECK(colors[4].configured);
+  CHECK(colors[5].configured);
+
+  harness.engine().ProcessSwitchState(7, 1);
+  CHECK_FALSE(harness.engine().HasFatalError());
+}
+
+TEST_CASE("a lamp color the boards cannot take is an error naming the line") {
+  for (const char* call : {
+           "ppuc.setLampColor(0, 'FF0000')",
+           "ppuc.setLampColor(256, 'FF0000')",
+           "ppuc.setLampColor(48, 'FF00')",
+           "ppuc.setLampColor(48, 'red')",
+           "ppuc.setLampColor(48, 0x1000000)",
+       }) {
+    RulesHarness harness(call);
+    const std::string error = harness.Load();
+    CAPTURE(call);
+    CHECK(error.find("ppuc.setLampColor") != std::string::npos);
+  }
+}
+
+TEST_CASE("without boards to send it to, a lamp color is not shown") {
+  RulesHarness harness(R"LUA(
+if ppuc.setLampColor(48, "FF0000") then error("shown without boards") end
+)LUA");
+  harness.LoadOrFail();
+}
+
 TEST_CASE("without boards to send it to, a GI program is not shown") {
   RulesHarness harness(R"LUA(
 shown = ppuc.setGiProgram(1, "FF0000")

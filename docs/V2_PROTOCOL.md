@@ -328,6 +328,18 @@ A frame is `5 + 2 + 16 + 2 = 25` bytes (`kGiProgramFrameBytes`), 1.0 ms on the
 wire at 250000 baud. Encoded by `BuildGiProgramFrame()`, decoded by
 `ReadGiProgram()`, checked by `IsValidGiProgram()`.
 
+**`LampColor` body — 6 bytes**, behind the admin prefix of a `kAdminLampColor`
+
+| Offset | Size | Field |
+|---|---|---|
+| 0 | 2 | `lamp` — logical lamp number, big-endian |
+| 2 | 1 | flags: `0x01` `kLampColorConfigured` — back to the configured color |
+| 3 | 3 | R, G, B; zero with `kLampColorConfigured` |
+
+A frame is `5 + 2 + 6 + 2 = 15` bytes (`kLampColorFrameBytes`), 0.6 ms on the
+wire at 250000 baud. Encoded by `BuildLampColorFrame()`, decoded by
+`ReadLampColor()`.
+
 **`OutputPayload`**
 
 Coil bitmap, then lamp bitmap, then 3 GI bytes. Only
@@ -370,12 +382,14 @@ exists — that is exactly when the host needs to know what it is talking to.
 | `0x0B` | `kAdminDiagnosticsQuery` | host → board | 9 |
 | `0x0C` | `kAdminDiagnosticsReport` | board → host | 49 |
 | `0x0D` | `kAdminGiProgram` | host → boards, broadcast | 25 |
+| `0x0E` | `kAdminLampColor` | host → boards, broadcast | 15 |
 
-`kAdminGiProgram` is the exception to everything this section says about
-admin frames: it is runtime, not administration, and lives in the envelope only
-because the type nibble has no room. It is sent with `boardId` `kNoBoard` to
-every board, never answered, and gated on the session like a trigger. See
-[GI color programs](#gi-color-programs).
+`kAdminGiProgram` and `kAdminLampColor` are the exceptions to everything this
+section says about admin frames: they are runtime, not administration, and live
+in the envelope only because the type nibble has no room. They are sent with
+`boardId` `kNoBoard` to every board, never answered, and gated on the session
+like a trigger. See [GI color programs](#gi-color-programs) and
+[Lamp colors](#lamp-colors).
 
 The chunk frame at 271 bytes is by a wide margin the largest frame on this bus;
 the next largest is an output frame at maximum device counts, 50 bytes.
@@ -632,6 +646,28 @@ board that answered the version query runs 0.5.9 or later.
 A GI string is expected to be one LED segment on one board. The frame reaches
 every board, so LEDs of one string on two boards both follow it, but each board
 runs the fade on its own clock.
+
+### Lamp colors
+
+The output frame carries a lamp's state and nothing about its color, which the
+LED configuration fixes. A custom game changes an RGB insert's color for a
+while (Trinity's Contraband: white when lit, red and green while Collect the
+Bounty is selected). The host sends the color once per change as
+`kAdminLampColor` (since firmware 0.5.11); the board keeps it for every LED of
+the lamp, which shows it whenever the output frame has the lamp on, through
+heat-up and afterglow, and a lit LED is repainted at once. A blink stays in the
+output frame and costs nothing more. `kLampColorConfigured` puts the
+configured color back. On the board it reaches core 1 as the board-internal
+`CONFIG_TOPIC_LAMP_COLOR` (119).
+
+Host side (`libppuc`): `PPUC::SetLampColor()` / `ResetLampColor()` take a lamp
+with an LED in `ledStripes`; the one color all its LEDs are configured with
+counts as "configured". The run loop sends a changed lamp between the trigger
+events and the next output frame, **one lamp per pass**, so a burst of color
+changes never delays an output frame and its switch poll by more than 0.6 ms;
+after a session resync every lamp given a color since the boards restarted is
+sent again. As for GI programs, nothing is sent unless every board that
+answered the version query runs 0.5.11 or later.
 
 ### Switches, boards → host
 

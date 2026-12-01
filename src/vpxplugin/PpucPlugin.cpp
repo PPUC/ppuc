@@ -131,9 +131,13 @@ class Controller
   // PPUC's own: false while the rules have the coil's fast-flip off.
   bool GetFastFlip(int coil) const { return m_game.GetFastFlip(coil); }
   int32_t GetGIString(int number) const { return m_game.GetGIString(number); }
+  // PPUC's own: the color the rules gave a lamp's LEDs, as RGB(r, g, b), or -1
+  // while it has the table's own (ppuc.setLampColor).
+  int32_t GetLampColor(int number) const { return m_game.GetLampColor(number); }
   ChangeList GetChangedLamps() { return {m_game.TakeChangedLamps()}; }
   ChangeList GetChangedSolenoids() { return {m_game.TakeChangedSolenoids()}; }
   ChangeList GetChangedGIStrings() { return {m_game.TakeChangedGIStrings()}; }
+  ChangeList GetChangedLampColors() { return {m_game.TakeChangedLampColors()}; }
   int32_t GetSolMask(int) const { return m_solMask; }
   void SetSolMask(int, int32_t mask) { m_solMask = mask; }
   int32_t GetDip(int) const { return 0; }
@@ -289,10 +293,12 @@ PSC_PROP_R_ARRAY1(bool, Lamp, int)
 PSC_PROP_R_ARRAY1(bool, Solenoid, int)
 PSC_PROP_R_ARRAY1(bool, FastFlip, int)
 PSC_PROP_R_ARRAY1(int32, GIString, int)
+PSC_PROP_R_ARRAY1(int32, LampColor, int)
 PSC_PROP_RW_ARRAY1(int32, Dip, int)
 PSC_PROP_R_CHANGES(ChangedLamps)
 PSC_PROP_R_CHANGES(ChangedSolenoids)
 PSC_PROP_R_CHANGES(ChangedGIStrings)
+PSC_PROP_R_CHANGES(ChangedLampColors)
 PSC_PROP_R_ARRAY1(PPUC_Game, Games, string)
 // VPinMAME window options, accepted and ignored
 PSC_PROP_RW(bool, ShowTitle)

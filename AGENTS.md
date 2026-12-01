@@ -255,7 +255,7 @@ Capability groups (see `README.md` / `docs/RULES_AND_EFFECTS.md` for the full AP
   `stateActive`, `triggerHistory`, `triggerSequence`, `onlyOnceEvery`,
   `switchGroupState/Closing/Opening`
 - outputs: `pupTrigger`, `serumScene`, `soundCommand`, `speech`, `effectTrigger`, `pulseCoil`,
-  `blinkLamp`, `stopBlinkLamp`, `setGiProgram`
+  `blinkLamp`, `stopBlinkLamp`, `setGiProgram`, `setLampColor`
 - interceptor: `suppressSwitch`, `sendSwitchToCpu`
 - scheduling: `after(delayMs, fn)` — does not sleep inside the PinMAME loop; the
   callback runs from the normal rules update tick
@@ -274,6 +274,12 @@ answers AltSound's `PMPI_GET_MACHINE_STATE` with `[Game] AltSoundHardware`.
 `ppuc.setGiProgram(...)` (GI mode colors of custom games, under either engine)
 goes to `PPUC::SetGiColorProgram` in libppuc, which sends io-boards'
 `kAdminGiProgram` once per change; the boards render cycle and fade themselves.
+`ppuc.setLampColor(lamp, color)` (an RGB insert's color, under either engine)
+goes to `PPUC::SetLampColor` / `ResetLampColor`, sent as io-boards'
+`kAdminLampColor` once per change, one lamp per run-loop pass. In VPX the
+plugin's controller keeps it (`Controller.ChangedLampColors`,
+`Controller.LampColor(n)`, VBScript RGB order, -1 = the table's own) and the
+table's script has to apply it to its light.
 
 The original ROM still owns scoring, lamp logic, solenoid timing, switch matrix
 behavior, ball flow, and attract/game mode. Rules add presentation and extra
