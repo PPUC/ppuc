@@ -536,3 +536,79 @@ TEST_CASE("without a media sink the rules' sound commands report failure")
   h.Advance(1);
 }
 
+
+// ---- Custom mechs (cvpmMech) --------------------------------------------------
+
+#include "vpxplugin/VpxMechs.h"
+
+namespace
+{
+// T2's gun as its table sets it up: one solenoid (11), reverse at the ends,
+// non-linear, 240 steps over 240/60 s; home 33 at 0-5, mark 32 at 98-105.
+void AddT2Gun(VpxMechs& mechs, int number)
+{
+  mechs.Set(1, 11);
+  mechs.Set(2, 0);
+  mechs.Set(3, 240);
+  mechs.Set(4, 240);
+  mechs.Set(5, VpxMechs::kReverse | VpxMechs::kNonLinear);
+  mechs.Set(10, 33);
+  mechs.Set(11, 0);
+  mechs.Set(12, 5);
+  mechs.Set(20, 32);
+  mechs.Set(21, 98);
+  mechs.Set(22, 105);
+  mechs.Set(0, number);
+}
+}  // namespace
+
+TEST_CASE("a cvpmMech moves while its solenoid is on and sets its switches")
+{
+  VpxMechs mechs;
+  AddT2Gun(mechs, 1);
+  bool motor = false;
+  std::map<int, bool> sw;
+  auto update = [&](uint64_t ms) {
+    mechs.Update(ms, [&](int n) { return n == 11 && motor; }, [&](int n, bool c) { sw[n] = c; });
+  };
+  update(0);
+  CHECK(mechs.Get(1) == 0);
+  CHECK(sw[33]);   // home
+  CHECK_FALSE(sw[32]);
+
+  motor = true;
+  bool sawMark = false;
+  uint64_t t = 0;
+  for (; t < 4000; t += 10)
+  {
+    update(t);
+    sawMark |= sw[32];
+  }
+  CHECK(sawMark);            // the mark passed on the way out
+  CHECK_FALSE(sw[33]);       // and it left home
+  CHECK(mechs.Get(1) > 200); // near the far end after about 4 s
+  CHECK(mechs.Get(-1) > 0);  // moving
+
+  for (; t < 8100; t += 10) update(t);
+  CHECK(sw[33]);             // reversed and back home after about 8 s
+
+  motor = false;
+  const int pos = mechs.Get(1);
+  for (; t < 9000; t += 10) update(t);
+  CHECK(mechs.Get(1) == pos);  // stopped
+  CHECK(mechs.Get(-1) == 0);
+  CHECK(mechs.Get(2) == -1);   // no such mech
+}
+
+TEST_CASE("the controller moves a table's mech from the game's coil and the game sees its switches")
+{
+  Harness h;
+  AddT2Gun(h.game.Mechs(), 1);
+  h.Start();
+  h.Advance(100);
+  CHECK(h.game.GetSwitch(33));
+  h.game.DriveSolenoid(11, 1);
+  h.Advance(2500);
+  CHECK_FALSE(h.game.GetSwitch(33));
+  CHECK(h.game.Mechs().Get(1) > 0);
+}

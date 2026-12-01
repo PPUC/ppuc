@@ -160,8 +160,9 @@ class Controller
   }
   int32_t GetDip(int) const { return 0; }
   void SetDip(int, int32_t) {}
-  void SetMech(int, int32_t) {}
-  int32_t GetGetMech(int) const { return 0; }
+  // The table's custom mechs (core.vbs's cvpmMech), VpxMechs.h
+  void SetMech(int index, int32_t value) { m_game.Mechs().Set(index, value); }
+  int32_t GetGetMech(int number) const { return const_cast<Controller*>(this)->m_game.Mechs().Get(number); }
   Game* GetGames(const string& name) const { return new Game(name); }
 
   // Options of VPinMAME's own window and emulation, which a PPUC game does not

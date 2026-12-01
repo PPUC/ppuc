@@ -261,6 +261,7 @@ bool VpxGameController::Run(std::string* error)
 
 bool VpxGameController::RunWithoutThread(std::string* error, std::function<uint64_t()> clock)
 {
+  m_testClock = clock;
   return StartRuntime(error, std::move(clock));
 }
 
@@ -268,7 +269,16 @@ void VpxGameController::TickForTest()
 {
   DrainSwitches();
   m_runtime.Tick();
+  if (m_testClock) UpdateMechs(m_testClock());
   UpdateNotice(SteadyMs());
+}
+
+void VpxGameController::UpdateMechs(uint64_t nowMs)
+{
+  if (m_mechs.Empty()) return;
+  m_mechs.Update(
+      nowMs, [this](int number) { return GetSolenoid(number); },
+      [this](int number, bool closed) { SetSwitch(number, closed); });
 }
 
 // What the notice needs from the game, and its tone. HIGH POWER OFF in a game
@@ -335,6 +345,7 @@ void VpxGameController::ThreadMain()
     {
       DrainSwitches();
       m_runtime.Tick();
+      UpdateMechs(GameClockMs());
       UpdateNotice(SteadyMs());
       if (!m_reportedFatal && m_runtime.HasFatalError())
       {

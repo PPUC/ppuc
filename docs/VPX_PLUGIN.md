@@ -170,6 +170,14 @@ before the plugin depends on it. The PinMAME engine path stays in `ppuc.cpp`.
 - The runtime ticks on a plugin thread. Switch writes come in from the script
   thread through a queue. Coil, lamp and GI states go out as state
   tables plus change lists, the way PinMAME's `Changed*` works.
+- **Custom mechs.** A table's `cvpmMech` (core.vbs) is emulated by the
+  controller, not the table: `Controller.Mech(...)` sets it up,
+  `GetMech(n)` / `GetMech(-n)` read position and speed, and the
+  controller opens and closes its switches. `VpxMechs` does this on the
+  game thread with PinMAME's mech model (src/wpc/mech.h: 60 updates a
+  second, acceleration, circular / stop / reverse, non-linear), so
+  Terminator 2's gun (coil 11, home 33, mark 32) moves. Dirty Harry's
+  table moves its gun in its own script and needs none of it.
 - **Modulated outputs.** A table with `UseVPMModSol` makes core.vbs set
   `Controller.SolMask(2)` and divide every value by 255. The plugin answers
   as PinMAME does: mode 1 reports solenoids as 0/255, mode 2 also lamps as
