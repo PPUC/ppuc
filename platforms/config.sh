@@ -11,6 +11,7 @@ SDL_MIXER_SHA=72a81869b45e249e8e67102db4e98dd2441f05a1
 FLITE_SHA=6c9f20dc915b17f5619340069889db0aa007fcdc
 ESPEAK_NG_SHA=1.52.0
 LUA_VERSION=5.5.1
+MINIZ_VERSION=3.0.2
 PINMAME_SHA=7b65e89165430a5cd7fc6b4bf731808dba852fbc
 PINMAME_NVRAM_MAPS_SHA=eba90209c329acaaa129ad8077ef63d8d0c43958
 LIBPPUC_SHA=dbe1362da574a1630039bfcddb0639029eeeb181
@@ -179,6 +180,36 @@ ppuc_stage_lua_source() {
    cp -a lua/lua/src/*.h ../third-party/include/lua/
    cp -a lua/lua/src/*.h ../third-party/lua-src/
    cp -a lua/lua/src/*.c ../third-party/lua-src/
+}
+
+# miniz, for the game packages (src/GamePackage.cpp): a .ppuc project file or a
+# zipped game folder given to --game. The tagged sources, compiled into the
+# executables as Lua is.
+ppuc_stage_miniz_source() {
+   local expected="${MINIZ_VERSION}"
+   local found
+
+   found="$([ -f miniz/cache.txt ] && cat miniz/cache.txt || echo "")"
+   if [ "${expected}" != "${found}" ] || [ ! -f miniz/miniz/miniz_zip.c ]; then
+      echo "Preparing miniz. Expected: ${expected}, Found: ${found}"
+
+      rm -rf miniz
+      mkdir miniz
+      cd miniz
+
+      prepare_dependency_source miniz "${MINIZ_VERSION}" "https://github.com/richgel999/miniz/archive/refs/tags/${MINIZ_VERSION}.tar.gz" MINIZ_SOURCE_DIR
+      echo "${expected}" > cache.txt
+
+      cd ..
+   fi
+
+   mkdir -p ../third-party/miniz-src
+   # -a keeps the timestamps, so an unchanged miniz is not compiled again.
+   cp -a miniz/miniz/miniz*.c miniz/miniz/miniz*.h ../third-party/miniz-src/
+   # miniz's own CMake generates miniz_export.h; compiled in, nothing is exported.
+   if [ ! -f ../third-party/miniz-src/miniz_export.h ]; then
+      printf '#pragma once\n#define MINIZ_EXPORT\n' > ../third-party/miniz-src/miniz_export.h
+   fi
 }
 
 # A deployment target is the OLDEST macOS a binary will run on, so it must never

@@ -7,6 +7,8 @@
 #include <initializer_list>
 #include <system_error>
 
+#include "GamePackage.h"
+
 namespace fs = std::filesystem;
 
 namespace menugames
@@ -514,12 +516,34 @@ std::vector<GameFolder> ScanGamesDirectory(const fs::path& gamesDir, std::vector
        it.increment(ec))
   {
     std::error_code typeError;
-    if (!it->is_directory(typeError))
+    const std::string name = it->path().filename().string();
+    if (name.empty() || name[0] == '.')
     {
       continue;
     }
-    const std::string name = it->path().filename().string();
-    if (name.empty() || name[0] == '.')
+    // A game package (a .ppuc project file, a zipped game folder): its unpacked
+    // folder is read, the package is what is started.
+    if (gamepackage::IsGamePackage(it->path()))
+    {
+      fs::path unpacked;
+      std::string error;
+      GameFolder game;
+      if (gamepackage::UnpackGamePackage(it->path(), &unpacked, &error) && ReadGameFolder(unpacked, &game, &error))
+      {
+        game.package = it->path();
+        if (game.title == unpacked.filename().string())
+        {
+          game.title = it->path().stem().string();
+        }
+        games.push_back(std::move(game));
+      }
+      else if (pSkipped != nullptr)
+      {
+        pSkipped->push_back(error);
+      }
+      continue;
+    }
+    if (!it->is_directory(typeError))
     {
       continue;
     }

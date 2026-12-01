@@ -38,6 +38,7 @@ mkdir -p \
 cd external
 
 ppuc_stage_lua_source
+ppuc_stage_miniz_source
 ppuc_stage_libvpxhost_source
 
 # Staged before libsdldmd is built, because libsdldmd is built with it:

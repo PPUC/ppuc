@@ -63,6 +63,7 @@
 #include "Adjustments.h"
 #include "BoardFlipperGate.h"
 #include "CoinDoor.h"
+#include "GamePackage.h"
 #include "MachineState.h"
 #include "SwitchReport.h"
 #include "scoreboard/Scoreboard.h"
@@ -1063,6 +1064,32 @@ static const char* DuplicateOptionalIniString(const std::string& value)
 static const char* DuplicatePathString(const std::filesystem::path& path)
 {
   return DuplicateIniString(path.string());
+}
+
+// --game may name a game package (a .ppuc project file or a zipped game folder):
+// it is unpacked once, beside itself, and its folder is the game folder from then
+// on (GamePackage.h). False, with the reason printed, when it cannot be.
+static bool UseGamePackage(const char*& gameFolder)
+{
+  static std::string unpacked;
+  if (gameFolder == nullptr || gameFolder[0] == '\0' || !gamepackage::IsGamePackage(gameFolder))
+  {
+    return true;
+  }
+  if (unpacked.empty())
+  {
+    std::filesystem::path folder;
+    std::string error;
+    if (!gamepackage::UnpackGamePackage(gameFolder, &folder, &error))
+    {
+      fprintf(stderr, "Game package: %s\n", error.c_str());
+      return false;
+    }
+    printf("Game package %s, unpacked into %s\n", gameFolder, folder.string().c_str());
+    unpacked = folder.string();
+  }
+  gameFolder = unpacked.c_str();
+  return true;
 }
 
 static bool PathExtensionEquals(const std::filesystem::path& path, std::initializer_list<const char*> extensions)
@@ -8772,6 +8799,11 @@ int main(int argc, char** argv)
     }
   }
 
+  // A game package (.ppuc, .zip) is unpacked beside itself and run from there.
+  if (!UseGamePackage(opt_game_folder))
+  {
+    return 1;
+  }
   if (HasOptionValue(opt_game_folder))
   {
     const std::filesystem::path gameFolder(opt_game_folder);
@@ -9471,6 +9503,12 @@ int main(int argc, char** argv)
         }
         break;
     }
+  }
+
+  // The options again: --game names the package, the game folder is where it was unpacked.
+  if (!UseGamePackage(opt_game_folder))
+  {
+    return 1;
   }
 
   for (int i = cag_option_get_index(&cag_context); i < argc; ++i)

@@ -129,6 +129,12 @@
 - Upstream: https://www.lua.org/
 - License: MIT License
 
+## miniz
+
+- Upstream: https://github.com/richgel999/miniz
+- License: MIT License
+- Staged into `third-party/miniz-src/` by `ppuc_stage_miniz_source` and compiled in
+
 ## yaml-cpp
 
 - Upstream: https://github.com/jbeder/yaml-cpp

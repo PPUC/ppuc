@@ -305,10 +305,11 @@ bool FinalizeMenuEntry(MenuEntry* entry,
         return false;
       }
     }
-    entry->commandArgs = {"ppuc-pinmame", "--game", game.folder.string()};
+    const std::string started = (game.package.empty() ? game.folder : game.package).string();
+    entry->commandArgs = {"ppuc-pinmame", "--game", started};
     entry->commandArgs.insert(entry->commandArgs.end(), extraArgs.begin(),
                               extraArgs.end());
-    entry->commandLine = "ppuc-pinmame --game " + game.folder.string() +
+    entry->commandLine = "ppuc-pinmame --game " + started +
                          (entry->arguments.empty() ? "" : " " + entry->arguments);
   }
   else if (!entry->arguments.empty())

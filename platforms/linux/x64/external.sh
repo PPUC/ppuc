@@ -37,6 +37,7 @@ mkdir -p external ${CACHE_DIR}
 cd external
 
 ppuc_stage_lua_source
+ppuc_stage_miniz_source
 ppuc_stage_libvpxhost_source
 
 #

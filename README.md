@@ -95,6 +95,18 @@ games/
           t2_l8.cRZ
 ```
 
+`--game` also takes a **game package**: the config tool's project file (`flash.ppuc`) or a zipped
+game folder (`flash.zip`), with `io-boards.yaml` at its top level. It is unpacked into a hidden
+folder beside it (`.flash.ppuc.game/`), which is then the game folder. Unpacking again writes only
+what changed and removes only what it unpacked itself, so the machine's own files there (`state/`,
+PinMAME's `nvram/`) survive a new version of the package copied over the old one. The config
+tool's own data in a project file (`project/`, `team/`) is left out. `ppuc-menu` lists the
+packages in its games folder as games, beside the game folders.
+
+```shell
+ppuc-pinmame --game /path/to/games/flash.ppuc
+```
+
 With `--game`, defaults are:
 
 * IO board config: `<game>/io-boards.yaml`
@@ -113,7 +125,8 @@ With `--game`, defaults are:
 Dedicated command-line options override values from the game folder and INI.
 
 * --game path
-    * path to a game folder containing `io-boards.yaml`, `ppuc.ini`, rules, PUP, and PinMAME assets
+    * path to a game folder containing `io-boards.yaml`, `ppuc.ini`, rules, PUP, and PinMAME assets,
+      or to a game package (see below)
     * preferred
     * optional when using the legacy explicit path options
 * -c path

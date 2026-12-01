@@ -223,6 +223,27 @@ set(VPXHOST_VPINBALL_DIR "${PPUC_VPINBALL_DIR}" CACHE PATH "vpinball checkout pr
 set(VPXHOST_BUILD_TESTS OFF CACHE BOOL "Build the libvpxhost tests" FORCE)
 add_subdirectory("${PPUC_LIBVPXHOST_DIR}" "${CMAKE_BINARY_DIR}/libvpxhost" EXCLUDE_FROM_ALL)
 
+# miniz, for game packages (src/GamePackage.cpp): staged by the platform scripts
+# (ppuc_stage_miniz_source) and compiled in, its symbols not exported.
+set(PPUC_MINIZ_SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/third-party/miniz-src")
+if(NOT EXISTS "${PPUC_MINIZ_SOURCE_DIR}/miniz_zip.c")
+   message(FATAL_ERROR "miniz is not staged in ${PPUC_MINIZ_SOURCE_DIR}: run the platform's "
+                       "external.sh (or build.sh) first")
+endif()
+add_library(ppuc_miniz OBJECT
+   "${PPUC_MINIZ_SOURCE_DIR}/miniz.c"
+   "${PPUC_MINIZ_SOURCE_DIR}/miniz_tdef.c"
+   "${PPUC_MINIZ_SOURCE_DIR}/miniz_tinfl.c"
+   "${PPUC_MINIZ_SOURCE_DIR}/miniz_zip.c"
+)
+target_include_directories(ppuc_miniz PUBLIC "${PPUC_MINIZ_SOURCE_DIR}")
+set_target_properties(ppuc_miniz PROPERTIES C_VISIBILITY_PRESET hidden POSITION_INDEPENDENT_CODE ON)
+if(MSVC)
+   target_compile_options(ppuc_miniz PRIVATE /w)
+else()
+   target_compile_options(ppuc_miniz PRIVATE -w)
+endif()
+
 set(PPUC_LUA_SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/third-party/lua-src")
 set(PPUC_LUA_INCLUDE_DIR "" CACHE PATH "Lua include directory")
 set(PPUC_LUA_LIBRARY "" CACHE FILEPATH "Lua library")
@@ -387,6 +408,7 @@ add_executable(ppuc-pinmame
    src/SpeechService.cpp
    src/tools/AdjustmentsTool.cpp
    src/tools/ToolsCanvas.cpp
+   src/GamePackage.cpp
    src/ppuc.cpp
 )
 
@@ -397,7 +419,7 @@ target_include_directories(ppuc-pinmame PUBLIC
 target_compile_definitions(ppuc-pinmame PRIVATE
    PPUC_RUNTIME_LIB_SUBDIR="${PLATFORM}-${ARCH}"
 )
-target_link_libraries(ppuc-pinmame PRIVATE vpxhost::vpxhost)
+target_link_libraries(ppuc-pinmame PRIVATE vpxhost::vpxhost ppuc_miniz)
 
 if(PPUC_USE_KMSDMD)
    target_compile_definitions(ppuc-pinmame PRIVATE PPUC_USE_KMSDMD=1)
@@ -633,12 +655,14 @@ add_executable(ppuc-menu
    src/AudioLanes.cpp
    src/AudioMixer.cpp
    src/AudioOutput.cpp
+   src/GamePackage.cpp
    src/menu.cpp
    src/MenuConfigYaml.cpp
    src/MenuGames.cpp
    src/SpeechCliSupport.cpp
    src/SpeechService.cpp
 )
+target_link_libraries(ppuc-menu PRIVATE ppuc_miniz)
 
 target_include_directories(ppuc-menu PUBLIC
    ${PPUC_INCLUDE_DIRS}
@@ -1028,6 +1052,7 @@ if(PPUC_BUILD_TESTS)
       src/BallTroughWatch.cpp
       src/SwitchHold.cpp
       src/LedStringWalk.cpp
+      src/GamePackage.cpp
       src/MenuGames.cpp
       src/AudioLanes.cpp
       src/AudioMixer.cpp
@@ -1089,6 +1114,7 @@ if(PPUC_BUILD_TESTS)
       tests/test_bench_balls.cpp
       tests/test_switch_hold.cpp
       tests/test_led_string_walk.cpp
+      tests/test_game_package.cpp
       tests/test_menu_games.cpp
       tests/test_audio_lanes.cpp
       tests/test_audio_mixer.cpp
@@ -1127,6 +1153,7 @@ if(PPUC_BUILD_TESTS)
    # yaml-cpp, for the emGame config loader. Like ppuc_plugin_smoke, the test
    # runs from the build tree, so it finds the staged library there.
    target_link_libraries(ppuc_tests PRIVATE ${PPUC_YAML_CPP_LINK_LIBRARY})
+   target_link_libraries(ppuc_tests PRIVATE ppuc_miniz)
    set_target_properties(ppuc_tests PROPERTIES
       BUILD_WITH_INSTALL_RPATH TRUE
       INSTALL_RPATH "${CMAKE_CURRENT_SOURCE_DIR}/third-party/runtime-libs/${PLATFORM}-${ARCH}"

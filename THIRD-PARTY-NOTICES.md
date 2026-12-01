@@ -21,7 +21,7 @@ and `linux-x64`. A component that ships on some platforms only says so.
   `--enable-version3` or `--enable-nonfree` on every platform (`platforms/config.sh` for macOS
   and Linux, vpinball's `platforms/windows-mingw-x64/external.sh` for Windows), so it is the
   LGPL-2.1-or-later build of FFmpeg.
-- Compiled into the executables: Lua, libvpxhost (with mINI and the vpinball plugin manager)
+- Compiled into the executables: Lua, miniz, libvpxhost (with mINI and the vpinball plugin manager)
   and, on macOS and Linux, flite (static libraries). xBRZ is compiled into libsdldmd.
 - The board firmware (`firmware/*.uf2`) is a single statically linked image. It contains the
   arduino-pico core (LGPL-2.1-or-later) and Adafruit_NeoPixel (LGPL-3.0). The firmware as a
@@ -40,6 +40,7 @@ source of PPUC itself is https://github.com/PPUC/ppuc at the commit a release is
 | Component | Revision | License | Shipped as |
 |---|---|---|---|
 | Lua | 5.5.1 | MIT | compiled into `ppuc-pinmame` |
+| miniz | 3.0.2 | MIT | compiled into `ppuc-pinmame` and `ppuc-menu` |
 | libvpxhost | 1cddb84b | GPL-3.0 | compiled into `ppuc-pinmame` |
 | mINI | as vendored by vpinball 3aa270ba | MIT | compiled into `ppuc-pinmame` and the plugins |
 | flite | 6c9f20dc | BSD-style (flite) | compiled into `ppuc-pinmame` (macOS, Linux) |
@@ -118,6 +119,38 @@ the GNU LGPL version 3 follow once, at the end of this file, and the entries ref
 * TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
 * SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ******************************************************************************/
+```
+
+## miniz
+
+- Upstream: https://github.com/richgel999/miniz (tag 3.0.2)
+- License: MIT
+- Use: compiled into `ppuc-pinmame` and `ppuc-menu`, to read game packages (a `.ppuc` project
+  file or a zipped game folder given to `--game`).
+
+```text
+Copyright 2013-2014 RAD Game Tools and Valve Software
+Copyright 2010-2014 Rich Geldreich and Tenacious Software LLC
+
+All Rights Reserved.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
 ```
 
 ## libvpxhost

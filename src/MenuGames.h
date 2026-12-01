@@ -98,6 +98,10 @@ bool IniBool(const IniFile& ini, const std::string& section, const std::string& 
 struct GameFolder
 {
   std::filesystem::path folder;
+  // The game package the folder was unpacked from (GamePackage.h), or empty for
+  // a game folder of its own. The game is started with it, so that it is
+  // unpacked again when it changed.
+  std::filesystem::path package;
   std::filesystem::path configFile;
   std::string title;
   std::string info;

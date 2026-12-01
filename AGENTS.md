@@ -145,7 +145,7 @@ Useful environment variables:
   `LIBDMDUTIL_SOURCE_DIR` also redirects the copy `libsdldmd` stages.
 
 Dependency pins live in `platforms/config.sh` (`PINMAME_SHA`, `VPINBALL_SHA`,
-`LIBPPUC_SHA`, `LIBSDLDMD_SHA`, `LIBVPXHOST_SHA`, `LUA_VERSION`, …), but three of the VPX plugin
+`LIBPPUC_SHA`, `LIBSDLDMD_SHA`, `LIBVPXHOST_SHA`, `LUA_VERSION`, `MINIZ_VERSION`, …), but three of the VPX plugin
 dependencies are deliberately **not** pinned there. SDL_ttf, libaltsound and
 ffmpeg are read from the staged vpinball tree by `ppuc_vpinball_pin`, and SDL
 itself from libsdldmd by `ppuc_libsdldmd_sdl_sha`.
