@@ -58,10 +58,17 @@ kit.on("ballStart", function() kit.scoreMultiplier = 1 end)
 
 -- Scores points for the current player. `source` (a mode or a name) is
 -- only for the trace and listeners. GameCore ignores scores while tilted.
--- kit.scoreFilter(points, source): a game's hook; false drops the score
--- (Trinity: only Collect the Bounty scores while it runs, rules/game.lua).
+-- While a mode with `focus = true` runs (kit.modes.focused), only its own
+-- points count (source the mode itself) and the sources in kit.focusAllows
+-- (the ball's bonus by default). kit.scoreFilter(points, source): a game's
+-- own hook on top; false drops the score.
+kit.focusAllows = {bonus = true}
 function kit.score(points, source)
   if points <= 0 or kit.tilted() then return 0 end   -- a tilted ball scores nothing
+  local focus = kit.modes and kit.modes.focused and kit.modes.focused()
+  if focus and source ~= focus and not (type(source) == "string" and kit.focusAllows[source]) then
+    return 0
+  end
   if kit.scoreFilter and not kit.scoreFilter(points, source) then return 0 end
   points = points * kit.scoreMultiplier
   if ppuc.game then ppuc.game.addScore(points) end

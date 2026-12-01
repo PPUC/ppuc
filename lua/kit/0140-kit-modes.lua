@@ -25,6 +25,11 @@
 --     color = "FF3000",         -- base color: GI strings take it while it runs
 --                               -- ({[1] = "FF0000", [2] = "00FF00"}: per string)
 --     giStrings = {1, 2},       -- (optional) only these GI strings
+--     focus = true,             -- while it runs only its own points count
+--                               -- (kit.score: sources kit.focusAllows lets
+--                               -- through, such as the bonus, too); a game
+--                               -- asks kit.modes.focused() before its own
+--                               -- awards (stars, promotions, a skill shot)
 --     config = {time = 20, shots = {"left_ramp"}, ...},
 --   }
 --   function M:onStart() ... end
@@ -530,6 +535,14 @@ function Modes.stopAll(reason, keepFilter)
   for _, m in ipairs(list) do
     if not (keepFilter and keepFilter(m)) then Modes.stop(m.name, reason) end
   end
+end
+
+-- A mode with `focus = true` runs: the player's eyes on it alone.
+function Modes.focused()
+  for _, m in ipairs(active) do
+    if m.focus then return m end
+  end
+  return nil
 end
 
 function Modes.list()

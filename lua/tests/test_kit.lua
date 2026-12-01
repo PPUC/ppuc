@@ -681,6 +681,42 @@ end
 
 ----------------------------------------------------------------------------
 
+test("modes: a focus mode lets only its own points (and the bonus) count", function()
+  local s = kitSim([[F = kit.mode{name = "f", priority = 200, focus = true}]])
+  local k = s.env.kit
+  s:startGame()
+  eq(k.score(100, "jet"), 100, "no focus: everything counts")
+  k.modes.start("f")
+  eq(k.modes.focused(), s.env.F, "focused")
+  eq(k.score(100, "jet"), 0, "a jet does not")
+  eq(k.score(500, s.env.F), 500, "the mode's own")
+  eq(k.score(700, "bonus"), 700, "the bonus")
+  k.modes.stop("f")
+  eq(k.modes.focused(), nil, "over")
+  eq(k.score(100, "jet"), 100, "everything again")
+end)
+
+test("tilt: every ball device kicks its ball out, also one that arrives later", function()
+  local s = kitSim([[
+    kicked = {}
+    kit.tilt.devices{[46] = function() kicked[#kicked + 1] = 46 end,
+                     [47] = function() kicked[#kicked + 1] = 47 end}
+  ]])
+  s:startGame()
+  s:setSwitch(46, true)
+  s.game.tilted = true
+  s.env.kit.emit("tilt")
+  s:advance(400)
+  eq(table.concat(s.env.kicked, ","), "46", "the held ball out")
+  s:setSwitch(47, true)
+  s:advance(400)
+  eq(table.concat(s.env.kicked, ","), "46,47", "and the one that came later")
+  s.game.tilted = false
+  s:setSwitch(47, false); s:setSwitch(47, true)
+  s:advance(400)
+  eq(#s.env.kicked, 2, "not without a tilt")
+end)
+
 for _, t in ipairs(tests) do
   local ok, err = pcall(t[2])
   print((ok and "ok   " or "FAIL ") .. t[1] .. (ok and "" or ("\n     " .. tostring(err))))
