@@ -239,6 +239,44 @@ TEST_CASE("the table reads the colors the rules gave its inserts")
   CHECK(h.game.TakeChangedLampColors().empty());
 }
 
+TEST_CASE("the table reads the GI colors of the rules' color programs")
+{
+  Harness h;
+  h.Start();
+  // Numbered as GIString: 0 is string 1.
+  CHECK(h.game.GetGIColor(0) == VpxGameController::kLampColorConfigured);
+  CHECK(h.game.TakeChangedGIColors().empty());
+
+  CHECK(h.game.SetGiProgram(1, {0xFF3000}, "static", 0));
+  CHECK(h.game.GetGIColor(0) == 0x0030FF);  // RGB(255, 48, 0)
+  auto changes = h.game.TakeChangedGIColors();
+  REQUIRE(changes.size() == 1);
+  CHECK(changes[0].number == 0);
+  CHECK(changes[0].value == 0x0030FF);
+  CHECK(h.game.TakeChangedGIColors().empty());
+
+  // A cycle shows its first color for a period; an hour is longer than this
+  // test runs.
+  CHECK(h.game.SetGiProgram(5, {0x0000FF, 0x00FF00}, "cycle", 60000));
+  CHECK(h.game.GetGIColor(4) == 0xFF0000);  // RGB(0, 0, 255)
+  // One color, or no period, is static.
+  CHECK(h.game.SetGiProgram(2, {0x00FF00, 0xFF0000}, "fade", 0));
+  CHECK(h.game.GetGIColor(1) == 0x00FF00);
+  changes = h.game.TakeChangedGIColors();
+  REQUIRE(changes.size() == 2);
+  CHECK(changes[0].number == 1);
+  CHECK(changes[1].number == 4);
+
+  // "default" and no colors give the table its own colors back.
+  CHECK(h.game.SetGiProgram(1, {}, "default", 0));
+  CHECK(h.game.SetGiProgram(5, {}, "static", 0));
+  changes = h.game.TakeChangedGIColors();
+  REQUIRE(changes.size() == 2);
+  CHECK(changes[0].value == VpxGameController::kLampColorConfigured);
+  CHECK(changes[1].value == VpxGameController::kLampColorConfigured);
+  CHECK_FALSE(h.game.SetGiProgram(6, {0xFF0000}, "static", 0));
+}
+
 TEST_CASE("DMD frames arrive as linear luminance with a growing id")
 {
   Harness h;

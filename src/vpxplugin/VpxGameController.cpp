@@ -32,6 +32,9 @@ bool IsDirectory(const std::filesystem::path& path)
   std::error_code ec;
   return std::filesystem::is_directory(path, ec);
 }
+
+// 0xRRGGBB to VBScript's RGB(): red in the low byte.
+int VbsColor(uint32_t rgb) { return static_cast<int>(((rgb >> 16) & 0xFF) | (rgb & 0xFF00) | ((rgb & 0xFF) << 16)); }
 }  // namespace
 
 void VpxGameController::Outputs::Set(int number, int value)
@@ -166,6 +169,11 @@ bool VpxGameController::StartRuntime(std::string* error, std::function<uint64_t(
       m_lampColorsChanged.insert(lamp);
     }
     m_lampColors.clear();
+    // And the GI its own colors; the next poll reports what that changed.
+    for (ppuc::v2::GiProgram& program : m_giPrograms)
+    {
+      program = ppuc::v2::GiProgram();
+    }
   }
   m_reportedFatal = false;
 
@@ -452,8 +460,7 @@ std::vector<VpxGameController::Change> VpxGameController::TakeChangedLampColors(
 
 bool VpxGameController::SetLampColor(int lamp, bool configured, uint32_t rgb)
 {
-  // 0xRRGGBB to VBScript's RGB(): red in the low byte.
-  const int color = static_cast<int>(((rgb >> 16) & 0xFF) | (rgb & 0xFF00) | ((rgb & 0xFF) << 16));
+  const int color = VbsColor(rgb);
   std::lock_guard<std::mutex> lock(m_outputMutex);
   const auto it = m_lampColors.find(lamp);
   if (configured)
@@ -473,6 +480,93 @@ bool VpxGameController::SetLampColor(int lamp, bool configured, uint32_t rgb)
     m_lampColors[lamp] = color;
   }
   m_lampColorsChanged.insert(lamp);
+  return true;
+}
+
+int VpxGameController::GiColorLocked(int index, uint64_t nowMs) const
+{
+  const ppuc::v2::GiProgram& program = m_giPrograms[index];
+  if (program.effect == ppuc::v2::kGiEffectDefault || program.colorCount == 0)
+  {
+    return kLampColorConfigured;
+  }
+  const uint64_t elapsed = nowMs - m_giProgramStartMs[index];
+  return VbsColor(ppuc::v2::GiProgramColorAt(program, static_cast<uint32_t>(elapsed)));
+}
+
+int VpxGameController::GetGIColor(int number)
+{
+  if (number < 0 || number >= static_cast<int>(ppuc::v2::kGiStrings))
+  {
+    return kLampColorConfigured;
+  }
+  const uint64_t now = GameClockMs();
+  std::lock_guard<std::mutex> lock(m_outputMutex);
+  return GiColorLocked(number, now);
+}
+
+std::vector<VpxGameController::Change> VpxGameController::TakeChangedGIColors()
+{
+  const uint64_t now = GameClockMs();
+  std::lock_guard<std::mutex> lock(m_outputMutex);
+  std::vector<Change> out;
+  for (int i = 0; i < static_cast<int>(ppuc::v2::kGiStrings); ++i)
+  {
+    const int color = GiColorLocked(i, now);
+    if (color != m_giColorsReported[i])
+    {
+      m_giColorsReported[i] = color;
+      out.push_back({i, color});
+    }
+  }
+  return out;
+}
+
+// What libppuc's ResolveGiColorProgram makes of a call, short of the
+// configured colors, which a side-loaded game does not have: the kit says
+// "default" for them.
+bool VpxGameController::SetGiProgram(int string, const std::vector<uint32_t>& colors, const std::string& effect,
+                                     uint16_t periodMs)
+{
+  if (string < 1 || string > static_cast<int>(ppuc::v2::kGiStrings))
+  {
+    return false;
+  }
+  ppuc::v2::GiProgram program;
+  program.string = static_cast<uint8_t>(string);
+  program.effect = effect == "cycle"    ? ppuc::v2::kGiEffectCycle
+                   : effect == "fade"   ? ppuc::v2::kGiEffectFade
+                   : effect == "static" ? ppuc::v2::kGiEffectStatic
+                                        : ppuc::v2::kGiEffectDefault;
+  for (uint32_t color : colors)
+  {
+    if (program.colorCount == ppuc::v2::kGiProgramMaxColors)
+    {
+      break;
+    }
+    program.colors[program.colorCount++] = color & 0xFFFFFF;
+  }
+  program.periodMs = periodMs;
+  if (program.effect != ppuc::v2::kGiEffectDefault && (program.colorCount <= 1 || program.periodMs == 0))
+  {
+    program.effect = ppuc::v2::kGiEffectStatic;
+    program.colorCount = program.colorCount > 0 ? 1 : 0;
+    program.periodMs = 0;
+  }
+  if (program.colorCount == 0 || program.effect == ppuc::v2::kGiEffectDefault)
+  {
+    program = ppuc::v2::GiProgram();
+    program.string = static_cast<uint8_t>(string);
+  }
+  const uint64_t now = GameClockMs();
+  std::lock_guard<std::mutex> lock(m_outputMutex);
+  ppuc::v2::GiProgram& current = m_giPrograms[string - 1];
+  // As on a board: the same program again keeps running, a fade does not jump.
+  if (current != program)
+  {
+    current = program;
+    m_giProgramStartMs[string - 1] = now;
+  }
   return true;
 }
 

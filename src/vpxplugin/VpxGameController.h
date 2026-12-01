@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "CoinDoor.h"
+#include "io-boards/PPUCProtocolV2.h"
 #include "runtime/ScriptGameRuntime.h"
 #include "scoreboard/ScoreboardModel.h"
 #include "tools/ToolsPage.h"
@@ -78,6 +79,12 @@ class VpxGameController final : public ScriptRuntimeHost
   bool GetLamp(int number) const;
   bool GetSolenoid(int number) const;
   int GetGIString(int number) const;  // 0..8
+  // The color a GI string shows now under its color program
+  // (ppuc.setGiProgram), as VBScript's RGB(r, g, b) makes it, or
+  // kLampColorConfigured for the table's own. Numbered as GIString, 0 for
+  // string 1. Cycle and fade run on the game clock with the boards' own
+  // arithmetic (ppuc::v2::GiProgramColorAt), so a fade changes on every poll.
+  int GetGIColor(int number);
   // The color the rules gave a lamp's LEDs (ppuc.setLampColor), as VBScript's
   // RGB(r, g, b) makes it, so the table's script can assign it to a light's
   // Color; kLampColorConfigured while it has its own. On the machine the
@@ -94,6 +101,9 @@ class VpxGameController final : public ScriptRuntimeHost
   // Lamps whose color changed, with GetLampColor()'s value; only the latest
   // per lamp.
   std::vector<Change> TakeChangedLampColors();
+  // GI strings whose color differs from what this last reported, with
+  // GetGIColor()'s value.
+  std::vector<Change> TakeChangedGIColors();
 
   // ---- The DMD ----------------------------------------------------------
   int DmdWidth() const { return m_dmdWidth; }
@@ -159,6 +169,8 @@ class VpxGameController final : public ScriptRuntimeHost
   void SetTiltInhibit(int number, uint8_t state) override;
   void SetFastFlip(int coil, uint8_t enabled) override;
   bool SetLampColor(int lamp, bool configured, uint32_t rgb) override;
+  bool SetGiProgram(int string, const std::vector<uint32_t>& colors, const std::string& effect,
+                    uint16_t periodMs) override;
   void OnDmdFrame(const uint8_t* data, int depth, int width, int height) override;
   bool PlaySound(const std::string& path) override;
   void Speak(const std::string& text) override;
@@ -222,6 +234,13 @@ class VpxGameController final : public ScriptRuntimeHost
   // color changed since the table last asked.
   std::map<int, int> m_lampColors;
   std::set<int> m_lampColorsChanged;
+  // The GI strings' color programs (effect kGiEffectDefault: the table's own
+  // colors), when each started on the game clock, and what the table was
+  // last told.
+  ppuc::v2::GiProgram m_giPrograms[ppuc::v2::kGiStrings];
+  uint64_t m_giProgramStartMs[ppuc::v2::kGiStrings] = {};
+  int m_giColorsReported[ppuc::v2::kGiStrings] = {-1, -1, -1, -1, -1};
+  int GiColorLocked(int index, uint64_t nowMs) const;
 
   int m_dmdWidth = 128;
   int m_dmdHeight = 32;

@@ -486,6 +486,16 @@ LED segment on one board. Every LED assigned to the string takes the color
 wherever it is, since the frame goes to all boards, but a fade split across two
 boards runs on two clocks and is only roughly in step.
 
+In VPX the plugin runs the program itself, with the boards' arithmetic, on the
+game clock (so a pause stops a fade). The table shows it only if its script
+asks: `Controller.ChangedGIColors` gives the strings whose color changed since
+the last call and `Controller.GIColor(n)` the color now, both numbered as
+`GIString` (0 is string 1), as VBScript's `RGB(r, g, b)` makes a color, or `-1`
+for the table's own. The plugin does not know the configured colors, so a game
+that means "no mode color" should say `"default"`; a static configured color
+shows as that color. Trinity's table sets its GI lights' `Color` from them
+(`tools/vpx_art.py`).
+
 ## Lamp Colors
 
 An insert lit by an RGB LED (a lamp under `ledStripes[].lamps`) can take

@@ -279,7 +279,10 @@ goes to `PPUC::SetLampColor` / `ResetLampColor`, sent as io-boards'
 `kAdminLampColor` once per change, one lamp per run-loop pass. In VPX the
 plugin's controller keeps it (`Controller.ChangedLampColors`,
 `Controller.LampColor(n)`, VBScript RGB order, -1 = the table's own) and the
-table's script has to apply it to its light.
+table's script has to apply it to its light. The same for GI color programs:
+the plugin runs them with `ppuc::v2::GiProgramColorAt` on the game clock
+(`Controller.ChangedGIColors`, `Controller.GIColor(n)`, numbered as
+`GIString`).
 
 The original ROM still owns scoring, lamp logic, solenoid timing, switch matrix
 behavior, ball flow, and attract/game mode. Rules add presentation and extra
