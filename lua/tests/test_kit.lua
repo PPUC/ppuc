@@ -845,6 +845,31 @@ test("modes: a chase over one lamp blinks, it does not stand lit", function()
   eq(table.concat(seen, ","), "on,off,on,off", "blinking")
 end)
 
+test("scoreboard: a mode's clock – m:ss, red in the last 10 s, the latest shown, gone with the mode", function()
+  local s = kitSim([[
+    T = kit.mode{name = "t", priority = 100}
+    function T:onStart() self.cd = self:countdown(15, 1000, function() self:stop("timeout") end, {clock = true}) end
+    U = kit.mode{name = "u", priority = 100}
+    function U:onStart() self:countdown(70, 1000, nil, {clock = true}) end
+  ]])
+  local k = s.env.kit
+  local values = {}
+  s.env.ppuc.scoreboardSet = function(name, value) values[name] = value end
+  s:startGame()
+  k.modes.start("t")
+  eq(values.clock, "0:15", "yellow")
+  s:advance(5000)
+  eq(values.clock .. "|" .. values.clock_low, "|0:10", "the last 10 s: red")
+  k.modes.start("u")
+  eq(values.clock, "1:10", "the latest timer shown")
+  k.modes.stop("u")
+  eq(values.clock_low, "0:10", "back to the other")
+  s.env.T.cd:add(5)
+  eq(values.clock, "0:15", "added time")
+  s:advance(16000)
+  eq((values.clock or "") .. (values.clock_low or ""), "", "gone with the mode")
+end)
+
 for _, t in ipairs(tests) do
   local ok, err = pcall(t[2])
   print((ok and "ok   " or "FAIL ") .. t[1] .. (ok and "" or ("\n     " .. tostring(err))))

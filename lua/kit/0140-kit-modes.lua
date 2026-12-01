@@ -40,7 +40,8 @@
 --
 -- Inside handlers (self is the mode):
 --   self:after(ms, fn)                     cancelled when the mode stops
---   self:countdown(count, stepMs, onEnd)   mode timer handle: .left, :add(n),
+--   self:countdown(count, stepMs, onEnd, {clock = true})
+--                                          mode timer handle: .left, :add(n),
 --                                          :set(n), :cancel(); publishes
 --                                          "<mode>.timer" {left} each step
 --                                          (must-complete modes: onEnd is not
@@ -221,15 +222,24 @@ function Mode:after(ms, fn)
   return t
 end
 
-function Mode:countdown(count, stepMs, onEnd)
+function Mode:countdown(count, stepMs, onEnd, opts)
   local mode = self
   local cd = {left = count, cancelled = false}
+  -- opts.clock: the countdown is the mode's timer on the scoreboard
+  -- (kit.scoreboard.clock, in seconds)
+  local function shown()
+    if not (opts and opts.clock and kit.scoreboard and kit.scoreboard.clock) then return end
+    local live = not cd.cancelled and cd.left > 0     -- (the mode's stop takes it away)
+    kit.scoreboard.clock(mode.name, live and math.ceil(cd.left * stepMs / 1000) or nil)
+  end
+  cd.shown = shown
   function cd.add(_, n)
     cd.left = cd.left + n
     kit.emit(mode.name .. ".timer", {left = cd.left, added = n}, mode)
+    shown()
   end
-  function cd.set(_, n) cd.left = n end
-  function cd.cancel() cd.cancelled = true end
+  function cd.set(_, n) cd.left = n; shown() end
+  function cd.cancel() cd.cancelled = true; shown() end
   function cd.paused() return Modes.isPaused(mode) end
   local step
   -- a must-complete mode cannot time out: it says "timeUp" and holds at
@@ -251,17 +261,21 @@ function Mode:countdown(count, stepMs, onEnd)
     function cd.add(_, n)
       cd.left = cd.left + n
       kit.emit(mode.name .. ".timer", {left = cd.left, added = n}, mode)
+      shown()
       if cd.holding and cd.left > 0 then cd.holding = false; mode:after(stepMs, step) end
     end
   end
+  shown()                        -- on the scoreboard from the start
   step = function()
     if cd.cancelled or not mode.running then return end
     if not Modes.isPaused(mode) then
       cd.left = cd.left - 1
       kit.emit(mode.name .. ".timer", {left = cd.left}, mode)
+      shown()
       if cd.left <= 0 then
         if mode.mustComplete then return timeUp() end
         cd.cancelled = true
+        shown()
         if onEnd then onEnd(mode) end
         return
       end

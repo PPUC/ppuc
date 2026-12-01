@@ -68,6 +68,47 @@ for _, event in ipairs({"modeStarted", "modeResumed", "modeStopped", "modeSuspen
   kit.on(event, refresh)
 end
 
+-- Timers on the scoreboard: kit.scoreboard.clock(owner, seconds) – a mode's
+-- countdown with {clock = true} does it by itself, novice play for its game
+-- clock; nil takes the owner's away. The one shown is the one set up last
+-- that still runs, as "m:ss" in value clock, in the last clockLowSeconds
+-- (10) in value clock_low instead (a layout draws that one red).
+kit.scoreboard.clockValues = {normal = "clock", low = "clock_low"}
+kit.scoreboard.clockLowSeconds = 10
+local clocks = {}                -- {owner, seconds}, in the order they came
+local shownClock = ""        -- nothing shown yet
+local function showClock()
+  local top = clocks[#clocks]
+  local V = kit.scoreboard.clockValues
+  local text, low = "", false
+  if top then
+    text = string.format("%d:%02d", top.seconds // 60, top.seconds % 60)
+    low = top.seconds <= kit.scoreboard.clockLowSeconds
+  end
+  local key = text .. (low and "!" or "")
+  if key == shownClock then return end
+  shownClock = key
+  kit.scoreboard.set(V.normal, low and "" or text)
+  kit.scoreboard.set(V.low, low and text or "")
+end
+function kit.scoreboard.clock(owner, seconds)
+  for i = #clocks, 1, -1 do
+    if clocks[i].owner == owner then
+      if seconds then clocks[i].seconds = seconds; return showClock() end
+      table.remove(clocks, i)
+    end
+  end
+  if seconds then clocks[#clocks + 1] = {owner = owner, seconds = seconds} end
+  showClock()
+end
+function kit.scoreboard.clockShown()
+  local top = clocks[#clocks]
+  return top and top.owner, top and top.seconds
+end
+kit.on("modeStopped", function(name) kit.scoreboard.clock(name, nil) end)
+kit.on("modeSuspended", function(name) kit.scoreboard.clock(name, nil) end)
+kit.on("gameEnd", function() clocks = {}; showClock() end)
+
 -- A mode shown, not running (its tutorial, a mode pick): its name stands for
 -- the running one's meanwhile. kit.scoreboard.preview(name) / (nil).
 function kit.scoreboard.preview(name)
