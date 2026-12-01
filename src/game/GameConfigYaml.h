@@ -25,6 +25,8 @@ struct MachineDevices
   std::vector<int> switches;
   std::vector<int> coils;
   std::vector<int> lamps;
+  // Coils the boards fire from their own switch (a pwmOutput's fastFlipSwitch).
+  std::vector<int> fastFlipCoils;
 };
 
 // Returns false and fills *pError when the block is present but wrong. Returns

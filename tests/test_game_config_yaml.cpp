@@ -75,19 +75,17 @@ TEST_CASE("a game-on solenoid of 0 declares no coil 0")
   CHECK(config.gameOnCoil == 0);
 }
 
-TEST_CASE("emGame.hostSwitches are read, and refuse the tilt inhibit switch and non-numbers")
+TEST_CASE("the coils the boards fire from a switch are the ones whose fast-flip the rules may switch")
 {
+  std::string yaml = Machine("31");
+  const std::string coil = "  - {number: 1, board: 1, port: 3, type: coil}\n";
+  yaml.replace(yaml.find(coil), coil.size(),
+               coil + "  - {number: 11, board: 1, port: 4, type: coil, fastFlipSwitch: 63}\n");
   GameConfig config;
   std::string error;
-  REQUIRE_MESSAGE(Load(Machine("31") + "  hostSwitches: [251]\n  tilt: {inhibitSwitch: 250}\n", &config, &error),
-                  error);
-  CHECK(config.hostSwitches == std::vector<int>{251});
-
-  CHECK_FALSE(Load(Machine("31") + "  hostSwitches: [250]\n  tilt: {inhibitSwitch: 250}\n", &config, &error));
-  CHECK(error.find("is tilt.inhibitSwitch") != std::string::npos);
-
-  CHECK_FALSE(Load(Machine("31") + "  hostSwitches: [0]\n", &config, &error));
-  CHECK(error.find("not a switch number") != std::string::npos);
+  REQUIRE_MESSAGE(Load(yaml, &config, &error), error);
+  CHECK(config.fastFlipCoilsKnown);
+  CHECK(config.fastFlipCoils == std::vector<int>{11});
 }
 
 // ---- game.yaml ----------------------------------------------------------------

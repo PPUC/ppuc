@@ -147,19 +147,29 @@ int GameSetScore(lua_State* L)
   return 0;
 }
 
-// ppuc.game.hostSwitch(number, closed) -- closes or opens a switch the host
-// owns (emGame.hostSwitches): a mode switching the pop bumpers off, whose
-// inhibitSwitch it is on the boards. A switch that is not one of them is an
-// error. GameCore opens them all again when the ball ends.
-int GameHostSwitch(lua_State* L)
+// ppuc.game.fastFlip(coil, enabled) -- switches a coil's board-local fast-flip
+// off (false) or on again (true). With it off the boards no longer fire the
+// coil from its switch and take the host's commands for it (ppuc.setCoil,
+// ppuc.pulseCoil), a board flipper's too: the pop bumpers dead for a mode, the
+// flippers swapped or delayed, the buttons only inputs. A coil the boards do
+// not fire from a switch is an error. GameCore turns them all on again on a
+// tilt and when the ball ends.
+int GameFastFlip(lua_State* L)
 {
-  const lua_Integer number = luaL_checkinteger(L, 1);
+  const lua_Integer coil = luaL_checkinteger(L, 1);
   luaL_checktype(L, 2, LUA_TBOOLEAN);
-  if (number <= 0 || number > 255 || !Game(L)->SetHostSwitch(static_cast<int>(number), lua_toboolean(L, 2) != 0))
+  if (coil <= 0 || coil > 255 || !Game(L)->SetFastFlip(static_cast<int>(coil), lua_toboolean(L, 2) != 0))
   {
-    return luaL_error(L, "ppuc.game.hostSwitch: switch %d is not in emGame.hostSwitches", static_cast<int>(number));
+    return luaL_error(L, "ppuc.game.fastFlip: coil %d has no fastFlipSwitch", static_cast<int>(coil));
   }
   return 0;
+}
+
+// ppuc.game.fastFlipEnabled(coil) -- false while the rules have it off.
+int GameFastFlipEnabled(lua_State* L)
+{
+  lua_pushboolean(L, Game(L)->IsFastFlipEnabled(static_cast<int>(luaL_checkinteger(L, 1))));
+  return 1;
 }
 
 int GameAwardExtraBall(lua_State* L)
@@ -440,7 +450,8 @@ void RegisterLuaGameApi(lua_State* L, GameCore* pGameCore)
   SetLuaFunction(L, pGameCore, "addScore", GameAddScore);
   SetLuaFunction(L, pGameCore, "setScore", GameSetScore);
   SetLuaFunction(L, pGameCore, "gi", GameGi);
-  SetLuaFunction(L, pGameCore, "hostSwitch", GameHostSwitch);
+  SetLuaFunction(L, pGameCore, "fastFlip", GameFastFlip);
+  SetLuaFunction(L, pGameCore, "fastFlipEnabled", GameFastFlipEnabled);
   SetLuaFunction(L, pGameCore, "awardExtraBall", GameAwardExtraBall);
   SetLuaFunction(L, pGameCore, "addCredits", GameAddCredits);
   SetLuaFunction(L, pGameCore, "knock", GameKnock);

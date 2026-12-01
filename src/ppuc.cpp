@@ -31,7 +31,6 @@
 #include <mutex>
 #include <optional>
 #include <queue>
-#include <set>
 #include <sstream>
 #include <string>
 #include <thread>
@@ -11154,21 +11153,13 @@ int main(int argc, char** argv)
       // a flipper the player is holding.
       pPpuc->SetSwitchState(number, state);
     };
-    machineIo.setHostSwitch = [](int number, uint8_t state)
+    machineIo.setFastFlip = [](int coil, uint8_t enabled)
     {
-      // The rules' own (emGame.hostSwitches). Only a switch the host owns can
-      // be driven: one on a wired board would be overwritten by that board's
-      // next report, and the output whose inhibitSwitch it is stays live.
-      if (!pPpuc->IsSwitchVirtualized(number))
+      // GameCore checked the coil against io-boards.yaml; libppuc sends it.
+      if (!pPpuc->SetFastFlipEnabled(coil, enabled != 0))
       {
-        static std::set<int> s_reported;
-        if (s_reported.insert(number).second)
-        {
-          printf("GameCore: hostSwitch %d is not on a board declared virtual; the rules cannot drive it\n", number);
-        }
-        return;
+        printf("GameCore: coil %d has no fastFlipSwitch; its fast-flip stays as it is\n", coil);
       }
-      pPpuc->SetSwitchState(number, state);
     };
 
     auto scriptEngine = std::make_unique<ScriptEngine>(std::move(scriptOptions), g_gameConfig, std::move(machineIo));

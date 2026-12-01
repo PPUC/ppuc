@@ -130,40 +130,42 @@ bool GameCore::SetGiLevel(int level, int string)
   return true;
 }
 
-bool GameCore::SetHostSwitch(int number, bool closed)
+bool GameCore::SetFastFlip(int coil, bool enabled)
 {
-  if (number == 0 ||
-      std::find(m_config.hostSwitches.begin(), m_config.hostSwitches.end(), number) == m_config.hostSwitches.end())
+  if (coil <= 0 ||
+      (m_config.fastFlipCoilsKnown &&
+       std::find(m_config.fastFlipCoils.begin(), m_config.fastFlipCoils.end(), coil) == m_config.fastFlipCoils.end()))
   {
     return false;
   }
-  // Only changes go out: a rule asserting it on every tick costs nothing.
-  if (closed == IsHostSwitchClosed(number))
+  // Only changes go out: a rule saying it on every tick costs nothing.
+  if (enabled == IsFastFlipEnabled(coil))
   {
     return true;
   }
-  if (closed)
+  if (enabled)
   {
-    m_hostSwitchesClosed.insert(number);
+    m_fastFlipOff.erase(coil);
   }
   else
   {
-    m_hostSwitchesClosed.erase(number);
+    m_fastFlipOff.insert(coil);
   }
-  Act({GameActionType::SetHostSwitch, number, static_cast<uint8_t>(closed ? 1 : 0), 0});
+  Act({GameActionType::SetFastFlip, coil, static_cast<uint8_t>(enabled ? 1 : 0), 0});
   return true;
 }
 
-// A rule that closed one and never opened it - a mode whose stop did not run,
-// a rules error - must not leave the jets dead for the next ball, let alone
-// the next game.
-void GameCore::OpenHostSwitches()
+// A mode whose stop never ran, a rules error, must not leave the jets dead or
+// the flippers in the rules' hands for the next ball, let alone the next game.
+// On a tilt the boards have the flippers back, so the tilt switch drops them,
+// and a rule can no longer fire one.
+void GameCore::RestoreFastFlips()
 {
-  for (int number : m_hostSwitchesClosed)
+  for (int coil : m_fastFlipOff)
   {
-    Act({GameActionType::SetHostSwitch, number, 0, 0});
+    Act({GameActionType::SetFastFlip, coil, 1, 0});
   }
-  m_hostSwitchesClosed.clear();
+  m_fastFlipOff.clear();
 }
 
 bool GameCore::Allow(const char* what, int arg) { return m_allow ? m_allow(what, arg) : true; }
@@ -501,7 +503,7 @@ void GameCore::EnterAttract()
     Act({GameActionType::SetCoil, m_config.gameOnCoil, 0, 0});
   }
   ClearTilt();
-  OpenHostSwitches();
+  RestoreFastFlips();
   SetGi(m_config.giOnLevel);
   SetLamp(m_config.gameOverLamp, 1);
   SetLamp(m_config.ballInPlayLamp, 0);
@@ -556,7 +558,7 @@ void GameCore::ServeKick()
 void GameCore::FinishBall()
 {
   m_ballsInPlay = 0;
-  OpenHostSwitches();
+  RestoreFastFlips();
   // No ball in play: the flippers rest until the next ball is served
   // (BeginBall, the extra-ball serve, or the game's end clear it).
   if (m_config.tilt.inhibitBetweenBalls)
@@ -587,6 +589,7 @@ void GameCore::ApplyTilt(bool slam)
   player.tilted = true;
   player.tiltedThroughGame = !m_config.tilt.endsBallOnly || slam;
 
+  RestoreFastFlips();
   InhibitFlippers();
 
   // GI off. Every other coil stays live: the outhole kicker and the trough
@@ -1067,7 +1070,7 @@ void GameCore::RunStateMachine()
         Act({GameActionType::SetCoil, m_config.gameOnCoil, 0, 0});
       }
       ClearTilt();
-      OpenHostSwitches();
+      RestoreFastFlips();
       SetGi(m_config.giOnLevel);
       SetLamp(m_config.ballInPlayLamp, 0);
       SetLamp(m_config.gameOverLamp, 1);

@@ -69,7 +69,6 @@ emGame:
   serviceCreditSwitch: 6
   gameOnCoil: 10            # 0 when the machine has no game-on relay
   knockerCoil: 4
-  hostSwitches: [251]       # host-owned switches the rules drive, see "Switching outputs off for a mode"
 
   gameOverLamp: 40
   tiltLamp: 41
@@ -225,11 +224,10 @@ is needed to get the balls back. A tilt that killed all high power could strand 
 ball with no way to recover it.
 
 Flippers, slingshots and pop bumpers are fired by the boards from their own switch
-bitmap (`fastFlipSwitch`), with the host uninvolved. The host cannot change an
-output's switches at runtime: `fastFlipSwitch` and `stopSwitches` are set once
-during configuration, and `PPUC::SetSwitchState` only works for switches on a
-board the host owns. What it can do is close such a switch, and the boards watch
-some of them.
+bitmap (`fastFlipSwitch`), with the host uninvolved. The host cannot suppress an
+individual fast-flip output at runtime: `fastFlipSwitch` and `stopSwitches` are
+set once during configuration, and `PPUC::SetSwitchState` only works for switches
+on a board the host owns.
 
 So tilt works like this:
 
@@ -266,45 +264,45 @@ firmware, tilt still suppresses scoring and darkens GI, but the flippers stay
 alive. `ppuc-pinmame` logs a warning at startup when a tilt switch is configured
 but no inhibit switch is declared.
 
-## Switching outputs off for a mode
+## Switching fast-flip off for a mode
 
-Tilt kills every fast-flip output. A mode that wants only some of them dead -
-the pop bumpers, while the flippers and slings keep working (Trinity's Collect
-the Bounty) - uses a switch of its own the same way:
+Tilt kills every fast-flip output. A mode can take single ones from the boards
+while it runs: `ppuc.game.fastFlip(coil, false)` switches the board-local
+fast-flip of a coil that has a `fastFlipSwitch` off, `true` switches it back
+on, and `ppuc.game.fastFlipEnabled(coil)` says how it stands. Any other coil is
+an error (checked against io-boards.yaml when there is one).
 
-1. `io-boards.yaml` declares another switch on the virtual board, and names it
-   as `inhibitSwitch` on each of those outputs:
+With its fast-flip off, the boards no longer fire the coil from its switch and
+take the host's commands for it instead - a board flipper's too, which then
+ignores its button. So a mode can
 
-   ```yaml
-   switches:
-     - {description: 'Jets off (host-owned)', number: 251, board: 6, port: 4,
-        debounce: 0, debounceMode: standard}
-   pwmOutput:
-     - description: 'Left Jet'
-       fastFlipSwitch: 63
-       inhibitSwitch: 251
-       # ...
-   ```
+- leave the pop bumpers dead (Trinity's Collect the Bounty),
+- swap the flippers: both flippers' fast-flip off, and the rules fire the right
+  flipper's windings with `ppuc.setCoil` when the left button closes, and the
+  other way round,
+- delay them: the same, with the rules firing a flipper a moment late,
+- use the buttons as plain inputs, both flippers down, in a video mode.
 
-   libppuc refuses an `inhibitSwitch` that is not declared (the boards would
-   never see it) and sends it as `CONFIG_TOPIC_INHIBIT_SWITCH`. While it is
-   closed the board does not fire that output from its switch and cuts a kick
-   in progress; once it opens, a switch still held closed has to open first.
-   Tilt still applies on top. Needs io-boards firmware 0.5.10; an older board
-   ignores it and its output stays live, with a warning in the log.
-2. `game.yaml` lists the switch under `emGame.hostSwitches`, which makes it the
-   rules': `ppuc.game.hostSwitch(251, true)` closes it, `false` opens it. A
-   switch not listed is an error, and so is `tilt.inhibitSwitch`, which is
-   GameCore's. ppuc logs once and drives nothing when the switch is not on a
-   board declared `virtual: true`.
-3. GameCore opens every one again when a ball ends, when the game ends and in
-   attract, so a mode whose stop never ran does not leave the jets dead for the
-   next ball. A mode that outlives its ball closes it again on the next.
+The boards still bound a coil the host drives: its `maxPulseTime`, hold power
+and stop switches apply, so a flipper keeps its EOS. Each change drops the coil
+and wants a fresh press before its switch fires it again.
 
-In Visual Pinball X there are no boards: the plugin reports a host switch the
-game holds closed as closed in `Controller.Switch(n)`, and the table's script
+GameCore turns every coil's fast-flip on again on a tilt (before asserting the
+tilt switch, so the boards drop the flippers and no rule can fire one), when a
+ball ends, when the game ends and in attract: a mode whose stop never ran
+cannot leave the jets dead or the flippers in the rules' hands. A mode that
+outlives its ball switches them off again on the next.
+
+libppuc sends each change as io-boards `EVENT_SOURCE_FAST_FLIP`, and repeats
+what is off after every session resync and about once a second. Needs
+firmware 0.5.10 on the coil's board; an older board ignores it, which is
+logged.
+
+In Visual Pinball X there are no boards: the plugin answers
+`Controller.FastFlip(coil)` (false while it is off), and the table's script
 has to act on it - for the jets, take their bumpers' force (Trinity's
-`tools/vpx_art.py` adds that to its table).
+`tools/vpx_art.py` does). A flipper follows its key in the table's own script;
+swapping or delaying flippers in VPX needs that script changed too.
 
 Note also that WS2812 lamps and GI are not power-gated on the boards, while
 `type: lamp` PWM outputs are. A tilt indicator should therefore be an LED lamp or
@@ -453,8 +451,8 @@ of every configured string, or of one string, 0-8; no level: the configured
 on level; a string the configuration does not have is an error). GameCore
 itself sets every string back to the on level when a game or ball starts,
 in attract and after a tilt, so a rule that keeps a level sets it again then.
-`hostSwitch(number, closed)` closes or opens one of `emGame.hostSwitches`
-(see "Switching outputs off for a mode"); any other switch is an error.
+`fastFlip(coil, enabled)` and `fastFlipEnabled(coil)` (see "Switching
+fast-flip off for a mode").
 
 **Variables** — `get/set/add(name [, player])` live for the game;
 `getBall/setBall/addBall(name)` are cleared at each ball start but survive an

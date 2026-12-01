@@ -5,6 +5,7 @@
 #include <functional>
 #include <map>
 #include <mutex>
+#include <set>
 #include <string>
 #include <thread>
 #include <vector>
@@ -65,12 +66,12 @@ class VpxGameController final : public ScriptRuntimeHost
 
   // ---- The table's side -------------------------------------------------
   void SetSwitch(int number, bool closed);
-  // Closed when the table closed it, or when the game holds it closed as a
-  // switch the host owns (ppuc.game.hostSwitch). That is how a table learns
-  // that the rules switched its pop bumpers off: on the machine such a switch
-  // is the jets' inhibitSwitch on the boards, in VPX the table's script reads
-  // it and takes their force (Trinity: tools/vpx_art.py).
   bool GetSwitch(int number) const;
+  // False while the rules have switched the coil's board-local fast-flip off
+  // (ppuc.game.fastFlip). On the machine the boards then stop firing it from
+  // its switch; in VPX the table's script has to: take a bumper's force, stop
+  // a flipper from following its key (Trinity: tools/vpx_art.py, jets only).
+  bool GetFastFlip(int coil) const;
   bool GetLamp(int number) const;
   bool GetSolenoid(int number) const;
   int GetGIString(int number) const;  // 0..8
@@ -125,7 +126,7 @@ class VpxGameController final : public ScriptRuntimeHost
   void SetLamp(int number, uint8_t state) const override;
   void SetGi(int string, uint8_t level) override;
   void SetTiltInhibit(int number, uint8_t state) override;
-  void SetHostSwitch(int number, uint8_t state) override;
+  void SetFastFlip(int coil, uint8_t enabled) override;
   void OnDmdFrame(const uint8_t* data, int depth, int width, int height) override;
   bool PlaySound(const std::string& path) override;
   void Speak(const std::string& text) override;
@@ -166,8 +167,6 @@ class VpxGameController final : public ScriptRuntimeHost
   mutable std::mutex m_switchMutex;
   std::vector<std::pair<int, bool>> m_switchQueue;
   std::map<int, bool> m_switches;
-  // The switches the game holds closed, see GetSwitch.
-  std::map<int, bool> m_hostSwitches;
 
   // Mutable: InterceptorOutputs::Sink drives through const methods.
   mutable std::mutex m_outputMutex;
@@ -180,6 +179,8 @@ class VpxGameController final : public ScriptRuntimeHost
   int m_gameOnCoil = 0;
   mutable int m_gameOnRaw = 0;
   mutable bool m_tiltInhibit = false;
+  // The coils whose fast-flip the rules switched off, see GetFastFlip.
+  std::set<int> m_fastFlipOff;
 
   int m_dmdWidth = 128;
   int m_dmdHeight = 32;

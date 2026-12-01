@@ -128,6 +128,8 @@ class Controller
   void SetSwitch(int number, bool closed) { m_game.SetSwitch(number, closed); }
   bool GetLamp(int number) const { return m_game.GetLamp(number); }
   bool GetSolenoid(int number) const { return m_game.GetSolenoid(number); }
+  // PPUC's own: false while the rules have the coil's fast-flip off.
+  bool GetFastFlip(int coil) const { return m_game.GetFastFlip(coil); }
   int32_t GetGIString(int number) const { return m_game.GetGIString(number); }
   ChangeList GetChangedLamps() { return {m_game.TakeChangedLamps()}; }
   ChangeList GetChangedSolenoids() { return {m_game.TakeChangedSolenoids()}; }
@@ -285,6 +287,7 @@ PSC_PROP_W_ARRAY1(int32, Mech, int)
 PSC_PROP_R_ARRAY1(int32, GetMech, int)
 PSC_PROP_R_ARRAY1(bool, Lamp, int)
 PSC_PROP_R_ARRAY1(bool, Solenoid, int)
+PSC_PROP_R_ARRAY1(bool, FastFlip, int)
 PSC_PROP_R_ARRAY1(int32, GIString, int)
 PSC_PROP_RW_ARRAY1(int32, Dip, int)
 PSC_PROP_R_CHANGES(ChangedLamps)

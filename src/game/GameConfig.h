@@ -141,12 +141,12 @@ struct GameConfig
   std::vector<int> giStrings{1, 2, 3, 4, 5};
   uint8_t giOnLevel = 8;
 
-  // Switches the host owns (on a board declared `virtual: true`) that the rules
-  // may close and open with ppuc.game.hostSwitch: a mode that switches the pop
-  // bumpers off names one as the jets' inhibitSwitch in io-boards.yaml. Never
-  // tilt.inhibitSwitch, which is GameCore's. GameCore opens every one again
-  // when a ball ends, when the game ends and in attract.
-  std::vector<int> hostSwitches;
+  // The coils the boards fire from their own switch (fastFlipSwitch in
+  // io-boards.yaml), whose fast-flip the rules may switch off for a while with
+  // ppuc.game.fastFlip. Not from game.yaml: filled from the wiring when there
+  // is one (fastFlipCoilsKnown); without, as in a simulator, any coil is taken.
+  std::vector<int> fastFlipCoils;
+  bool fastFlipCoilsKnown = false;
 
   TroughConfig trough;
   ShooterLaneConfig shooterLane;

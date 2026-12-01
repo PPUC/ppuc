@@ -67,9 +67,9 @@ enum class GameActionType
   SetLamp,
   SetGi,
   SetTiltInhibit,
-  // A switch the host owns (GameConfig::hostSwitches), closed (value 1) or
-  // opened for the rules: ppuc.game.hostSwitch.
-  SetHostSwitch,
+  // A coil's board-local fast-flip off (value 0) or on again (1), for the
+  // rules: ppuc.game.fastFlip.
+  SetFastFlip,
   BallSearch,
 };
 

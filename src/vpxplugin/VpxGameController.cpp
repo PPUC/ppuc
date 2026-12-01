@@ -131,10 +131,7 @@ bool VpxGameController::StartRuntime(std::string* error, std::function<uint64_t(
     m_gi = {};
     m_gameOnRaw = 0;
     m_tiltInhibit = false;
-  }
-  {
-    std::lock_guard<std::mutex> lock(m_switchMutex);
-    m_hostSwitches.clear();
+    m_fastFlipOff.clear();
   }
   m_reportedFatal = false;
 
@@ -309,19 +306,8 @@ void VpxGameController::SetSwitch(int number, bool closed)
 bool VpxGameController::GetSwitch(int number) const
 {
   std::lock_guard<std::mutex> lock(m_switchMutex);
-  const auto host = m_hostSwitches.find(number);
-  if (host != m_hostSwitches.end() && host->second)
-  {
-    return true;
-  }
   const auto it = m_switches.find(number);
   return it != m_switches.end() && it->second;
-}
-
-void VpxGameController::SetHostSwitch(int number, uint8_t state)
-{
-  std::lock_guard<std::mutex> lock(m_switchMutex);
-  m_hostSwitches[number] = state != 0;
 }
 
 bool VpxGameController::GetLamp(int number) const
@@ -395,6 +381,25 @@ void VpxGameController::SetGi(int string, uint8_t level)
 {
   std::lock_guard<std::mutex> lock(m_outputMutex);
   m_gi.Set(string - 1, level > 8 ? 8 : level);
+}
+
+bool VpxGameController::GetFastFlip(int coil) const
+{
+  std::lock_guard<std::mutex> lock(m_outputMutex);
+  return m_fastFlipOff.count(coil) == 0;
+}
+
+void VpxGameController::SetFastFlip(int coil, uint8_t enabled)
+{
+  std::lock_guard<std::mutex> lock(m_outputMutex);
+  if (enabled != 0)
+  {
+    m_fastFlipOff.erase(coil);
+  }
+  else
+  {
+    m_fastFlipOff.insert(coil);
+  }
 }
 
 void VpxGameController::SetTiltInhibit(int /*number*/, uint8_t state)

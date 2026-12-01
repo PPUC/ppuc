@@ -31,10 +31,9 @@ class ScriptRuntimeHost : public InterceptorOutputs::Sink
   // The host-owned tilt inhibit switch. A host without one ignores it: tilt
   // then still suppresses scoring, it just cannot drop a held flipper.
   virtual void SetTiltInhibit(int /*number*/, uint8_t /*state*/) {}
-  // A switch the host owns, closed or opened by the rules (ppuc.game.hostSwitch):
-  // on the machine the inhibitSwitch of outputs such as the pop bumpers. A host
-  // without such switches ignores it.
-  virtual void SetHostSwitch(int /*number*/, uint8_t /*state*/) {}
+  // A coil's board-local fast-flip off (0) or on (1), from the rules
+  // (ppuc.game.fastFlip). A host without boards may ignore it.
+  virtual void SetFastFlip(int /*coil*/, uint8_t /*enabled*/) {}
   // A game is in progress (attract vs play), and a ball is being played (the
   // flippers are live). See GameEngineHost for why these are two.
   virtual void OnGameRunningChanged(bool /*running*/) {}

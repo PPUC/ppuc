@@ -215,7 +215,7 @@ bool ScriptGameRuntime::Start(const Options& options, ScriptRuntimeHost& host, s
   ScriptEngine::MachineIo io = MakeScriptMachineIo(Parts());
   io.setGi = [this](int string, uint8_t level) { m_host->SetGi(string, level); };
   io.setTiltInhibit = [this](int number, uint8_t state) { m_host->SetTiltInhibit(number, state); };
-  io.setHostSwitch = [this](int number, uint8_t state) { m_host->SetHostSwitch(number, state); };
+  io.setFastFlip = [this](int coil, uint8_t enabled) { m_host->SetFastFlip(coil, enabled); };
   m_engine = std::make_unique<ScriptEngine>(options.engine, adjusted.game, std::move(io));
   if (options.clock)
   {

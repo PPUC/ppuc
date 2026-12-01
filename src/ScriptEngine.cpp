@@ -202,8 +202,8 @@ void ScriptEngine::ApplyActions()
       case GameActionType::SetTiltInhibit:
         if (m_io.setTiltInhibit) m_io.setTiltInhibit(action.number, action.value);
         break;
-      case GameActionType::SetHostSwitch:
-        if (m_io.setHostSwitch) m_io.setHostSwitch(action.number, action.value);
+      case GameActionType::SetFastFlip:
+        if (m_io.setFastFlip) m_io.setFastFlip(action.number, action.value);
         break;
       case GameActionType::BallSearch:
         if (m_io.requestBallSearch) m_io.requestBallSearch();
