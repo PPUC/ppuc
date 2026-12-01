@@ -182,7 +182,8 @@ Menu file entries come first, then the folders found in `--games-dir`.
 ## 3. `ppuc.ini`
 
 Sections and the keys worth knowing. Anything not listed has a sensible default
-and can be left out.
+and can be left out. Every key `ppuc-pinmame` reads, each with what it does and
+its default, is in `examples/ppuc-pinmame.ini`.
 
 ```ini
 [Game]
@@ -412,10 +413,11 @@ The monitor shows what the *machine* is doing, before any rule suppresses
 anything. That is deliberate: if a rule is eating a switch, the monitor is how
 you find out.
 
-You can also start PPUC with `--switch-monitor` to bring it up at boot. On a
-machine with a B2S or a PUP pack, that flag turns them off for the session: on
-a screen with no compositor, two things claiming the panel means one of them
-flickers, so the monitor takes it outright.
+You can also start PPUC with `--switch-monitor` (`SwitchMonitor=true` in
+`[Runtime]`) to bring it up at boot. On a machine with a B2S or a PUP pack,
+that flag turns them off for the session: on a screen with no compositor, two
+things claiming the panel means one of them flickers, so the monitor takes it
+outright.
 
 ### Tests
 
