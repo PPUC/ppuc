@@ -1,30 +1,90 @@
 # PPUC's game kit (Lua)
 
-The kit that ROM-less PPUC games (`engine: script`) build their rules on:
-modes and their stacking, shots, layered lamp claims with colours, GI colour
-programs per mode, settings and adjustments, languages, machine memory,
-players and balls, multiball, novice play, attract tutorials, the scoreboard
-and media. It is versioned here, with the Lua API it calls (`ppuc.*`), so a
-kit and the ppuc it runs on always fit.
+The framework ROM-less PPUC games (`engine: script`) are written in: modes and
+their stacking, shots, layered lamp claims with colours, GI colours per mode,
+settings and adjustments, languages, machine memory, players and balls,
+multiball, novice play, attract tutorials, the scoreboard and media. It is
+versioned here, with the Lua API it calls (`ppuc.*`), so a kit and the ppuc
+it runs on always fit. Why it looks like this: wpc-re's `ARCHITECTURE.md`
+("Stacking, lamps and timers", "GI colors").
 
 | Path | What |
 |---|---|
-| `kit/` | the kit, `0100-kit-core.lua` .. `0190-kit-game.lua`, loaded in filename order before a game's own rules |
-| `sim.lua` | an offline stand-in for ppuc's Lua state: a sandbox with ppuc mocked and virtual time, for tests of the kit and of games |
+| `kit/` | the kit, loaded in filename order before a game's own rules |
+| `sim.lua` | an offline stand-in for ppuc's Lua state: the same sandbox, a mocked `ppuc` with virtual time and a small GameCore, for tests of the kit and of games |
 | `tests/test_kit.lua` | the kit's own tests |
-| `test.sh` | runs them, with a Lua built from `third-party/lua-src` (the version ppuc embeds) |
+| `test.sh` | runs them, with a Lua built from `third-party/lua-src` (the version ppuc embeds) into `lua/build` |
 
-Each kit file starts with what it offers and how a game uses it.
+Generic game behaviour belongs here, not in a game: if two games would need
+it, it is the kit's. Each kit file starts with what it offers and how a game
+uses it.
+
+## The files
+
+| File | Gives the game |
+|---|---|
+| `0100-kit-core` | `kit.on/emit`, `kit.after`, `kit.hw` (lamps with colours, coils, switches, clock, switched-off devices), `kit.trace`, `kit.tilted()` |
+| `0110-kit-settings` | `kit.settings.define{...}`, `kit.setting(name)`, `kit.settings.set`; every setting is an adjustment in ppuc's service menu |
+| `0112-kit-i18n` | languages: `kit.i18n.languages{"en", "de", "it"}` defines the operator setting `language`, `kit.t{en = ..., de = ..., it = ...}` picks the text in it, `kit.language()`, event `languageChanged`; the scoreboard is told as `value.language` and translates its own layout words |
+| `0115-kit-nv` | machine memory: `kit.nv.get(name, default)`, `kit.nv.set` (champions, auto-adjusted levels) |
+| `0120-kit-player` | `kit.player.get/set/add/is`, `kit.ball.*`, `kit.score(points, source)`, `kit.penalty`, `kit.scoreFilter` (a game's hook: a focus mode lets only its own points count) |
+| `0130-kit-shots` | `kit.shots.define(name, {switches, group, lockMs, lamps})`, `kit.onShot(name, fn)` |
+| `0140-kit-modes` | `kit.mode{name, priority, group, pauses, stops, persistent, keepOverBallEnd, consumeShots, color, giStrings, config, tutorial, scoreboard}`, `mode:onShot/onSwitch/onBallStart`, `self:after/countdown/lamp/emit/stop`, countdowns with `left/add/set`, `kit.configure`, `kit.modes.start/stop/running/inGroup/pause/resume`; must-complete modes: `mustComplete, whenTimeUp, save, blocks`, `onTimeUp/onResume/onSuspend`, `kit.modes.pending/pendingList/blockedBy/abandon` |
+| `0145-kit-media` | sounds, speech, videos and effects by mode event (`media = {started = ..., award = ...}`), named shared entries, priorities |
+| `0147-kit-scoreboard` | the running mode's name for the scoreboard (`{value.mode}`, or `{value.mode_RRGGBB}` in the mode's colour with `kit.scoreboard.coloredModes`); `kit.scoreboard.set(name, value)`, `kit.scoreboard.value(name)`, event `scoreboardValue`; callouts over the scene: `kit.scoreboard.callout(spec)`, `kit.scoreboard.calloutScores(min)`, `skipScore`, `scoreSpots` |
+| `0150-kit-lamps` | composes lamp claims: shows > normal > weak, highest priority wins, `share` alternates on clear inserts (`machine.insert`); `kit.lamps.show`, `kit.lamps.blackout` |
+| `0155-kit-gi` | GI brightness levels and effects with priorities (`kit.gi.setLevel/effect/stop/override/release`); GI strings take the colour of the running mode(s) – one colour, or one per string (`color = {[1] = ..., [2] = ...}`) – top / cycle / fade between stacked colours (`ppuc.setGiProgram`); `kit.gi.preview(name)` for a mode shown but not running |
+| `0160-kit-multiball` | `kit.multiball(ballsInPlay, saveSeconds)`, holding the next ball (interim, until ppuc does it) |
+| `0170-kit-novice` | optional novice play: the choice at the start (left/right flipper), a game clock that runs while the ball is out, a drained ball served again, time-up behaviour from the settings |
+| `0180-kit-tutorials` | mode tutorials in attract: `tutorial = {title, text, shots, lamps, alternate, colors}` on a mode, text on the DMD (`ppuc.dmd`), shot and mode lamps flash; a game's own pages first (`kit.tutorials.pages`, e.g. a high-score table); `kit.tutorials.config{startDelayMs, durationMs, gapMs, perRound, restMs, nextButton, previousButton, order}`, `.play(name)`, `.restart()`, events `tutorial.show/end` |
+| `0190-kit-game` | owns the `ppuc.on*` handlers; `gameStart`, `ballStart`, `ballEnd`, `bonusCount`, `switchClosed` … events; `kit.canStartGame`, `kit.startChecks` |
+
+A mode, complete (from wpc-re's Dirty Harry, `games/dh_lx2/lua/original/modes/car_chase.lua`):
+
+```lua
+local CarChase = kit.mode{name = "car_chase", priority = 200, config = {
+  time = 20, start_award = 10000000,
+  shots = {"left_ramp", "left_loop", "right_loop"},
+  values = {10000000, 20000000, 40000000, 50000000},
+}}
+local V = CarChase.config
+
+function CarChase:onStart()
+  self.shots, self.total = 0, V.start_award
+  kit.score(V.start_award, self)
+  self:lamp(machine.lamp.car_chase, "blink")
+  self:countdown(V.time, rules.mode_second_ms, function() self:stop("timeout") end)
+end
+
+CarChase:onShot(V.shots, function(self, shot)
+  self.shots = self.shots + 1
+  local value = V.values[self.shots]
+  self.total = self.total + value
+  kit.score(value, self)
+  if self.shots < #V.values then
+    self:emit("award", {shot = shot, value = value, count = self.shots})
+  else
+    self:emit("completed", {shot = shot, value = value, total = self.total})
+    self:stop("completed")
+  end
+end)
+```
 
 ## A game on the kit
 
 A game's rules folder holds the kit's files first, then its own
-(`machine.lua`, settings, modes, ...). Trinity's `tools/assemble.sh` shows
-how: it copies (or links) `../ppuc/lua/kit/*.lua` and then the game's rules
-into one flat folder in load order. Its tests load `../ppuc/lua/sim.lua`.
+(`machine.lua`, settings, modes, ...), in filename order. Today a game's
+assembler copies (or links) `../ppuc/lua/kit/*.lua` in front of its rules:
+Trinity's `tools/assemble.sh`, wpc-re's `tools/lua/assemble.sh` (both take
+`PPUC_KIT` for another kit). Their tests load `../ppuc/lua/sim.lua`.
 
-Generic game behaviour belongs here, not in a game: if two games would need
-it, it is the kit's.
+## Constraints from ppuc
+
+One Lua state, only `base`, `table`, `string`, `math`; top-level files of one
+folder in filename order. Not in ppuc's Lua API yet (the kit falls back and
+logs once): `ppuc.setLamp` (a slow blink stands in), `ppuc.millis` (the
+heartbeat clock), `ppuc.showSlide/hideSlide` (tutorials reach only the DMD and
+the scoreboard). Ball devices and multiball belong in ppuc as well.
 
 ## Tests
 
@@ -32,4 +92,6 @@ it, it is the kit's.
 lua/test.sh
 ```
 
-Needs a ppuc build first (it stages the Lua sources).
+Needs a ppuc build first (it stages the Lua sources). Games test their own
+rules with the same simulator: Trinity's `tools/test.sh`, wpc-re's
+`tools/lua/test.sh`.
