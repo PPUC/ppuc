@@ -299,6 +299,9 @@ rom: dh_lx2                       # optional: only when the table asks for it
 altsoundHardware: wpcs            # optional: see "AltSound and PUP"
 coinDoorButtons: 5, 6, 7, 8       # optional: escape, down, up, enter; WPC's
 coinDoorClosedSwitch: 22          # optional: 0 for none; WPC's 22
+switchMap: 112:11, 114:12         # optional: table switch -> game switch (a pre-Fliptronic
+                                  # WPC table sends its flipper buttons as 112/114;
+                                  # PinMAME hands them to the ROM as 11/12)
 ```
 
 VPX loads plugins per table session, after loading the table and before

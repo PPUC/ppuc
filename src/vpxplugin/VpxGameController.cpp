@@ -373,6 +373,10 @@ void VpxGameController::DrainSwitches()
 
 void VpxGameController::SetSwitch(int number, bool closed)
 {
+  if (const auto mapped = m_switchMap.find(number); mapped != m_switchMap.end())
+  {
+    number = mapped->second;
+  }
   std::lock_guard<std::mutex> lock(m_switchMutex);
   auto [it, inserted] = m_switches.try_emplace(number, closed);
   if (!inserted)
@@ -388,6 +392,10 @@ void VpxGameController::SetSwitch(int number, bool closed)
 
 bool VpxGameController::GetSwitch(int number) const
 {
+  if (const auto mapped = m_switchMap.find(number); mapped != m_switchMap.end())
+  {
+    number = mapped->second;
+  }
   std::lock_guard<std::mutex> lock(m_switchMutex);
   const auto it = m_switches.find(number);
   return it != m_switches.end() && it->second;

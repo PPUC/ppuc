@@ -2,7 +2,10 @@
 
 #include <yaml-cpp/yaml.h>
 
+#include <algorithm>
 #include <exception>
+#include <sstream>
+#include <stdexcept>
 #include <filesystem>
 #include <system_error>
 
@@ -94,6 +97,40 @@ bool LoadSideLoad(const std::string& file, SideLoad* sideLoad, std::string* erro
         return false;
       }
       sideLoad->coinDoorClosedSwitch = number;
+    }
+    if (const YAML::Node map = root["switchMap"]; map && map.IsScalar())
+    {
+      // "112:11, 114:12"
+      std::string text = map.as<std::string>();
+      std::replace(text.begin(), text.end(), ',', ' ');
+      std::istringstream in(text);
+      std::string pair;
+      while (in >> pair)
+      {
+        const size_t colon = pair.find(':');
+        int from = 0, to = 0;
+        try
+        {
+          if (colon == std::string::npos) throw std::invalid_argument(pair);
+          size_t used = 0;
+          from = std::stoi(pair.substr(0, colon), &used);
+          if (used != colon) throw std::invalid_argument(pair);
+          const std::string rest = pair.substr(colon + 1);
+          to = std::stoi(rest, &used);
+          if (used != rest.size()) throw std::invalid_argument(pair);
+        }
+        catch (const std::exception&)
+        {
+          from = to = 0;
+        }
+        if (from <= 0 || to <= 0)
+        {
+          *error = file + ": switchMap: '" + pair + "' is not <table switch>:<game switch>";
+          *sideLoad = SideLoad{};
+          return false;
+        }
+        sideLoad->switchMap[from] = to;
+      }
     }
     return true;
   }

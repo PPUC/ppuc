@@ -9,6 +9,7 @@
 #include <chrono>
 #include <filesystem>
 #include <fstream>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -347,6 +348,39 @@ TEST_CASE("a side-load file without a usable game folder is refused")
 
   std::ofstream(file) << "game: [unclosed\n";
   CHECK_FALSE(LoadSideLoad(file, &sideLoad, &error));
+}
+
+TEST_CASE("a side-load file maps table switches to the game's")
+{
+  Games games;
+  const std::string file = (fs::path(games.Root()) / "table.ppuc.yaml").string();
+  SideLoad sideLoad;
+  std::string error;
+
+  std::ofstream(file) << "game: demo\nswitchMap: 112:11, 114:12\n";
+  REQUIRE_MESSAGE(LoadSideLoad(file, &sideLoad, &error), error);
+  CHECK(sideLoad.switchMap == std::map<int, int>{{112, 11}, {114, 12}});
+
+  std::ofstream(file) << "game: demo\n";
+  REQUIRE_MESSAGE(LoadSideLoad(file, &sideLoad, &error), error);
+  CHECK(sideLoad.switchMap.empty());
+
+  for (const char* bad : {"112", "112:x", "112:11:3", "0:11", "112:-1"})
+  {
+    std::ofstream(file) << "game: demo\nswitchMap: " << bad << "\n";
+    CHECK_FALSE(LoadSideLoad(file, &sideLoad, &error));
+    CHECK(error.find("switchMap") != std::string::npos);
+  }
+}
+
+TEST_CASE("a mapped table switch reaches the game under the game's number")
+{
+  Harness h;
+  h.game.SetSwitchMap({{112, 11}});
+  h.game.SetSwitch(112, true);
+  CHECK(h.game.GetSwitch(11));
+  CHECK(h.game.GetSwitch(112));
+  CHECK_FALSE(h.game.GetSwitch(114));
 }
 
 TEST_CASE("a side-loaded game folder wins over the search, whatever the game name")

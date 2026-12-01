@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <map>
 #include <string>
 
 #include "CoinDoor.h"
@@ -18,6 +19,10 @@
 //                              # table sends them; 0 for none. WPC's by default
 //   coinDoorClosedSwitch: 22   # optional: closed while the door is; 0 for none
 //                              # (the door counts as open). WPC's 22 by default
+//   switchMap: 112:11, 114:12  # optional: table switch -> game switch, for
+//                              # switches the table sends under another number
+//                              # (a pre-Fliptronic WPC table's flipper buttons,
+//                              # which PinMAME maps to 11/12 for the ROM)
 //
 // When the file is there, plugin-ppuc answers the table's own
 // CreateObject("VPinMAME.Controller") (and "B2S.Server", which would otherwise
@@ -35,6 +40,7 @@ struct SideLoad
   bool hasCoinDoorButtons = false;
   CoinDoorButtons coinDoorButtons;
   int coinDoorClosedSwitch = -1;  // -1: not named
+  std::map<int, int> switchMap;   // table switch -> game switch
 };
 
 // <dir>/<stem>.ppuc.yaml for a table path. Empty for an empty path.
@@ -42,5 +48,6 @@ std::string SideLoadFileFor(const std::string& tablePath);
 
 // Reads a side-load file. False, with `error`, when it is there but unusable
 // (not YAML, no `game:`, a game folder without a game.yaml, an unknown
-// `altsoundHardware:`, or coin door switches that are not numbers).
+// `altsoundHardware:`, coin door switches that are not numbers, or a
+// `switchMap:` that is not a list of table:game switch pairs).
 bool LoadSideLoad(const std::string& file, SideLoad* sideLoad, std::string* error);

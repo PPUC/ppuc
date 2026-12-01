@@ -71,6 +71,11 @@ class VpxGameController final : public ScriptRuntimeHost
   // ---- The table's side -------------------------------------------------
   void SetSwitch(int number, bool closed);
   bool GetSwitch(int number) const;
+  // Switches the table sends under another number than the game's, read and
+  // written under the game's: a pre-Fliptronic WPC table sends its flipper
+  // buttons as 112/114 (WPC.vbs), which PinMAME hands the ROM as the
+  // cabinet switches 11/12. Set before Run.
+  void SetSwitchMap(std::map<int, int> map) { m_switchMap = std::move(map); }
   // False while the rules have switched the coil's board-local fast-flip off
   // (ppuc.game.fastFlip). On the machine the boards then stop firing it from
   // its switch; in VPX the table's script has to: take a bumper's force, stop
@@ -226,6 +231,7 @@ class VpxGameController final : public ScriptRuntimeHost
   mutable std::mutex m_switchMutex;
   std::vector<std::pair<int, bool>> m_switchQueue;
   std::map<int, bool> m_switches;
+  std::map<int, int> m_switchMap;  // table number -> game number
 
   // Mutable: InterceptorOutputs::Sink drives through const methods.
   mutable std::mutex m_outputMutex;

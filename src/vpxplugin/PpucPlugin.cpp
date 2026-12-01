@@ -469,6 +469,7 @@ void Controller::Run(int32_t, int)
     }
     m_game.SetGameFolder(sideLoad.gameFolder);
     m_game.SetSoundHardware(sideLoad.altsoundHardware);
+    m_game.SetSwitchMap(sideLoad.switchMap);
     if (sideLoad.hasCoinDoorButtons || sideLoad.coinDoorClosedSwitch >= 0)
     {
       // What is not named stays WPC's.
