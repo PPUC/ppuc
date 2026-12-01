@@ -334,4 +334,96 @@ void ToolsCanvas::DrawConfirm(const Page& page, int w, int h) const
   Text(page.keys.c_str(), m_fonts.small, w / 2, static_cast<int>(panel.y + panel.h) - 46, kDim);
 }
 
+// ---- The coin door notice ------------------------------------------------------
+
+void ToolsCanvas::DrawNotice(const Notice& notice, const std::vector<std::string>& lines, int w, int h) const
+{
+  if (notice.kind == Notice::Kind::None || lines.empty() || w <= 0 || h <= 0)
+  {
+    return;
+  }
+  constexpr int kLargeLine = 72;
+  constexpr int kSmallLine = 48;
+  constexpr int kMargin = 40;
+  const bool volume = notice.kind == Notice::Kind::Volume;
+  const bool numericVolume = volume && lines.size() > 1 && !lines[1].empty() &&
+                             lines[1].find_first_not_of("0123456789") == std::string::npos;
+
+  // Which font each line takes: the headline and the second line large, the
+  // hint small.
+  auto fontOf = [&](size_t i) { return i < 2 ? m_fonts.large : m_fonts.small; };
+  auto heightOf = [&](size_t i) { return i < 2 ? kLargeLine : kSmallLine; };
+  int widest = 0;
+  int height = 0;
+  for (size_t i = 0; i < lines.size(); ++i)
+  {
+    widest = std::max(widest, MeasureTextWidth(lines[i].c_str(), fontOf(i)));
+    height += heightOf(i);
+  }
+  constexpr int kBarHeight = 28;
+  if (numericVolume)
+  {
+    widest = std::max(widest, 520);
+    height += kBarHeight + 24;
+  }
+  float boxW = static_cast<float>(std::max(widest + 2 * kMargin, 640));
+  boxW = std::min(boxW, static_cast<float>(w) - 24.0f);
+  const float boxH = static_cast<float>(height + 2 * kMargin - 16);
+  const SDL_FRect box{(static_cast<float>(w) - boxW) / 2.0f, (static_cast<float>(h) - boxH) / 2.0f, boxW, boxH};
+
+  // A warning is red-framed, the volume framed as the tools are.
+  const SDL_Color frame = volume ? SDL_Color{90, 96, 120, 255} : SDL_Color{220, 40, 40, 255};
+  SDL_SetRenderDrawBlendMode(m_renderer, SDL_BLENDMODE_BLEND);
+  SDL_SetRenderDrawColor(m_renderer, 16, 16, 22, 235);
+  SDL_RenderFillRect(m_renderer, &box);
+  SDL_SetRenderDrawColor(m_renderer, frame.r, frame.g, frame.b, 255);
+  for (int i = 0; i < 4; ++i)
+  {
+    const SDL_FRect edge{box.x + i, box.y + i, box.w - 2 * i, box.h - 2 * i};
+    SDL_RenderRect(m_renderer, &edge);
+  }
+  SDL_SetRenderDrawBlendMode(m_renderer, SDL_BLENDMODE_NONE);
+
+  const int centre = w / 2;
+  int y = static_cast<int>(box.y) + kMargin - 8;
+  for (size_t i = 0; i < lines.size(); ++i)
+  {
+    SDL_Color colour = kWhite;
+    if (i == 0 && !volume)
+    {
+      colour = notice.lit ? SDL_Color{255, 64, 56, 255} : SDL_Color{110, 36, 36, 255};
+    }
+    else if (i == 1)
+    {
+      colour = kAmber;
+    }
+    std::vector<char> buffer(lines[i].begin(), lines[i].end());
+    buffer.push_back('\0');
+    TruncateToWidth(buffer.data(), fontOf(i), static_cast<int>(box.w) - 2 * kMargin);
+    Text(buffer.data(), fontOf(i), centre, y, colour);
+    y += heightOf(i);
+  }
+
+  if (numericVolume)
+  {
+    // As a WPC's volume: a row of steps, lit up to the level.
+    const int level = std::clamp(std::atoi(lines[1].c_str()), 0, 100);
+    constexpr int kSteps = 20;
+    const float barW = static_cast<float>(std::min(520, static_cast<int>(box.w) - 2 * kMargin));
+    const float stepW = barW / kSteps;
+    const float x0 = static_cast<float>(centre) - barW / 2.0f;
+    for (int i = 0; i < kSteps; ++i)
+    {
+      const bool lit = (i + 1) * 100 <= level * kSteps + (kSteps / 2);
+      if (lit)
+        SDL_SetRenderDrawColor(m_renderer, kAmber.r, kAmber.g, kAmber.b, 255);
+      else
+        SDL_SetRenderDrawColor(m_renderer, 60, 62, 74, 255);
+      const SDL_FRect step{x0 + i * stepW + 2.0f, static_cast<float>(y + 8), stepW - 4.0f,
+                           static_cast<float>(kBarHeight)};
+      SDL_RenderFillRect(m_renderer, &step);
+    }
+  }
+}
+
 }  // namespace tools

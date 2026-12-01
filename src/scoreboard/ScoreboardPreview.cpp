@@ -28,6 +28,9 @@
 //   --fps n             replay frame rate (default 30)
 //   --transparent       leave the window see-through, to lay the frames over
 //                       a video afterwards
+//   --notice what       PPUC's own notice over the board, in the language
+//                       --set language=.. gives: door (the coin door is open),
+//                       power (high power off in a game), volume:N
 //
 // A timeline has one change per line, "<ms> <what> <value>", in time order:
 //   0     players 2          current, ball, credits, ingame (0/1) alike
@@ -52,6 +55,8 @@
 #include "SDL3_ttf/SDL_ttf.h"
 #include "scoreboard/Scoreboard.h"
 #include "scoreboard/ScoreboardYaml.h"
+#include "tools/ServiceNotice.h"
+#include "tools/ToolsCanvas.h"
 
 using namespace scoreboard;
 
@@ -156,6 +161,43 @@ bool Apply(const TimelineEvent& event, const Layout& layout, Snapshot* snapshot,
 
 }  // namespace
 
+// --notice: what ppuc-pinmame and plugin-ppuc draw over the board while the
+// coin door is open, high power is off or the volume was changed.
+static void DrawNotice(SDL_Renderer* renderer, const std::string& what, const Layout& layout,
+                       const Snapshot& snapshot, int width, int height)
+{
+  tools::ServiceNotice source;
+  source.SetHasDoorSwitch(true);
+  source.SetToolsAvailable(true);
+  if (what == "door")
+    source.SetDoorOpen(true, 0);
+  else if (what == "power")
+    source.SetGame(true, false, 0);
+  else if (what.rfind("volume:", 0) == 0)
+    source.ShowVolume(std::atoi(what.c_str() + 7), 0);
+  const tools::Notice notice = source.At(0);
+  if (notice.kind == tools::Notice::Kind::None)
+  {
+    std::fprintf(stderr, "--notice: '%s' is not door, power or volume:N\n", what.c_str());
+    return;
+  }
+  const Layout::Translation* translation = TranslationFor(layout, snapshot);
+  const auto language = snapshot.values.find("language");
+  std::vector<std::string> lines;
+  for (const std::string& line : notice.lines)
+  {
+    lines.push_back(tools::ServiceNotice::Translate(line,
+                                                    language != snapshot.values.end() ? language->second : "",
+                                                    translation != nullptr ? &translation->texts : nullptr));
+  }
+  static tools::ToolsFonts fonts;
+  if (fonts.large == nullptr && !fonts.Open())
+  {
+    std::fprintf(stderr, "--notice: no font for the tools found\n");
+  }
+  tools::ToolsCanvas(renderer, fonts).DrawNotice(notice, lines, width, height);
+}
+
 static int Usage()
 {
   std::fprintf(stderr,
@@ -163,7 +205,8 @@ static int Usage()
                "       [--ball B] [--credits C] [--free-play] [--score P=N] [--var name=N] [--ball-var name=N]\n"
                "       [--set name=text] [--attract] [--scene picture]\n"
                "       [--callout text] [--callout-at ms] [--effect pop|fade|slide|shake|brand] [--spot name]\n"
-               "       [--replay timeline --frames folder [--fps n] [--transparent]]\n");
+               "       [--replay timeline --frames folder [--fps n] [--transparent]]\n"
+               "       [--notice door|power|volume:N]\n");
   return 2;
 }
 
@@ -196,6 +239,7 @@ int main(int argc, char** argv)
   facts.playerVars.assign(layout.playerVarNames.size(), 0);
   facts.ballVars.assign(layout.ballVarNames.size(), 0);
   std::string scene;
+  std::string notice;
   Callout callout;
   bool hasCallout = false;
   uint64_t calloutAt = 400;
@@ -272,6 +316,8 @@ int main(int argc, char** argv)
       fps = std::max(1, std::atoi(argv[++i]));
     else if (arg == "--transparent")
       transparent = true;
+    else if (arg == "--notice" && hasValue)
+      notice = argv[++i];
     else
       return Usage();
   }
@@ -317,6 +363,10 @@ int main(int argc, char** argv)
       SDL_RenderTexture(renderer, sceneTexture, nullptr, &window);
     }
     board.Draw(width, height, snapshot, sceneTexture == nullptr, calloutAt);
+    if (!notice.empty())
+    {
+      DrawNotice(renderer, notice, layout, snapshot, width, height);
+    }
     // SDL batches draw calls; without this the time below is only the batching.
     SDL_FlushRenderer(renderer);
   };

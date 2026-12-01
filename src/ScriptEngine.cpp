@@ -44,6 +44,15 @@ ScriptEngine::ScriptEngine(Options options, GameConfig gameConfig, MachineIo io)
         {
           m_luaDraw();
         }
+        // The door and the volume over everything, as a WPC ROM shows them.
+        if (m_notice != nullptr)
+        {
+          const tools::Notice notice = m_notice->At(nowMs);
+          if (notice.kind != tools::Notice::Kind::None)
+          {
+            DmdDefaultScreen::DrawNotice(m_canvas, notice, m_noticeLanguage ? m_noticeLanguage() : std::string());
+          }
+        }
       });
 }
 

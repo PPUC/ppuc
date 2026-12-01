@@ -406,6 +406,43 @@ TEST_CASE("Without a door switch the door counts as open")
 
 // ---- Lua -------------------------------------------------------------------
 
+TEST_CASE("Without a ROM, UP and DOWN with the door open are the volume")
+{
+  CoinDoorRouter router;
+  router.Configure(CoinDoorButtons::ForPlatform(1), 22);
+  router.SetToolsAvailable(true);
+  router.SetVolumeButtons(true);
+  using Route = CoinDoorRouter::Route;
+
+  // Door closed: the game's.
+  CHECK(router.OnSwitch(22, 1) == Route::Game);
+  CHECK(router.OnSwitch(7, 1) == Route::Game);
+  CHECK(router.OnSwitch(7, 0) == Route::Game);
+
+  // Door open: UP and DOWN are the volume, press and release; ESCAPE stays
+  // the game's, ENTER opens the tools.
+  CHECK(router.OnSwitch(22, 0) == Route::Game);
+  CHECK(router.OnSwitch(7, 1) == Route::Volume);
+  CHECK(router.OnSwitch(7, 0) == Route::Volume);
+  CHECK(router.OnSwitch(6, 1) == Route::Volume);
+  CHECK(router.OnSwitch(6, 0) == Route::Volume);
+  CHECK(router.OnSwitch(5, 1) == Route::Game);
+  CHECK(router.OnSwitch(5, 0) == Route::Game);
+
+  // With the tools up they are the tools'.
+  router.SetToolsOpen(true);
+  CHECK(router.OnSwitch(7, 1) == Route::Tools);
+  CHECK(router.OnSwitch(7, 0) == Route::Tools);
+  router.SetToolsOpen(false);
+
+  // A press held while the door closes is released as the volume.
+  CHECK(router.OnSwitch(6, 1) == Route::Volume);
+  CHECK(router.OnSwitch(22, 1) == Route::Game);
+  CHECK(router.OnSwitch(6, 0) == Route::Volume);
+  CHECK(router.OnSwitch(6, 1) == Route::Game);
+  CHECK(router.OnSwitch(6, 0) == Route::Game);
+}
+
 TEST_CASE("Rules define adjustments, read them and keep machine memory")
 {
   Adjustments adjustments;

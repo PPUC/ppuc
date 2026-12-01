@@ -123,6 +123,11 @@ class VpxGameController final : public ScriptRuntimeHost
     std::function<void(int board, const std::vector<uint32_t>& bytes)> soundBytes;
     // A PUP trigger: 'D' and an id, as the PUP pack's triggers.pup names it.
     std::function<void(char source, uint16_t id, uint8_t value)> trigger;
+    // The coin door's UP (+1) or DOWN (-1) with the door open and the tools
+    // closed: VPX's own volume. Absent: the buttons stay the game's.
+    std::function<void(int direction)> volume;
+    // The coin door notice's warning tone (tools/WarningTone.h) is due.
+    std::function<void()> warningTone;
   };
   void SetMedia(Media media) { m_media = std::move(media); }
   // The sound board generation the AltSound pack was recorded from
@@ -156,6 +161,10 @@ class VpxGameController final : public ScriptRuntimeHost
   // What the tools show, for the thread that draws them. Valid as long as
   // this object.
   const tools::PageFeed& ToolsFeed() const { return m_tools.Feed(); }
+  // The coin door, high power and volume notice (tools/ServiceNotice.h),
+  // drawn over the scoreboard and the DMD. Its clock is the steady clock.
+  // Valid as long as this object.
+  const tools::ServiceNotice& Notice() const { return m_tools.Notice(); }
 
   // For tests: runs one tick on the caller's thread instead of the game
   // thread. Only valid when started with RunWithoutThread.
@@ -190,6 +199,7 @@ class VpxGameController final : public ScriptRuntimeHost
   void LoadScoreboard(const std::string& gameFolder);
   void ThreadMain();
   void DrainSwitches();
+  void UpdateNotice(uint64_t nowMs);
   void OnToolsAdjustmentChanged(const std::string& name);
   void SetSolenoidLocked(int number, int value) const;
   uint64_t GameClockMs();

@@ -305,6 +305,8 @@ class Feed
   void Publish(const Facts& facts);
   // Machine thread (the rules). An empty value removes it.
   void SetValue(const std::string& name, const std::string& value);
+  // Any thread: a value the rules set, empty when none.
+  std::string Value(const std::string& name) const;
 
   // Machine thread (the rules). Queued; the drawing thread takes them.
   void PushCallout(const Callout& callout);

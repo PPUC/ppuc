@@ -153,6 +153,15 @@ bool VpxGameController::StartRuntime(std::string* error, std::function<uint64_t(
   {
     options.scoreboardFeed = &m_scoreboardFeed;
   }
+  options.serviceNotice = &m_tools.Notice();
+  if (m_media.volume)
+  {
+    m_tools.SetVolume(m_media.volume);
+  }
+  else
+  {
+    m_tools.SetVolume({});
+  }
 
   {
     std::lock_guard<std::mutex> lock(m_outputMutex);
@@ -259,6 +268,24 @@ void VpxGameController::TickForTest()
 {
   DrainSwitches();
   m_runtime.Tick();
+  UpdateNotice(SteadyMs());
+}
+
+// What the notice needs from the game, and its tone. HIGH POWER OFF in a game
+// is the game-on circuit off while a ball is played; ending a game turns it off
+// on the way out, which is not worth a warning.
+void VpxGameController::UpdateNotice(uint64_t nowMs)
+{
+  GameCore* game = m_runtime.Game();
+  if (game != nullptr)
+  {
+    const bool inGame = game->IsInGame() && game->GetState() != GameState::GameEnding;
+    m_tools.Notice().SetGame(inGame, game->IsGameOn(), nowMs);
+  }
+  if (m_tools.Notice().TakeTone(nowMs) && m_media.warningTone)
+  {
+    m_media.warningTone();
+  }
 }
 
 void VpxGameController::Stop()
@@ -308,6 +335,7 @@ void VpxGameController::ThreadMain()
     {
       DrainSwitches();
       m_runtime.Tick();
+      UpdateNotice(SteadyMs());
       if (!m_reportedFatal && m_runtime.HasFatalError())
       {
         // The rules stop; the game core keeps the machine safe and playable.
@@ -333,8 +361,9 @@ void VpxGameController::DrainSwitches()
   }
   for (const auto& [number, closed] : pending)
   {
-    // The coin door's buttons, while the tools have them, are not the game's.
-    if (m_tools.OnSwitch(number, closed))
+    // The coin door's buttons, while the tools or the volume have them, are
+    // not the game's.
+    if (m_tools.OnSwitch(number, closed, SteadyMs()))
     {
       continue;
     }

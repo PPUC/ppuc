@@ -257,6 +257,49 @@ TEST_CASE("VpxServiceTools: without a screen to draw on, ENTER stays the game's"
   CHECK_FALSE(h.tools.IsOpen());
 }
 
+TEST_CASE("VpxServiceTools: with the door open UP and DOWN are VPX's volume, and the notice says so")
+{
+  MenuHarness h;
+  std::vector<int> steps;
+  h.tools.SetVolume([&steps](int direction) { steps.push_back(direction); });
+
+  // Door closed: the game's, and nothing to report.
+  h.tools.OnSwitch(kDoor, true, 1000);
+  CHECK_FALSE(h.Press(kUp));
+  CHECK(steps.empty());
+  CHECK(h.tools.Notice().At(1000).kind == tools::Notice::Kind::None);
+
+  // Opened: COIN DOOR OPEN with the way into the tools, and a tone.
+  h.tools.OnSwitch(kDoor, false, 2000);
+  tools::Notice notice = h.tools.Notice().At(2000);
+  CHECK(notice.kind == tools::Notice::Kind::CoinDoor);
+  REQUIRE(notice.lines.size() == 3);
+  CHECK(notice.lines[2] == "PRESS ENTER FOR PPUC TOOLS");
+  CHECK(h.tools.Notice().TakeTone(2000));
+
+  // UP and DOWN: the volume, never the game.
+  CHECK(h.tools.OnSwitch(kUp, true, 3000));
+  CHECK(h.tools.OnSwitch(kUp, false, 3050));
+  CHECK(h.tools.OnSwitch(kDown, true, 3100));
+  CHECK(h.tools.OnSwitch(kDown, false, 3150));
+  CHECK(steps == std::vector<int>{1, -1});
+  notice = h.tools.Notice().At(3200);
+  CHECK(notice.kind == tools::Notice::Kind::Volume);
+  CHECK(notice.lines[1] == "-");
+
+  // The tools open over it, and then the buttons are theirs.
+  CHECK(h.Press(kEnter));
+  CHECK(h.tools.Notice().At(3300).kind == tools::Notice::Kind::None);
+  CHECK(h.Press(kUp));
+  CHECK(steps.size() == 2);
+  CHECK(h.Press(kEscape));
+  CHECK(h.tools.Notice().At(9000).kind == tools::Notice::Kind::CoinDoor);
+
+  // Closed: gone.
+  h.tools.OnSwitch(kDoor, true, 10000);
+  CHECK(h.tools.Notice().At(10000).kind == tools::Notice::Kind::None);
+}
+
 namespace
 {
 std::string ReadFile(const fs::path& path)

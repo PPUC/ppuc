@@ -235,6 +235,13 @@ void Feed::SetValue(const std::string& name, const std::string& value)
   if (m_observer) m_observer("value." + name, value);
 }
 
+std::string Feed::Value(const std::string& name) const
+{
+  std::lock_guard<std::mutex> lock(m_mutex);
+  const auto it = m_snapshot.values.find(name);
+  return it == m_snapshot.values.end() ? std::string() : it->second;
+}
+
 void Feed::PushCallout(const Callout& callout)
 {
   std::lock_guard<std::mutex> lock(m_mutex);

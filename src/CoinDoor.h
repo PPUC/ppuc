@@ -12,7 +12,9 @@
 // four buttons drive them instead of the game: ESCAPE goes back, UP and DOWN move
 // and change values, ENTER chooses. With the door closed, or the tools closed,
 // they are the game's, as they always were -- UP and DOWN are the volume on a
-// WPC with the door open, and stay so.
+// WPC with the door open, and stay so. A game without a ROM has nobody to do
+// that, so for it (SetVolumeButtons) UP and DOWN with the door open and the
+// tools closed are PPUC's master volume.
 //
 // A ROM has a service menu of its own behind the same ENTER. The tools offer
 // it as an entry: choosing it hands the buttons back to the ROM, and pressing
@@ -61,6 +63,8 @@ class CoinDoorRouter
     Game,
     // To the tools only.
     Tools,
+    // UP or DOWN as the volume: to PPUC, not the game.
+    Volume,
   };
 
   // `doorClosedSwitch` 0: the machine has no door switch, and the door counts
@@ -75,6 +79,9 @@ class CoinDoorRouter
   // Main thread: the operator chose the ROM's own service menu. Lasts until
   // the door closes.
   void SetPassthrough(bool passthrough) { m_passthrough.store(passthrough, std::memory_order_release); }
+  // Whether UP and DOWN with the door open are PPUC's volume (a game without
+  // a ROM) rather than the game's. Set before the first switch.
+  void SetVolumeButtons(bool volume) { m_volumeButtons = volume; }
   bool IsPassthrough() const { return m_passthrough.load(std::memory_order_acquire); }
   bool IsDoorOpen() const;
 
@@ -82,10 +89,12 @@ class CoinDoorRouter
   Route OnSwitch(int number, uint8_t state);
 
   const CoinDoorButtons& Buttons() const { return m_buttons; }
+  int DoorClosedSwitch() const { return m_doorClosedSwitch; }
 
  private:
   CoinDoorButtons m_buttons;
   int m_doorClosedSwitch = 0;
+  bool m_volumeButtons = false;
   // Closed until the boards say otherwise. The boards report every closed
   // switch as soon as the bus is up, so a door that is shut says so at once.
   std::atomic<bool> m_doorClosed{false};

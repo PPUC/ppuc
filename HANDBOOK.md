@@ -334,7 +334,9 @@ them:
 | **ESCAPE** | back — a value being changed is left as it was, a tool goes to the menu, the menu closes |
 
 With the door closed, or the menu closed, the buttons are the game's as always:
-UP and DOWN still change the volume on a WPC with the door open.
+UP and DOWN still change the volume on a WPC with the door open. A game without
+a ROM has nobody to do that, so there PPUC does it (*The open coin door, high
+power and the volume*, below).
 
 The buttons are known for WPC (switches 5 to 8). Other machines name them in
 `ppuc.ini`, as `escape, down, up, enter` — the switch numbers from
@@ -449,7 +451,8 @@ test during a game never cuts power to the game.
 
 The four levels and the music duck, for this session. See section 4. From the
 coin door, ENTER on a level starts changing it, UP and DOWN change it, and ENTER
-or ESCAPE is done.
+or ESCAPE is done. In a game without a ROM, UP and DOWN with the door open and
+the menu closed change *Master* directly, in the same steps.
 
 ### Adjustments
 
@@ -536,6 +539,47 @@ a game.
 off at the wall: pulling power from a running Linux host eventually corrupts the
 card it boots from.
 
+### The open coin door, high power and the volume
+
+A game with a ROM reports these itself, as it always did — Dirty Harry's ROM
+blinks *COIN DOOR OPEN — INTERLOCK DISABLES PLAYFIELD HIGH POWER* and beeps.
+A game of rules (a Lua custom game, no ROM) gets the same from PPUC, without
+its rules doing anything:
+
+- **Coin door open.** As long as the door is open, a box over the scoreboard
+  says **COIN DOOR OPEN**, blinking red, **HIGH POWER OFF** — the boards cut
+  high power while the door is open — and **PRESS ENTER FOR PPUC TOOLS** where
+  there is a screen for the tools. The DMD shows the same in three short lines,
+  in place of the game. Two beeps when the door opens, and during a game again
+  every six seconds until it is closed: the playfield is dead until then. When
+  the switch report has something to say, it is a fourth line in the same box.
+- **High power off** with the door closed, while a ball is played and the
+  game-on coil (`gameOnCoil`) is off: **HIGH POWER OFF**, blinking, with the
+  same beeps.
+- **Volume.** With the door open and the menu closed, **UP** and **DOWN** change
+  the master volume (the first row of the *Volume* tool) by 5 at a time, as on a
+  WPC: **VOLUME** and the level, with a bar, for two seconds over the door
+  notice. Like everything in *Volume*, the level holds until PPUC restarts.
+  Finer levels — game sound, speech, music — are in the *Volume* tool.
+
+While the menu is open none of this is shown: the menu covers it, and the
+buttons are the menu's.
+
+The texts follow the language the rules give the scoreboard
+(`ppuc.scoreboardSet("language", "de")`, section 8). PPUC knows German and
+Italian; a layout can say it its own way, or in another language, under its
+`translations:` with the English text as the key — `COIN DOOR OPEN`,
+`HIGH POWER OFF`, `PRESS ENTER FOR PPUC TOOLS`, `VOLUME`. The DMD has its own
+short line for the hint, `ENTER: PPUC TOOLS`, and shows only PPUC's own
+translations, spelt without umlauts. To see the box on a layout without a
+machine:
+
+```shell
+ppuc-scoreboard-preview <game folder> door.png --set language=de --notice door
+```
+
+(`--notice power` and `--notice volume:55` too.)
+
 ### In Visual Pinball X
 
 A game played in VPX through PPUC's plugin (`plugin-ppuc`) has the same tools,
@@ -554,6 +598,15 @@ the tools' and the game never sees them, as on the machine. The menu has
 **Adjustments** only: there are no boards to test, and the volume is VPX's. A
 changed adjustment is kept in the game folder's `state/adjustments.txt`, as on
 the machine.
+
+The open door is reported as on the machine: the box over the scoreboard, the
+DMD, the beeps. END (Fn+→ on a Mac keyboard) toggles the door, and a key held
+long enough to repeat toggles it again, so look at the scoreboard rather than
+counting presses. With the door open, **9** and **8** (UP and DOWN) turn VPX's
+own volume up and down, 5% a press — the same as its Volume Up and Down keys,
+which show the level in VPX's corner; the scoreboard shows only **VOLUME** with
+**+** or **-**, since the level is VPX's to know. The beeps come out at their
+own level, whatever VPX's volume.
 
 The tools need the scoreboard: a game without one keeps ENTER for itself. A
 table that is not WPC names its coin door in the `.ppuc.yaml` beside it, as

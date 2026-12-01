@@ -9,6 +9,8 @@
 // See docs/VPX_PLUGIN.md.
 
 #include <algorithm>
+#include <atomic>
+#include <cstdlib>
 #include <cstring>
 #include <filesystem>
 #include <memory>
@@ -31,6 +33,10 @@ using namespace std::string_literals;
 #endif
 #include "vpxplugin/SideLoad.h"
 #include "vpxplugin/VpxGameController.h"
+#include "tools/WarningTone.h"
+#ifdef PPUC_VPX_SCOREBOARD
+#include "SDL3/SDL.h"
+#endif
 
 namespace PPUCPlugin
 {
@@ -205,6 +211,108 @@ static bool pupShown = false;
 // The game as a ROM's media plugins see it (see "AltSound and PUP" below).
 static void PublishGame(const string& gameName, uint64_t hardwareGen);
 static void WithdrawGame();
+static void LogMessage(bool error, const std::string& message);
+
+// The coin door's UP and DOWN with the door open: VPX's own volume, the one its
+// Volume Up and Down keys change and show ("Volume: 55%"). One press is the
+// step the machine's tools take, 5%: five presses of VPX's 1% action. Input
+// actions are driven on VPX's main thread only.
+static constexpr int kVolumeStepPercent = 5;
+static std::atomic<int> pendingVolumeSteps{0};
+
+static void MSGPIAPI ApplyVolume(void*)
+{
+  const int steps = pendingVolumeSteps.exchange(0);
+  if (steps == 0 || msgApi == nullptr)
+  {
+    return;
+  }
+  VPXPluginAPI* vpxApi = nullptr;
+  msgApi->BroadcastMsg(endpointId, getVpxApiMsgId, &vpxApi);
+  if (vpxApi == nullptr || vpxApi->SetInputState == nullptr)
+  {
+    return;
+  }
+  const uint64_t action = 1ULL << (steps > 0 ? VPXACTION_VolumeUp : VPXACTION_VolumeDown);
+  for (int i = 0; i < std::abs(steps) * kVolumeStepPercent; ++i)
+  {
+    VPXInputState state{};
+    state.actionMask = action;
+    state.actionState = action;
+    vpxApi->SetInputState(&state);
+    state.actionMask = action;
+    state.actionState = 0;
+    vpxApi->SetInputState(&state);
+  }
+}
+
+static void QueueVolume(int direction)
+{
+  if (msgApi == nullptr)
+  {
+    return;
+  }
+  // Scheduled once per press; ApplyVolume takes whatever is pending.
+  pendingVolumeSteps += direction < 0 ? -1 : 1;
+  msgApi->RunOnMainThread(endpointId, 0.0, ApplyVolume, nullptr);
+}
+
+// The coin door notice's tone, on an audio stream of its own on VPX's sound
+// device. VPX's master volume does not reach it, as the machine's warning is
+// not turned down with the music either.
+#ifdef PPUC_VPX_SCOREBOARD
+static std::mutex toneMutex;
+static SDL_AudioStream* toneStream = nullptr;
+static bool toneFailed = false;
+
+static void PlayWarningTone()
+{
+  std::lock_guard<std::mutex> lock(toneMutex);
+  if (toneFailed)
+  {
+    return;
+  }
+  constexpr int kRate = 44100;
+  if (toneStream == nullptr)
+  {
+    if (!SDL_InitSubSystem(SDL_INIT_AUDIO))
+    {
+      toneFailed = true;
+      LogMessage(true, std::string("Coin door tone: no audio: ") + SDL_GetError());
+      return;
+    }
+    const SDL_AudioSpec spec{SDL_AUDIO_S16, 1, kRate};
+    toneStream = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, nullptr, nullptr);
+    if (toneStream == nullptr)
+    {
+      toneFailed = true;
+      LogMessage(true, std::string("Coin door tone: no audio stream: ") + SDL_GetError());
+      SDL_QuitSubSystem(SDL_INIT_AUDIO);
+      return;
+    }
+    SDL_ResumeAudioStreamDevice(toneStream);
+  }
+  static const std::vector<int16_t> pcm = tools::WarningTonePcm(kRate);
+  SDL_ClearAudioStream(toneStream);
+  SDL_PutAudioStreamData(toneStream, pcm.data(), static_cast<int>(pcm.size() * sizeof(int16_t)));
+}
+
+static void CloseWarningTone()
+{
+  std::lock_guard<std::mutex> lock(toneMutex);
+  if (toneStream != nullptr)
+  {
+    SDL_DestroyAudioStream(toneStream);
+    toneStream = nullptr;
+    SDL_QuitSubSystem(SDL_INIT_AUDIO);
+  }
+  toneFailed = false;
+}
+#else
+static void PlayWarningTone() {}
+static void CloseWarningTone() {}
+#endif
+
 static void QueueSoundBytes(int board, const std::vector<uint32_t>& bytes);
 static void QueueTrigger(char source, uint16_t id, uint8_t value);
 
@@ -327,7 +435,7 @@ Controller::Controller()
       m_scoreboard(LogMessage)
 #endif
 {
-  m_game.SetMedia({QueueSoundBytes, QueueTrigger});
+  m_game.SetMedia({QueueSoundBytes, QueueTrigger, QueueVolume, PlayWarningTone});
 }
 
 Controller::~Controller()
@@ -406,7 +514,7 @@ void Controller::Run(int32_t, int)
   {
     pupShown = false;
     m_scoreboard.Start(m_game.ScoreboardLayout(), m_game.ScoreboardFolder(), m_game.ScoreboardFeed(),
-                       &m_game.ToolsFeed());
+                       &m_game.ToolsFeed(), &m_game.Notice());
   }
 #endif
   AnnounceRenderers();
@@ -420,6 +528,7 @@ void Controller::Stop()
   m_scoreboard.Stop();  // before the game: it reads the game's feed
 #endif
   m_game.Stop();
+  CloseWarningTone();
   AnnounceRenderers();
 }
 
@@ -1032,6 +1141,8 @@ MSGPI_EXPORT void MSGPIAPI PPUCPluginUnload()
     mediaQueue.clear();
   }
   msgApi->FlushPendingCallbacks(endpointId);
+  pendingVolumeSteps = 0;
+  CloseWarningTone();
   msgApi->UnsubscribeMsg(getMachineStateMsgId, OnGetMachineState, nullptr);
 #ifdef PPUC_VPX_SCOREBOARD
   msgApi->UnsubscribeMsg(auxRendererChangedMsgId, OnAuxRendererChanged, nullptr);

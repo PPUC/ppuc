@@ -102,6 +102,9 @@ class AudioOutput
   // music, so it plays in attract mode, when the music is off. Files are
   // opened on first use and kept, so playing one again costs no file access.
   bool PlayEffect(const std::string& path, std::string* errorMessage);
+  // The same for a sound file in memory (a WAV), kept under `key` once
+  // decoded: the same key plays the first data again.
+  bool PlayEffectData(const std::string& key, const std::vector<uint8_t>& data, std::string* errorMessage);
 
  public:
   struct MusicTrack

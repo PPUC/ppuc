@@ -912,6 +912,55 @@ bool AudioOutput::PlayEffect(const std::string& path, std::string* errorMessage)
 #endif
 }
 
+bool AudioOutput::PlayEffectData(const std::string& key, const std::vector<uint8_t>& data, std::string* errorMessage)
+{
+#if defined(PPUC_HAS_SDL3_MIXER)
+  std::lock_guard<std::mutex> lock(mutex_);
+  if (!EnsureEffectMixerLocked(errorMessage))
+  {
+    return false;
+  }
+  MIX_Audio* audio = nullptr;
+  const auto it = effectAudio_.find(key);
+  if (it != effectAudio_.end())
+  {
+    audio = it->second;
+  }
+  else
+  {
+    // Decoded up front: it is short, and the memory is the caller's.
+    SDL_IOStream* io = SDL_IOFromConstMem(data.data(), data.size());
+    audio = io != nullptr ? MIX_LoadAudio_IO(effectMixer_, io, true, true) : nullptr;
+    if (audio == nullptr)
+    {
+      if (errorMessage != nullptr)
+      {
+        *errorMessage = SDL_GetError();
+      }
+      return false;
+    }
+    effectAudio_.emplace(key, audio);
+  }
+  if (!MIX_SetTrackAudio(effectTrack_, audio) || !MIX_PlayTrack(effectTrack_, 0))
+  {
+    if (errorMessage != nullptr)
+    {
+      *errorMessage = SDL_GetError();
+    }
+    return false;
+  }
+  return true;
+#else
+  (void)key;
+  (void)data;
+  if (errorMessage != nullptr)
+  {
+    *errorMessage = "built without SDL3_mixer";
+  }
+  return false;
+#endif
+}
+
 void AudioOutput::MixEffectsLocked(int16_t* mixBuffer, size_t sampleCount)
 {
 #if defined(PPUC_HAS_SDL3_MIXER)

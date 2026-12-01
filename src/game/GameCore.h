@@ -71,6 +71,10 @@ class GameCore
   GameState GetState() const { return m_state; }
   bool IsAttract() const { return m_state == GameState::Attract; }
   bool IsInGame() const;
+  // Whether the game has its game-on coil (high power, gameOnCoil) on now.
+  // Always true for a machine without one: its boards hold high power for the
+  // whole session.
+  bool IsGameOn() const { return m_config.gameOnCoil == 0 || m_gameOn; }
   uint8_t GetPlayerCount() const { return m_playerCount; }
   uint8_t GetCurrentPlayer() const { return m_currentPlayer; }
   uint8_t GetCurrentBall() const;
@@ -184,6 +188,7 @@ class GameCore
   AllowFn m_allow;
 
   GameState m_state = GameState::Attract;
+  bool m_gameOn = false;  // the game-on coil, as last set
   uint64_t m_stateSinceMs = 0;
   uint64_t m_deadlineMs = 0;   // 0 means no deadline in this state
 

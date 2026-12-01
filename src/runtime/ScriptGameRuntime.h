@@ -103,6 +103,10 @@ class ScriptGameRuntime
     // variables) every 20 ms. The host draws it on another thread. Must
     // outlive the runtime; nullptr: no scoreboard.
     scoreboard::Feed* scoreboardFeed = nullptr;
+    // PPUC's coin door, high power and volume notice, drawn over the DMD
+    // (ScriptEngine::SetServiceNotice) in the scoreboard's language. The host
+    // keeps it up to date. Must outlive the runtime; nullptr: none.
+    const tools::ServiceNotice* serviceNotice = nullptr;
     bool debug = false;
   };
 

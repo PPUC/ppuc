@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "scoreboard/ScoreboardModel.h"
+#include "tools/ServiceNotice.h"
 #include "tools/ToolsPage.h"
 
 // Draws a game's scoreboard into a picture, for a host that shows pictures
@@ -23,7 +24,9 @@
 // neither the game's 1 kHz thread nor VPX's frames wait for it.
 //
 // While PPUC's service tools are open (VpxServiceTools.h), their page is drawn
-// over the scoreboard, as ppuc-pinmame draws them over the backbox screen.
+// over the scoreboard, as ppuc-pinmame draws them over the backbox screen; so
+// is the coin door, high power and volume notice (tools/ServiceNotice.h), in
+// the scoreboard's language.
 //
 // The picture is RGBA, 8 bits per channel, sRGB, rows top to bottom with no
 // padding: VPX's VPXTEXFMT_sRGBA8.
@@ -42,7 +45,7 @@ class ScoreboardPainter
   // layout that does not load (a missing picture or font) is logged and
   // nothing is drawn.
   void Start(const scoreboard::Layout& layout, const std::string& folder, scoreboard::Feed& feed,
-             const tools::PageFeed* tools = nullptr);
+             const tools::PageFeed* tools = nullptr, const tools::ServiceNotice* notice = nullptr);
   void Stop();
   bool IsRunning() const { return m_thread.joinable(); }
 
@@ -60,7 +63,8 @@ class ScoreboardPainter
   bool TakeFrame(std::vector<uint8_t>& frame);
 
  private:
-  void ThreadMain(scoreboard::Layout layout, std::string folder, scoreboard::Feed* feed, const tools::PageFeed* tools);
+  void ThreadMain(scoreboard::Layout layout, std::string folder, scoreboard::Feed* feed, const tools::PageFeed* tools,
+                  const tools::ServiceNotice* notice);
   void Log(bool error, const std::string& message) const;
 
   LogFn m_log;

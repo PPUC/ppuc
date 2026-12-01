@@ -571,7 +571,12 @@ also forwarded switches, and a busy animation or a page flip held every switch
 up behind it.
 
 The coin door buttons are decided on the switch thread too (`src/CoinDoor.*`):
-while the PPUC tools own them, they never reach the rules or the engine. Files
+while the PPUC tools own them, they never reach the rules or the engine; nor do
+UP and DOWN with the door open in a game without a ROM, which are PPUC's master
+volume. What such a game shows about the door, high power and the volume is
+`src/tools/ServiceNotice.*`, fed by whichever thread knows (the door switch on
+the main thread, the game-on coil on the engine's) and read by the drawing
+threads, mutex-guarded and SDL-free like the rest of `src/tools/`. Files
 on the USB stick (adjustments, machine memory, the switch report under the game
 folder's `state/`) are written by the main thread only; a rule's `ppuc.nvSet`
 only changes memory.

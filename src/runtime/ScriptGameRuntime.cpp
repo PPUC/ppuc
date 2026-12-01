@@ -228,6 +228,12 @@ bool ScriptGameRuntime::Start(const Options& options, ScriptRuntimeHost& host, s
 
   m_engineHost = std::make_unique<EngineHost>(*this);
   m_engine->SetHost(m_engineHost.get());
+  if (options.serviceNotice != nullptr)
+  {
+    scoreboard::Feed* feed = options.scoreboardFeed;
+    m_engine->SetServiceNotice(options.serviceNotice,
+                               [feed] { return feed != nullptr ? feed->Value("language") : std::string(); });
+  }
 
   if (m_rules && !m_rules->LoadScripts(scripts, error))
   {

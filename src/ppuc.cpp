@@ -94,7 +94,9 @@
 #include "runtime/MachineStore.h"
 #include "runtime/RulesScripts.h"
 #include "tools/AdjustmentsTool.h"
+#include "tools/ServiceNotice.h"
 #include "tools/ToolsCanvas.h"
+#include "tools/WarningTone.h"
 #include "SDL3/SDL.h"
 #include "SDL3/SDL_filesystem.h"
 #include "SDL3_image/SDL_image.h"
@@ -704,6 +706,49 @@ MachineMemory& g_machineMemory = g_machineStore.machineMemory;
 SwitchReport& g_switchReport = g_machineStore.switchReport;
 // The four coin door buttons, decided on the switch thread (CoinDoor.h).
 CoinDoorRouter g_coinDoor;
+// What a game without a ROM shows while the coin door is open, high power is
+// off, or the volume was just changed with the coin door's UP and DOWN
+// (tools/ServiceNotice.h): on the backbox screen and on the DMD. A ROM has its
+// own. Its clock is the steady clock (NoticeNowMs), the DMD's.
+tools::ServiceNotice g_serviceNotice;
+static uint64_t NoticeNowMs()
+{
+  return static_cast<uint64_t>(std::chrono::duration_cast<std::chrono::milliseconds>(
+                                   std::chrono::steady_clock::now().time_since_epoch())
+                                   .count());
+}
+// The notice's warning tone (tools/WarningTone.h), over everything else, at
+// the master volume.
+static void PlayWarningTone()
+{
+  if (!pAudioOutput)
+  {
+    return;
+  }
+  static const std::vector<uint8_t> wav = tools::WarningToneWav(44100);
+  std::string error;
+  if (!pAudioOutput->PlayEffectData("ppuc:warning-tone", wav, &error))
+  {
+    static bool reported = false;
+    if (!reported)
+    {
+      reported = true;
+      printf("PPUC: coin door tone not played: %s\n", error.c_str());
+    }
+  }
+}
+// On the engine's thread, after it ran: whether a game is being played and
+// its game-on circuit (high power) is on. Ending a game turns that off on the
+// way out, which is no reason to warn anybody.
+static void NoteServiceNoticeGame()
+{
+  if (g_pGameCore == nullptr)
+  {
+    return;
+  }
+  const bool inGame = g_pGameCore->IsInGame() && g_pGameCore->GetState() != GameState::GameEnding;
+  g_serviceNotice.SetGame(inGame, g_pGameCore->IsGameOn(), NoticeNowMs());
+}
 const char* opt_coin_door_buttons = nullptr;
 const char* opt_tool_sounds = nullptr;
 
@@ -4373,6 +4418,19 @@ static void HandleCoinDoorButton(int number, uint8_t state)
     const int button = g_coinDoor.Buttons().ButtonFor(number);
     if (g_overlay == OverlayScreen::None)
     {
+        if (button == CoinDoorButtons::Up || button == CoinDoorButtons::Down)
+        {
+            // The volume (CoinDoorRouter::Route::Volume): the master level,
+            // in the Volume tool's steps, for this session as that one is.
+            const int level = std::clamp(static_cast<int>(g_runtimeVolumes[0]) +
+                                             (button == CoinDoorButtons::Up ? 5 : -5),
+                                         0, 100);
+            g_runtimeVolumes[0] = static_cast<uint8_t>(level);
+            ApplyRuntimeVolumes();
+            g_serviceNotice.ShowVolume(level, NoticeNowMs());
+            printf("PPUC: master volume %d%% from the coin door\n", level);
+            return;
+        }
         if (button == CoinDoorButtons::Enter)
         {
             printf("PPUC: tools menu opened from the coin door\n");
@@ -6254,11 +6312,55 @@ static void DrawHealthNoticeInto(SDL_Renderer* renderer, int w, int h, bool clea
     DrawFirmwareText(g_healthNotice.hint.c_str(), pFirmwareFontSmall, w / 2, y + 6, white);
 }
 
+// The coin door, high power or volume notice of a game without a ROM
+// (tools/ServiceNotice.h), over the scoreboard, in the scoreboard's language.
+// The switch report the door brings up rides along as a line of its own.
+static void DrawServiceNoticeInto(SDL_Renderer* renderer, int w, int h, bool clearFirst, const tools::Notice& notice)
+{
+    g_uiRenderer = renderer;
+    EnsureFirmwareFont();
+    if (clearFirst)
+    {
+        SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255);
+        SDL_RenderClear(renderer);
+        SDL_Texture* behind = g_gameInProgress.load(std::memory_order_acquire) ? pTransliteTexture
+                                                                                  : pTransliteAttractTexture;
+        DrawGameBehind(renderer, w, h, behind != nullptr ? behind : pTransliteTexture);
+    }
+    const std::string language = g_scoreboardFeed.Value("language");
+    const scoreboard::Layout::Translation* translation =
+        g_hasScoreboard ? scoreboard::TranslationFor(g_scoreboardLayout, g_scoreboardSnapshot) : nullptr;
+    std::vector<std::string> lines;
+    for (const std::string& line : notice.lines)
+    {
+        lines.push_back(
+            tools::ServiceNotice::Translate(line, language, translation != nullptr ? &translation->texts : nullptr));
+    }
+    tools::Notice shown = notice;
+    if (notice.kind == tools::Notice::Kind::CoinDoor && HealthNoticeActive())
+    {
+        lines.push_back(g_healthNotice.title + ": " + g_healthNotice.detail);
+        shown.lines.push_back(lines.back());
+    }
+    UiCanvas().DrawNotice(shown, lines, w, h);
+}
+
+static tools::Notice ShownServiceNotice() { return g_serviceNotice.At(NoticeNowMs()); }
+
 static void DrawServiceScreenInto(SDL_Renderer* renderer, int w, int h, bool clearFirst)
 {
     if (g_overlay != OverlayScreen::None)
     {
         DrawOverlayInto(renderer, w, h, clearFirst);
+        return;
+    }
+
+    // Over everything but the tools: the door is open, and with it the
+    // switch report's notice (in the same box).
+    const tools::Notice notice = ShownServiceNotice();
+    if (notice.kind != tools::Notice::Kind::None)
+    {
+        DrawServiceNoticeInto(renderer, w, h, clearFirst, notice);
         return;
     }
 
@@ -6303,7 +6405,8 @@ static bool ServiceScreenWanted()
     {
         return false;
     }
-    return g_overlay != OverlayScreen::None || HealthNoticeActive() || g_songPicker.active ||
+    return g_overlay != OverlayScreen::None || HealthNoticeActive() ||
+           ShownServiceNotice().kind != tools::Notice::Kind::None || g_songPicker.active ||
            (g_attractSlides && g_attractSlides->Visible());
 }
 
@@ -8110,6 +8213,10 @@ static void HandleSwitchOnMainThread(int number, uint8_t newSwitchState, bool fo
   NoteHealthCoinDoorSwitch(number, newSwitchState);
   g_switchReport.NoteChange(number);
   NoteSwitchReportCoinDoor(number, newSwitchState);
+  if (pPpuc != nullptr && pPpuc->GetCoinDoorClosedSwitch() != 0 && number == pPpuc->GetCoinDoorClosedSwitch())
+  {
+    g_serviceNotice.SetDoorOpen(newSwitchState == 0, NoticeNowMs());
+  }
   if (forTools)
   {
     // A coin door button the tools own. Nothing below is about buttons.
@@ -8461,7 +8568,8 @@ static void RunSwitchThread(GameEngine* pEngine, BallSearchRunner& ballSearchRun
       delete switchState;
       // The coin door buttons first: while the tools own them, the rules and
       // the engine must not see them at all.
-      if (g_coinDoor.OnSwitch(number, newSwitchState) == CoinDoorRouter::Route::Tools)
+      // UP and DOWN as the volume go the same way: to the main thread only.
+      if (g_coinDoor.OnSwitch(number, newSwitchState) != CoinDoorRouter::Route::Game)
       {
         g_switchUiEvents.Push(SwitchUiEvent{number, newSwitchState, true});
         continue;
@@ -8471,7 +8579,8 @@ static void RunSwitchThread(GameEngine* pEngine, BallSearchRunner& ballSearchRun
     }
     for (const auto& [number, newSwitchState] : benchSwitches)
     {
-      if (g_coinDoor.OnSwitch(number, newSwitchState) == CoinDoorRouter::Route::Tools)
+      // UP and DOWN as the volume go the same way: to the main thread only.
+      if (g_coinDoor.OnSwitch(number, newSwitchState) != CoinDoorRouter::Route::Game)
       {
         g_switchUiEvents.Push(SwitchUiEvent{number, newSwitchState, true});
         continue;
@@ -8503,6 +8612,7 @@ static void RunSwitchThread(GameEngine* pEngine, BallSearchRunner& ballSearchRun
     if (engineHere)
     {
       pEngine->Update();
+      NoteServiceNoticeGame();
     }
     // Before anything below can submit a switch: a reversal that has waited
     // its hold time goes out ahead of newer changes.
@@ -9663,6 +9773,9 @@ int main(int argc, char** argv)
       }
     }
     g_coinDoor.Configure(buttons, pPpuc->GetCoinDoorClosedSwitch());
+    // Without a ROM nobody else answers UP and DOWN, or says the door is open.
+    g_coinDoor.SetVolumeButtons(useScriptEngine);
+    g_serviceNotice.SetHasDoorSwitch(useScriptEngine && pPpuc->GetCoinDoorClosedSwitch() != 0);
     if (buttons.Any())
     {
       printf("Coin door buttons: %s; with the door open ENTER opens the PPUC tools\n", buttons.Describe().c_str());
@@ -10826,6 +10939,9 @@ int main(int argc, char** argv)
 
     // Must precede LoadScripts: this is what makes ppuc.game and ppuc.dmd exist.
     AttachRulesToScriptEngine(*scriptEngine, pLuaRulesEngine.get());
+    // The coin door and the volume over everything on the DMD, in the
+    // language the rules gave the scoreboard.
+    scriptEngine->SetServiceNotice(&g_serviceNotice, [] { return g_scoreboardFeed.Value("language"); });
 
     pEngine = std::move(scriptEngine);
   }
@@ -11102,6 +11218,12 @@ int main(int argc, char** argv)
       // coin door button the switch thread decides about.
       g_coinDoor.SetToolsOpen(g_overlay != OverlayScreen::None);
       g_coinDoor.SetToolsAvailable(ToolsHaveScreen());
+      g_serviceNotice.SetToolsOpen(g_overlay != OverlayScreen::None);
+      g_serviceNotice.SetToolsAvailable(ToolsHaveScreen());
+      if (g_serviceNotice.TakeTone(NoticeNowMs()))
+      {
+        PlayWarningTone();
+      }
       if (opt_nvram_save)
       {
         ServiceNvramSave(pEngine.get());
@@ -11120,6 +11242,7 @@ int main(int argc, char** argv)
       if (!engineOnSwitchThread)
       {
         pEngine->Update();
+        NoteServiceNoticeGame();
       }
       stallWatch.Phase("engine");
 

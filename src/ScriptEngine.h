@@ -85,6 +85,15 @@ class ScriptEngine final : public GameEngine
   // Drawn on top of the built-in screen on ticks that will actually flush.
   void SetDmdDrawCallback(std::function<void()> draw);
   void SetBuiltinScreenEnabled(bool enabled) { m_builtinScreen = enabled; }
+  // PPUC's coin door, high power and volume notice, drawn over everything
+  // else on the DMD while there is one (DmdDefaultScreen::DrawNotice), in the
+  // language `language` returns. The notice's clock is the steady clock.
+  // Must outlive the engine; nullptr: none.
+  void SetServiceNotice(const tools::ServiceNotice* notice, std::function<std::string()> language)
+  {
+    m_notice = notice;
+    m_noticeLanguage = std::move(language);
+  }
 
   // One clock, milliseconds, for the game and the DMD's frame pacing. A host
   // that drives time itself (a simulator, a test) sets it before Start().
@@ -104,6 +113,8 @@ class ScriptEngine final : public GameEngine
   std::unique_ptr<DmdSink> m_sink;
   EventFn m_onEvent;
   std::function<void()> m_luaDraw;
+  const tools::ServiceNotice* m_notice = nullptr;
+  std::function<std::string()> m_noticeLanguage;
   bool m_builtinScreen = true;
   bool m_ready = false;
   bool m_gameRunning = false;

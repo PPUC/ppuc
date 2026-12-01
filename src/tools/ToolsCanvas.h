@@ -3,6 +3,7 @@
 #include <string>
 
 #include "SDL3/SDL.h"
+#include "tools/ServiceNotice.h"
 #include "tools/ToolsPage.h"
 
 struct TTF_Font;
@@ -91,6 +92,12 @@ class ToolsCanvas
   // ---- Whole pages ----------------------------------------------------------
   // A list, scrolled to its selection, or a yes/no question.
   void Draw(const Page& page, int w, int h) const;
+
+  // PPUC's coin door, high power or volume notice (ServiceNotice.h), as a
+  // box in the middle of what is drawn already: the game stays visible
+  // around it. `lines` are the notice's lines as they are to be shown, that
+  // is translated. The headline blinks; a volume gets a bar under its level.
+  void DrawNotice(const Notice& notice, const std::vector<std::string>& lines, int w, int h) const;
 
  private:
   void DrawList(const Page& page, int w, int h) const;

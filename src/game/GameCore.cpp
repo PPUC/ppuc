@@ -92,7 +92,14 @@ uint64_t GameCore::Now() const { return m_clock(); }
 
 void GameCore::Emit(GameEvent event) { m_events.push_back(event); }
 
-void GameCore::Act(GameAction action) { m_actions.push_back(action); }
+void GameCore::Act(GameAction action)
+{
+  if (action.type == GameActionType::SetCoil && m_config.gameOnCoil != 0 && action.number == m_config.gameOnCoil)
+  {
+    m_gameOn = action.value != 0;
+  }
+  m_actions.push_back(action);
+}
 
 void GameCore::PulseCoil(int number, uint32_t durationMs)
 {

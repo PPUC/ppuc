@@ -212,3 +212,48 @@ void DmdDefaultScreen::DrawGameOver(DmdCanvas& canvas, const GameCore& game, uin
     canvas.Text(1, canvas.Height() - 8, "MATCH " + DmdCanvas::FormatNumber(matchDigits, match), Label());
   }
 }
+
+void DmdDefaultScreen::DrawNotice(DmdCanvas& canvas, const tools::Notice& notice, const std::string& language)
+{
+  if (notice.kind == tools::Notice::Kind::None || notice.dmdLines.empty())
+  {
+    return;
+  }
+  canvas.Clear(0);
+  const int centerX = canvas.Width() / 2;
+  std::vector<std::string> lines;
+  for (const std::string& line : notice.dmdLines)
+  {
+    lines.push_back(tools::ServiceNotice::ForDmd(tools::ServiceNotice::Translate(line, language)));
+  }
+
+  if (notice.kind == tools::Notice::Kind::Volume)
+  {
+    // As WPC: the word, and the level big under it.
+    DmdTextOptions word = Label();
+    word.align = Align::Center;
+    canvas.Text(centerX, 3, lines[0], word);
+    if (lines.size() > 1)
+    {
+      DmdTextOptions level = Label();
+      level.align = Align::Center;
+      level.scale = canvas.Height() >= 64 ? 4 : 2;
+      canvas.Text(centerX, 13, lines[1], level);
+    }
+    return;
+  }
+
+  // Up to three lines of 7 dots, spread over the height; the headline blinks.
+  const int count = static_cast<int>(lines.size() > 3 ? 3 : lines.size());
+  const int pitch = canvas.Height() / count;
+  for (int i = 0; i < count; ++i)
+  {
+    if (i == 0 && !notice.lit)
+    {
+      continue;
+    }
+    DmdTextOptions line = Label(i == 0 ? 15 : 10);
+    line.align = Align::Center;
+    canvas.Text(centerX, i * pitch + (pitch - 7) / 2, lines[static_cast<size_t>(i)], line);
+  }
+}

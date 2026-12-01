@@ -367,6 +367,7 @@ add_executable(ppuc-pinmame
    src/ScriptEngine.cpp
    src/dmd/DmdCanvas.cpp
    src/dmd/DmdDefaultScreen.cpp
+   src/tools/ServiceNotice.cpp
    src/dmd/DmdRenderer.cpp
    src/game/BenchBalls.cpp
    src/game/BenchBallsYaml.cpp
@@ -752,6 +753,8 @@ if(PPUC_HAVE_SDL3_TTF AND NOT (PLATFORM STREQUAL "win" OR PLATFORM STREQUAL "win
       src/scoreboard/ScoreboardModel.cpp
       src/scoreboard/ScoreboardYaml.cpp
       src/scoreboard/ScoreboardPreview.cpp
+      src/tools/ServiceNotice.cpp
+      src/tools/ToolsCanvas.cpp
    )
    target_include_directories(ppuc-scoreboard-preview PUBLIC ${PPUC_INCLUDE_DIRS})
    target_compile_definitions(ppuc-scoreboard-preview PRIVATE PPUC_HAS_SDL3_TTF)
@@ -832,6 +835,7 @@ if(PPUC_BUILD_VPX_PLUGIN)
       src/scoreboard/ScoreboardModel.cpp
       src/dmd/DmdCanvas.cpp
       src/dmd/DmdDefaultScreen.cpp
+      src/tools/ServiceNotice.cpp
       src/dmd/DmdRenderer.cpp
       src/game/GameConfigYaml.cpp
       src/game/GameCore.cpp
@@ -1032,6 +1036,7 @@ if(PPUC_BUILD_TESTS)
       src/ScriptEngine.cpp
       src/dmd/DmdCanvas.cpp
       src/dmd/DmdDefaultScreen.cpp
+      src/tools/ServiceNotice.cpp
       src/dmd/DmdRenderer.cpp
       src/game/BenchBalls.cpp
       src/game/GameConfigYaml.cpp
@@ -1061,6 +1066,7 @@ if(PPUC_BUILD_TESTS)
       tests/test_game_config_yaml.cpp
       tests/test_tool_sounds.cpp
       tests/test_service_tools.cpp
+      tests/test_service_notice.cpp
       tests/test_board_flipper_gate.cpp
       tests/test_health_log.cpp
       tests/test_playfield_assist.cpp

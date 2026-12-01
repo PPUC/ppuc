@@ -35,7 +35,7 @@ void ScoreboardPainter::Log(bool error, const std::string& message) const
 }
 
 void ScoreboardPainter::Start(const scoreboard::Layout& layout, const std::string& folder, scoreboard::Feed& feed,
-                              const tools::PageFeed* tools)
+                              const tools::PageFeed* tools, const tools::ServiceNotice* notice)
 {
   Stop();
   m_width = layout.width;
@@ -49,7 +49,7 @@ void ScoreboardPainter::Start(const scoreboard::Layout& layout, const std::strin
     std::lock_guard<std::mutex> lock(m_wakeMutex);
     m_stop = false;
   }
-  m_thread = std::thread(&ScoreboardPainter::ThreadMain, this, layout, folder, &feed, tools);
+  m_thread = std::thread(&ScoreboardPainter::ThreadMain, this, layout, folder, &feed, tools, notice);
 }
 
 void ScoreboardPainter::Stop()
@@ -91,7 +91,7 @@ bool ScoreboardPainter::TakeFrame(std::vector<uint8_t>& frame)
 }
 
 void ScoreboardPainter::ThreadMain(scoreboard::Layout layout, std::string folder, scoreboard::Feed* feed,
-                                   const tools::PageFeed* tools)
+                                   const tools::PageFeed* tools, const tools::ServiceNotice* notice)
 {
   const int w = layout.width;
   const int h = layout.height;
@@ -132,6 +132,9 @@ void ScoreboardPainter::ThreadMain(scoreboard::Layout layout, std::string folder
       tools::Page toolsPage;
       tools::ToolsFonts toolsFonts;
       bool toolsFontsTried = false;
+      // The coin door notice as last drawn: drawn again when it changes,
+      // which is every blink.
+      tools::Notice drawnNotice;
       // What drawing costs, said every 30 s while the board changes.
       uint64_t statsSinceMs = SteadyMs();
       unsigned int statsFrames = 0;
@@ -143,20 +146,24 @@ void ScoreboardPainter::ThreadMain(scoreboard::Layout layout, std::string folder
         const bool changed = feed->ReadIfNewer(snapshot.version, &snapshot);
         const bool newCallouts = feed->HasCallouts();
         const bool toolsChanged = tools != nullptr && tools->ReadIfNewer(&toolsVersion, &toolsOpen, &toolsPage);
-        if (toolsOpen && !toolsFontsTried)
+        const tools::Notice shownNotice = notice != nullptr ? notice->At(nowMs) : tools::Notice();
+        const bool noticeChanged = shownNotice != drawnNotice;
+        if ((toolsOpen || shownNotice.kind != tools::Notice::Kind::None) && !toolsFontsTried)
         {
           toolsFontsTried = true;
           if (!toolsFonts.Open())
           {
-            Log(true, "Service tools: no font found, they are drawn without text");
+            Log(true, "Service tools: no font found, they and the coin door notice are drawn without text");
           }
         }
         // Nothing else on the board moves: a picture that did not change is
         // one VPX already has.
         const bool fill = m_fillWindow.load(std::memory_order_acquire);
-        if (changed || newCallouts || toolsChanged || board.Animating(nowMs) || first || fill != drawnFill)
+        if (changed || newCallouts || toolsChanged || noticeChanged || board.Animating(nowMs) || first ||
+            fill != drawnFill)
         {
           drawnFill = fill;
+          drawnNotice = shownNotice;
           feed->TakeCallouts(&callouts);
           for (const scoreboard::Callout& callout : callouts)
           {
@@ -167,6 +174,19 @@ void ScoreboardPainter::ThreadMain(scoreboard::Layout layout, std::string folder
           SDL_SetRenderDrawColor(renderer, 0, 0, 0, fill ? 255 : 0);
           SDL_RenderClear(renderer);
           board.Draw(w, h, snapshot, fill, nowMs);
+          if (shownNotice.kind != tools::Notice::Kind::None)
+          {
+            const scoreboard::Layout::Translation* translation = scoreboard::TranslationFor(layout, snapshot);
+            const auto language = snapshot.values.find("language");
+            std::vector<std::string> lines;
+            for (const std::string& line : shownNotice.lines)
+            {
+              lines.push_back(tools::ServiceNotice::Translate(
+                  line, language != snapshot.values.end() ? language->second : std::string(),
+                  translation != nullptr ? &translation->texts : nullptr));
+            }
+            tools::ToolsCanvas(renderer, toolsFonts).DrawNotice(shownNotice, lines, w, h);
+          }
           if (toolsOpen)
           {
             tools::ToolsCanvas(renderer, toolsFonts).Draw(toolsPage, w, h);

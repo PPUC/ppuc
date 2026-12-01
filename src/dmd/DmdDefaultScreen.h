@@ -5,6 +5,7 @@
 
 #include "DmdCanvas.h"
 #include "game/GameCore.h"
+#include "tools/ServiceNotice.h"
 
 // The screen a machine gets with no DMD scripting at all.
 //
@@ -22,6 +23,11 @@ class DmdDefaultScreen
   // tilt/press-start blink, and comes from the same clock as GameCore so tests
   // are deterministic.
   void Draw(DmdCanvas& canvas, const GameCore& game, uint64_t nowMs) const;
+
+  // PPUC's coin door, high power or volume notice (tools/ServiceNotice.h),
+  // instead of whatever was drawn: the canvas is cleared first. Its short
+  // lines, in `language`, the headline blinking. Nothing for Kind::None.
+  static void DrawNotice(DmdCanvas& canvas, const tools::Notice& notice, const std::string& language);
 
  private:
   void DrawAttract(DmdCanvas& canvas, const GameCore& game, uint64_t nowMs) const;

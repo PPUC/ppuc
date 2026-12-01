@@ -124,6 +124,10 @@ CoinDoorRouter::Route CoinDoorRouter::OnSwitch(int number, uint8_t state)
     {
       route = Route::Tools;
     }
+    else if ((button == CoinDoorButtons::Up || button == CoinDoorButtons::Down) && m_volumeButtons && IsDoorOpen())
+    {
+      route = Route::Volume;
+    }
   }
   m_pressRoute[button] = route;
   return route;
