@@ -47,8 +47,14 @@ end
 -- "RRGGBB") is named in value mode_RRGGBB instead of mode, for a layout
 -- that draws each in its colour.
 local shownKey = "mode"
+local preview                    -- a mode shown but not running (kit.scoreboard.preview)
 local function refresh()
   local t, m = kit.scoreboard.modeTitle()
+  if preview then
+    local p = kit.modes.get(preview)
+    local pt = p and title(p)
+    if pt then t, m = pt, p end
+  end
   local key = "mode"
   if t and kit.scoreboard.coloredModes and type(m.color) == "string" then key = "mode_" .. m.color:upper() end
   if t ~= shown or key ~= shownKey then
@@ -60,6 +66,14 @@ end
 
 for _, event in ipairs({"modeStarted", "modeResumed", "modeStopped", "modeSuspended"}) do
   kit.on(event, refresh)
+end
+
+-- A mode shown, not running (its tutorial, a mode pick): its name stands for
+-- the running one's meanwhile. kit.scoreboard.preview(name) / (nil).
+function kit.scoreboard.preview(name)
+  if preview == name then return end
+  preview = name
+  refresh()
 end
 
 -- The layout's own words follow the operator's language, and so does the

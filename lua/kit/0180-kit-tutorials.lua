@@ -192,7 +192,10 @@ local function hide(keepGi)
   if not current then return end
   endLamps()
   current = nil
-  if not keepGi then kit.gi.preview(nil) end
+  if not keepGi then
+    kit.gi.preview(nil)
+    kit.scoreboard.preview(nil)
+  end
   if ppuc.hideSlide then ppuc.hideSlide() end
   kit.emit("tutorial.end")
 end
@@ -239,6 +242,7 @@ local function present(mode, i, count)
     ppuc.showSlide{title = current.title, text = current.text, durationMs = duration}
   end
   kit.gi.preview(mode.name)          -- the GI in the explained mode's colour
+  kit.scoreboard.preview(mode.name)  -- its name where the running mode's stands
   kit.trace("game", {name = "tutorial.show", mode = mode.name})
   kit.emit("tutorial.show", {mode = mode.name, title = current.title, text = current.text,
                              index = i, count = count})
