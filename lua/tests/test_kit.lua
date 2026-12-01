@@ -775,6 +775,37 @@ test("buy-in: offered after the last ball, a shoot-again with its ball save; nex
   assert(s.bonusDone, "one per game: no second offer")
 end)
 
+test("shooter: launch button, lock-out, a saved ball launched by itself, playfield start", function()
+  local s = kitSim([[
+    kit.shooter.config{lane = 15, launchButton = 11, flipperButton = 112, plunger = 2, lockMs = 3000,
+                       isPlayfieldSwitch = function(sw) return sw >= 40 and sw < 80 end}
+    launches, started = 0, nil
+    kit.on("launch", function() launches = launches + 1 end)
+    kit.on("playfieldStarted", function(sw) started = sw end)
+  ]])
+  local function pulsed()
+    local n = 0
+    for _, p in ipairs(s.pulses) do if p.coil == 2 then n = n + 1 end end
+    return n
+  end
+  s:startGame()
+  s:switch(11)
+  eq(pulsed(), 0, "no ball in the lane: nothing")
+  s:setSwitch(15, true)
+  s:switch(11)
+  eq(pulsed() .. "/" .. s.env.launches, "1/1", "launched, with the event")
+  s:switch(11)
+  eq(pulsed(), 1, "locked out")
+  s:setSwitch(15, false)
+  s:switch(43)
+  eq(s.env.started, 43, "the playfield started")
+  s:advance(4000)
+  s:call("onBallSaved", 1, 1)
+  s:setSwitch(15, true)
+  s:advance(900)
+  eq(pulsed() .. "/" .. s.env.launches, "2/1", "a saved ball: launched by itself, no launch event")
+end)
+
 for _, t in ipairs(tests) do
   local ok, err = pcall(t[2])
   print((ok and "ok   " or "FAIL ") .. t[1] .. (ok and "" or ("\n     " .. tostring(err))))
