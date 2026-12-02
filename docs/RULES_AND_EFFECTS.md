@@ -98,6 +98,7 @@ ppuc.suppressSwitch(number)
 ppuc.sendSwitchToCpu(number, state)
 ppuc.pulseCoil(number, durationMs)
 ppuc.setCoil(number, on)
+ppuc.setLamp(number, on)
 ppuc.blinkLamp(number, onMs, offMs)
 ppuc.stopBlinkLamp(number)
 ppuc.ballSave(durationMs)
@@ -113,6 +114,15 @@ drives it). The rule only says on and off: power, hold power and the maximum
 on-time stay the coil's configuration (config-tool), which the board
 enforces, so a rule that forgets to release cannot cook a coil beyond what
 its configuration allows.
+
+`ppuc.setLamp(number, true)` holds a lamp steady on, `ppuc.setLamp(number,
+false)` steady off (`on` may also be a number, 0 = off), whatever the engine
+wants, until the rules set it again; `ppuc.setLamp(number, nil)` hands it back
+to the engine (the ROM, or GameCore under `engine: script`). Setting a lamp
+ends a `ppuc.blinkLamp` on it; a blink started later wins until
+`ppuc.stopBlinkLamp`, which returns the lamp to the state it was set to. The
+game kit's `kit.lamps.set(n, "on")` uses it (without it, the kit made a steady
+lamp of a very slow blink).
 
 `ppuc.ballSave` works under both engines: ball save lives in the switch path
 ahead of the engine, not inside it. So do `ppuc.setGiProgram`, see

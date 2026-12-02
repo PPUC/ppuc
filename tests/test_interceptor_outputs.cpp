@@ -160,6 +160,44 @@ TEST_CASE("a blinking lamp ignores the engine and returns to it when stopped")
   CHECK(f.sink.Last() == std::make_tuple('L', 33, uint8_t{1}));
 }
 
+TEST_CASE("a lamp a rule set stays so over the engine until released")
+{
+  Fixture f;
+  f.io.ApplyEngineLamp(f.sink, 40, 0);
+  f.io.SetLamp(f.sink, 40, 1);
+  CHECK(f.sink.Last() == std::make_tuple('L', 40, uint8_t{1}));
+
+  const size_t held = f.sink.out.size();
+  f.io.ApplyEngineLamp(f.sink, 40, 0);
+  f.io.ApplyEngineLamp(f.sink, 40, 1);
+  CHECK(f.sink.out.size() == held);  // recorded, not shown
+
+  f.io.SetLamp(f.sink, 40, 0);
+  CHECK(f.sink.Last() == std::make_tuple('L', 40, uint8_t{0}));
+
+  f.io.ReleaseLamp(f.sink, 40);
+  CHECK(f.sink.Last() == std::make_tuple('L', 40, uint8_t{1}));  // the engine's last
+}
+
+TEST_CASE("setting a lamp ends its blink; a blink over a set lamp returns to it")
+{
+  Fixture f;
+  f.io.StartBlinkLamp(f.sink, 41, 100, 100);
+  f.io.SetLamp(f.sink, 41, 1);
+  CHECK(f.sink.Last() == std::make_tuple('L', 41, uint8_t{1}));
+  const size_t steady = f.sink.out.size();
+  f.Advance(500);
+  f.io.Service(f.sink);
+  CHECK(f.sink.out.size() == steady);  // no blink left
+
+  f.io.StartBlinkLamp(f.sink, 41, 100, 100);
+  f.Advance(100);
+  f.io.Service(f.sink);
+  CHECK(f.sink.Last() == std::make_tuple('L', 41, uint8_t{0}));
+  f.io.StopBlinkLamp(f.sink, 41);
+  CHECK(f.sink.Last() == std::make_tuple('L', 41, uint8_t{1}));  // the set state, not the engine's 0
+}
+
 TEST_CASE("blink timing defaults to 250 ms and a restart only changes the timing")
 {
   Fixture f;
@@ -192,6 +230,8 @@ TEST_CASE("rules actions are routed, and the host-owned ones reach their callbac
   f.io.HandleAction(f.sink, {RulesActionType::SetCoil, 8, 1});
   f.io.HandleAction(f.sink, {RulesActionType::StartBlinkLamp, 51, 0, 0, 100, 100});
   f.io.HandleAction(f.sink, {RulesActionType::StopBlinkLamp, 51});
+  f.io.HandleAction(f.sink, {RulesActionType::SetLamp, 52, 1});
+  f.io.HandleAction(f.sink, {RulesActionType::ReleaseLamp, 52});
   f.io.HandleAction(f.sink, {RulesActionType::GrantBallSave, 0, 0, 5000});
   f.io.HandleAction(f.sink, {RulesActionType::HoldBallSearch, 0, 1});
 
@@ -199,11 +239,13 @@ TEST_CASE("rules actions are routed, and the host-owned ones reach their callbac
   CHECK(switches[0] == std::make_pair(23, uint8_t{1}));
   CHECK(ballSave == 5000);
   CHECK(ballSearchHeld == 1);
-  REQUIRE(f.sink.out.size() == 4);
+  REQUIRE(f.sink.out.size() == 6);
   CHECK(f.sink.out[0] == std::make_tuple('C', 4, uint8_t{1}));
   CHECK(f.sink.out[1] == std::make_tuple('C', 8, uint8_t{1}));
   CHECK(f.sink.out[2] == std::make_tuple('L', 51, uint8_t{1}));
   CHECK(f.sink.out[3] == std::make_tuple('L', 51, uint8_t{0}));
+  CHECK(f.sink.out[4] == std::make_tuple('L', 52, uint8_t{1}));
+  CHECK(f.sink.out[5] == std::make_tuple('L', 52, uint8_t{0}));
 }
 
 TEST_CASE("actions whose host callback is missing are ignored")

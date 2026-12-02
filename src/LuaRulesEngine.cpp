@@ -240,6 +240,7 @@ void LuaRulesEngine::RegisterApi()
   SetPpucFunction(m_lua, this, "setCoil", LuaSetCoil);
   SetPpucFunction(m_lua, this, "blinkLamp", LuaBlinkLamp);
   SetPpucFunction(m_lua, this, "stopBlinkLamp", LuaStopBlinkLamp);
+  SetPpucFunction(m_lua, this, "setLamp", LuaSetLamp);
   SetPpucFunction(m_lua, this, "ballSave", LuaBallSave);
   SetPpucFunction(m_lua, this, "suppressCoil", LuaSuppressCoil);
   SetPpucFunction(m_lua, this, "isButtonSwitch", LuaIsButtonSwitch);
@@ -1330,6 +1331,30 @@ int LuaRulesEngine::LuaSetCoil(lua_State* L)
     engine->m_actionCallback(RulesAction{RulesActionType::SetCoil, number,
                                          on ? static_cast<uint8_t>(1) : static_cast<uint8_t>(0), 0, 0, 0});
   }
+  return 0;
+}
+
+// ppuc.setLamp(number, on) -- a lamp steady on or off until the rules set it
+// again; ppuc.setLamp(number, nil) hands it back to the engine (the ROM, or
+// GameCore under `engine: script`). `on` is a boolean or a number (0 = off).
+// Ends a ppuc.blinkLamp on the same lamp; a blink started later wins until
+// ppuc.stopBlinkLamp, which returns to this state.
+int LuaRulesEngine::LuaSetLamp(lua_State* L)
+{
+  auto* engine = FromLua(L);
+  const int number = static_cast<int>(luaL_checkinteger(L, 1));
+  if (!engine->m_actionCallback)
+  {
+    return 0;
+  }
+  if (lua_isnoneornil(L, 2))
+  {
+    engine->m_actionCallback(RulesAction{RulesActionType::ReleaseLamp, number, 0, 0, 0, 0});
+    return 0;
+  }
+  const bool on = lua_isboolean(L, 2) ? lua_toboolean(L, 2) != 0 : luaL_checkinteger(L, 2) != 0;
+  engine->m_actionCallback(RulesAction{RulesActionType::SetLamp, number,
+                                       on ? static_cast<uint8_t>(1) : static_cast<uint8_t>(0), 0, 0, 0});
   return 0;
 }
 

@@ -25,6 +25,12 @@ uint8_t InterceptorOutputs::EngineLamp(int number) const
   return it == m_engineLamps.end() ? 0 : it->second;
 }
 
+uint8_t InterceptorOutputs::SteadyLamp(int number) const
+{
+  const auto it = m_lampOverrides.find(number);
+  return it == m_lampOverrides.end() ? EngineLamp(number) : it->second;
+}
+
 void InterceptorOutputs::ApplyEngineCoil(const Sink& sink, int number, uint8_t state, bool drive)
 {
   std::lock_guard<std::mutex> lock(m_mutex);
@@ -47,7 +53,7 @@ void InterceptorOutputs::ApplyEngineLamp(const Sink& sink, int number, uint8_t s
 {
   std::lock_guard<std::mutex> lock(m_mutex);
   m_engineLamps[number] = state == 0 ? 0 : 1;
-  if (m_lampBlinks.find(number) != m_lampBlinks.end())
+  if (m_lampBlinks.find(number) != m_lampBlinks.end() || m_lampOverrides.find(number) != m_lampOverrides.end())
   {
     return;
   }
@@ -106,6 +112,22 @@ void InterceptorOutputs::StopBlinkLamp(const Sink& sink, int number)
 {
   std::lock_guard<std::mutex> lock(m_mutex);
   m_lampBlinks.erase(number);
+  sink.SetLamp(number, SteadyLamp(number));
+}
+
+void InterceptorOutputs::SetLamp(const Sink& sink, int number, uint8_t state)
+{
+  std::lock_guard<std::mutex> lock(m_mutex);
+  m_lampBlinks.erase(number);
+  m_lampOverrides[number] = state == 0 ? 0 : 1;
+  sink.SetLamp(number, state == 0 ? 0 : 1);
+}
+
+void InterceptorOutputs::ReleaseLamp(const Sink& sink, int number)
+{
+  std::lock_guard<std::mutex> lock(m_mutex);
+  m_lampBlinks.erase(number);
+  m_lampOverrides.erase(number);
   sink.SetLamp(number, EngineLamp(number));
 }
 
@@ -168,6 +190,12 @@ void InterceptorOutputs::HandleAction(const Sink& sink, const RulesAction& actio
       break;
     case RulesActionType::StopBlinkLamp:
       StopBlinkLamp(sink, action.number);
+      break;
+    case RulesActionType::SetLamp:
+      SetLamp(sink, action.number, action.state);
+      break;
+    case RulesActionType::ReleaseLamp:
+      ReleaseLamp(sink, action.number);
       break;
     case RulesActionType::GrantBallSave:
       if (grantBallSave)

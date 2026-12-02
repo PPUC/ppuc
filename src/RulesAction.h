@@ -13,6 +13,12 @@ enum class RulesActionType
   SetCoil,
   StartBlinkLamp,
   StopBlinkLamp,
+  // Holds a lamp on (`state` 1) or off (`state` 0) over what the engine wants,
+  // until the rules set it again or release it (ReleaseLamp). Ends a running
+  // blink: a steady state replaces it.
+  SetLamp,
+  // Hands a lamp back to the engine (ends a SetLamp and a blink).
+  ReleaseLamp,
   // Starts or extends a ball save for durationMs. Works under either engine:
   // ball save lives in PlayfieldAssist, in the switch path, not in the engine.
   GrantBallSave,

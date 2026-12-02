@@ -59,7 +59,13 @@ class InterceptorOutputs
   // in the meantime. Releasing ends a running pulse too: the rule said off.
   void SetCoil(const Sink& sink, int number, uint8_t state);
   void StartBlinkLamp(const Sink& sink, int number, uint32_t onMs, uint32_t offMs);
+  // A blink that stops returns to the lamp's SetLamp state, if a rule set one,
+  // else to the engine's.
   void StopBlinkLamp(const Sink& sink, int number);
+  // A lamp a rule set on or off stays so, whatever the engine wants, until
+  // the rule sets it again or releases it. Ends a running blink.
+  void SetLamp(const Sink& sink, int number, uint8_t state);
+  void ReleaseLamp(const Sink& sink, int number);
   // Ends expired pulses and steps blinks. Called once per tick.
   void Service(const Sink& sink);
   void HandleAction(const Sink& sink, const RulesAction& action);
@@ -81,6 +87,8 @@ class InterceptorOutputs
   std::chrono::steady_clock::time_point Now() const;
   uint8_t EngineCoil(int number) const;
   uint8_t EngineLamp(int number) const;
+  // What a lamp shows without a blink: the rule's steady state, else the engine's.
+  uint8_t SteadyLamp(int number) const;
 
   std::unordered_map<int, uint8_t> m_engineCoils;
   std::unordered_map<int, uint8_t> m_engineLamps;
@@ -88,6 +96,8 @@ class InterceptorOutputs
   // Coils a rule holds on (ppuc.setCoil) until it releases them.
   std::unordered_set<int> m_coilHolds;
   std::unordered_map<int, LampBlink> m_lampBlinks;
+  // Lamps a rule set steady on or off (ppuc.setLamp) until it releases them.
+  std::unordered_map<int, uint8_t> m_lampOverrides;
   Clock m_clock;
   std::mutex m_mutex;
 };

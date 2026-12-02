@@ -566,6 +566,8 @@ Outputs and integrations:
 * `ppuc.setCoil(number, on)` holds a coil (diverter, gate, motor) on until
   `ppuc.setCoil(number, false)`; the board keeps applying the coil's
   configured power, hold power and maximum on-time
+* `ppuc.setLamp(number, on)` holds a lamp steady on or off over the engine
+  until set again; `ppuc.setLamp(number, nil)` hands it back to the engine
 * `ppuc.blinkLamp(number, onMs, offMs)` and `ppuc.stopBlinkLamp(number)`
 * `ppuc.setGiProgram(string, colors, effect, periodMs)` colors a GI string
   (`static`, `cycle`, `fade`, or `default` for the configured colors); the
