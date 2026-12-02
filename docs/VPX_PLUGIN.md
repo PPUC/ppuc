@@ -210,6 +210,15 @@ before the plugin depends on it. The PinMAME engine path stays in `ppuc.cpp`.
     bytes by `AltSoundCommand` (a pair is queued whole, never split)
   - `ppuc.pupTrigger` → `B2S`/`OnStateChange:1` (`'F'` board effects are
     dropped: a table has no boards)
+  - the table's own `B2SSetData` → `B2S`/`OnStateChange:1` as an `'E'`
+    event, as B2S's server sends it. controller.vbs hands the plugin out as
+    `B2S.Server` too, so a table's `DOF n, state` arrives here (Road Show's
+    jaw callbacks call `DOF 201`). `B2SPulseData` and the game-state calls
+    (`B2SSetTilt`, `B2SSetGameOver`, ... on B2S's fixed ids 30-36) go the
+    same way; group names and the backglass-only calls (scores, reels,
+    animations, sounds) are not taken. These come on the main thread:
+    `QueueMedia` calls `RunOnMainThread` outside its lock, since there it
+    dispatches at once.
   - still open: Serum scenes → the scene message
 - Sound effects, music and speech → `AudioMixer` → a CTLPI audio source.
   Flite links statically. eSpeak-ng is optional.

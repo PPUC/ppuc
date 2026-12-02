@@ -95,6 +95,8 @@ struct ChangeList
   std::vector<VpxGameController::Change> changes;
 };
 
+static void QueueB2SData(int id, int value);  // B2S.Server's B2SSetData, below
+
 class Controller
 {
  public:
@@ -164,6 +166,40 @@ class Controller
   void SetMech(int index, int32_t value) { m_game.Mechs().Set(index, value); }
   int32_t GetGetMech(int number) const { return const_cast<Controller*>(this)->m_game.Mechs().Get(number); }
   Game* GetGames(const string& name) const { return new Game(name); }
+
+  // B2S.Server's data calls. controller.vbs hands this object out as
+  // B2S.Server too, sets B2SOn and turns every `DOF n, state` of the table
+  // into B2SSetData (DOFPulse: 1 then 0). B2S's server broadcasts each one as
+  // a B2S/OnStateChange:1 'E' event, which PUP's 'E' triggers listen to; so
+  // does this one. A side-loaded game has no backglass: group names
+  // (illuminations) and the backglass-only calls (scores, reels, animations)
+  // are not taken.
+  void B2SSetData(int id, int value) { QueueB2SData(id, value); }
+  void B2SSetData(int id, const string& value) { QueueB2SData(id, std::atoi(value.c_str())); }
+  void B2SSetData(const string&, int) {}
+  void B2SSetData(const string&, const string&) {}
+  void B2SPulseData(int id)
+  {
+    QueueB2SData(id, 1);
+    QueueB2SData(id, 0);
+  }
+  void B2SPulseData(const string&) {}
+  void B2SSetIllumination(const string&, int) {}
+  // B2S's fixed ids of the game-state lamps (B2SServer.h)
+  void B2SSetPlayerUp(int value) { QueueB2SData(30, value); }
+  void B2SSetPlayerUp(int id, int value) { QueueB2SData(id, value); }
+  void B2SSetCanPlay(int value) { QueueB2SData(31, value); }
+  void B2SSetCanPlay(int id, int value) { QueueB2SData(id, value); }
+  void B2SSetBallInPlay(int value) { QueueB2SData(32, value); }
+  void B2SSetBallInPlay(int id, int value) { QueueB2SData(id, value); }
+  void B2SSetTilt(int value) { QueueB2SData(33, value); }
+  void B2SSetTilt(int id, int value) { QueueB2SData(id, value); }
+  void B2SSetMatch(int value) { QueueB2SData(34, value); }
+  void B2SSetMatch(int id, int value) { QueueB2SData(id, value); }
+  void B2SSetGameOver(int value) { QueueB2SData(35, value); }
+  void B2SSetGameOver(int id, int value) { QueueB2SData(id, value); }
+  void B2SSetShootAgain(int value) { QueueB2SData(36, value); }
+  void B2SSetShootAgain(int id, int value) { QueueB2SData(id, value); }
 
   // Options of VPinMAME's own window and emulation, which a PPUC game does not
   // have. Kept so the table's With Controller block runs unchanged.
@@ -423,6 +459,28 @@ PSC_PROP_R_CHANGES(ChangedGIStrings)
 PSC_PROP_R_CHANGES(ChangedLampColors)
 PSC_PROP_R_CHANGES(ChangedGIColors)
 PSC_PROP_R_ARRAY1(PPUC_Game, Games, string)
+// B2S.Server's data calls (controller.vbs's DOF)
+PSC_FUNCTION2(void, B2SSetData, int, int)
+PSC_FUNCTION2(void, B2SSetData, int, string)
+PSC_FUNCTION2(void, B2SSetData, string, int)
+PSC_FUNCTION2(void, B2SSetData, string, string)
+PSC_FUNCTION1(void, B2SPulseData, int)
+PSC_FUNCTION1(void, B2SPulseData, string)
+PSC_FUNCTION2(void, B2SSetIllumination, string, int)
+PSC_FUNCTION1(void, B2SSetPlayerUp, int)
+PSC_FUNCTION2(void, B2SSetPlayerUp, int, int)
+PSC_FUNCTION1(void, B2SSetCanPlay, int)
+PSC_FUNCTION2(void, B2SSetCanPlay, int, int)
+PSC_FUNCTION1(void, B2SSetBallInPlay, int)
+PSC_FUNCTION2(void, B2SSetBallInPlay, int, int)
+PSC_FUNCTION1(void, B2SSetTilt, int)
+PSC_FUNCTION2(void, B2SSetTilt, int, int)
+PSC_FUNCTION1(void, B2SSetMatch, int)
+PSC_FUNCTION2(void, B2SSetMatch, int, int)
+PSC_FUNCTION1(void, B2SSetGameOver, int)
+PSC_FUNCTION2(void, B2SSetGameOver, int, int)
+PSC_FUNCTION1(void, B2SSetShootAgain, int)
+PSC_FUNCTION2(void, B2SSetShootAgain, int, int)
 // VPinMAME window options, accepted and ignored
 PSC_PROP_RW(bool, ShowTitle)
 PSC_PROP_RW(bool, ShowFrame)
@@ -695,19 +753,25 @@ static void MSGPIAPI DispatchMedia(void*)
   }
 }
 
+// Called on the game thread (the rules) and on the main thread (the table's
+// B2SSetData). On the main thread RunOnMainThread runs DispatchMedia at once,
+// so it is called after the lock is released.
 static void QueueMedia(const MediaEvent* events, size_t count)
 {
-  std::lock_guard<std::mutex> lock(mediaMutex);
-  if (msgApi == nullptr || mediaQueue.size() + count > 4096)
   {
-    return;  // a main thread that stopped taking them: drop, do not grow
-  }
-  mediaQueue.insert(mediaQueue.end(), events, events + count);
-  if (!mediaScheduled)
-  {
+    std::lock_guard<std::mutex> lock(mediaMutex);
+    if (msgApi == nullptr || mediaQueue.size() + count > 4096)
+    {
+      return;  // a main thread that stopped taking them: drop, do not grow
+    }
+    mediaQueue.insert(mediaQueue.end(), events, events + count);
+    if (mediaScheduled)
+    {
+      return;
+    }
     mediaScheduled = true;
-    msgApi->RunOnMainThread(endpointId, 0.0, DispatchMedia, nullptr);
   }
+  msgApi->RunOnMainThread(endpointId, 0.0, DispatchMedia, nullptr);
 }
 
 static void QueueSoundBytes(int board, const std::vector<uint32_t>& bytes)
@@ -724,6 +788,14 @@ static void QueueSoundBytes(int board, const std::vector<uint32_t>& bytes)
 static void QueueTrigger(char source, uint16_t id, uint8_t value)
 {
   const MediaEvent event{false, static_cast<uint32_t>(static_cast<uint8_t>(source)), id, value};
+  QueueMedia(&event, 1);
+}
+
+// The table's B2SSetData, as B2S's server broadcasts it: an 'E' event with the
+// whole value. Queued like the rules' triggers, so the two keep their order.
+static void QueueB2SData(int id, int value)
+{
+  const MediaEvent event{false, static_cast<uint32_t>('E'), id, value};
   QueueMedia(&event, 1);
 }
 
