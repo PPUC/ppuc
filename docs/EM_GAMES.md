@@ -237,7 +237,11 @@ So tilt works like this:
    session setup.
 3. When GameCore tilts, the host asserts the switch. Every board sees it on the
    bus and inhibits its fast-flip outputs locally, so a flipper the player is
-   *holding* goes dead within one board loop.
+   *holding* goes dead within one board loop. The virtual board is not polled
+   (`pollEvents: false`) and costs the switch round trip nothing: libppuc puts
+   its state on the bus between two polls, on every change and about once a
+   second (libppuc 5d078bd or later; before, a board outside the chain never
+   sent it and the flippers stayed live on a tilt).
 4. GI is set to 0 host-side. Scoring is discarded inside GameCore, so no rules
    file has to remember to check `tilted()`.
 5. The bonus is forfeited: `BonusCount` is skipped entirely, so `onBonusCount`
