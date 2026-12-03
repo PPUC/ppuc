@@ -108,26 +108,28 @@ ppuc-pinmame --game /path/to/games/flash.ppuc
 ```
 
 `--game` also takes a **VPX table folder**, the folder a game is distributed in and that VPX plays
-with plugin-ppuc (`docs/VPX_PLUGIN.md`), or a zip of one (`src/TableFolder.h`):
+with plugin-ppuc (`docs/VPX_PLUGIN.md`), or a zip of one (`src/TableFolder.h`). config-tool-qt
+writes it:
 
 ```text
-Dirty Harry/
-  Dirty Harry.vpx, Dirty Harry.directb2s
-  Dirty Harry.ppuc.yaml       game: ppuc/trinity   rom: dh_lx2   altsoundHardware: wpc95
-  ppuc/trinity/               the game folder: io-boards.yaml, game.yaml, ppuc.ini, rules/, state/
-  pupvideos/dh_lx2/           PUP pack
-  pinmame/                    roms/, nvram/, altsound/dh_lx2/
-  music/
+dirty-harry-trinity/
+  Trinity.vpx, Trinity.directb2s
+  Trinity.ppuc.yaml           game: ppuc/dirty-harry-trinity   rom: ...   altsoundHardware: wpcs
+  ppuc/dirty-harry-trinity/   the game folder: io-boards.yaml, game.yaml, ppuc.ini, rules/, music/
+  pupvideos/<rom>/            PUP pack
+  pinmame/                    roms/, nvram/, altsound/<rom>/
+  cache/, user/               VPX's
 ```
 
-A folder with no `ppuc.ini` and no `io-boards.yaml` but a `*.ppuc.yaml` is a table folder (of
-several, the one whose `.vpx` exists, else the first by name). The game folder is the yaml's
-`game:`, relative to the table folder, or a bare name in `ppuc/`; everything below that names
-`<game>` means it, except that the table folder takes the place of the game folder for the PinMAME
-base (`<table>/pinmame`, so also AltSound and AltColor), the PUP root (`<table>`, which holds
-`pupvideos/`), background music (`<table>/music`) and B2S (`<table>/<Table>.directb2s`).
-`altsoundHardware:` is the default of `[Game] AltSoundHardware`. `ppuc-menu` lists table folders as
-games, with the card from the game folder's `ppuc.ini`.
+A folder with no `ppuc.ini` and no `io-boards.yaml` but a game folder in `ppuc/` is a table folder.
+Its game folder is the one a `*.ppuc.yaml` names in `game:` (relative to the table folder, or a bare
+name in `ppuc/`; of several yaml files the one whose `.vpx` exists), else the game folder in `ppuc/`
+(a ROM variant has no yaml). Everything below that names `<game>` means that game folder, except
+that the table folder takes its place for the PinMAME base (`<table>/pinmame`, so also AltSound and
+AltColor), the PUP root (`<table>`, which holds `pupvideos/`) and B2S (`<Table>.directb2s` of the
+`.vpx`). `altsoundHardware:` is the default of `[Game] AltSoundHardware`. `ppuc-menu` lists table
+folders as games, with the card from the game folder's `ppuc.ini`. A zip of a table folder holds
+the table folder as its one top folder.
 
 With `--game`, defaults are:
 

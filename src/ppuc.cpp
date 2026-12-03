@@ -1069,16 +1069,16 @@ static const char* DuplicatePathString(const std::filesystem::path& path)
 
 // --game names a game folder, a VPX table folder (TableFolder.h) or a game
 // package (a .ppuc project file, a zipped game or table folder). A package is
-// unpacked once, beside itself (GamePackage.h); a table folder runs the game
-// folder its <Table>.ppuc.yaml names, which is the game folder from then on,
+// unpacked once, beside itself (GamePackage.h); a table folder runs its game
+// folder in ppuc/, which is the game folder from then on,
 // while g_tableFolder keeps where the table's media are. False, with the reason
 // printed, when the game cannot be found.
 static tablefolder::TableFolder g_tableFolder;
 
 static bool IsTableGame() { return !g_tableFolder.folder.empty(); }
 
-// Where pinmame/, the PUP pack and music/ are: the table folder of a table, the
-// game folder otherwise.
+// Where pinmame/ (with the AltSound packs) is: the table folder of a table, the
+// game folder otherwise. The PUP folder is the table folder itself.
 static std::filesystem::path MediaFolder(const char* gameFolder)
 {
   return IsTableGame() ? g_tableFolder.folder : std::filesystem::path(gameFolder);
@@ -9192,7 +9192,7 @@ int main(int argc, char** argv)
     const std::filesystem::path gameFolder(opt_game_folder);
     if (!HasOptionValue(opt_music_files))
     {
-      const std::string musicFiles = CollectMusicFilesCsv(MediaFolder(opt_game_folder) / "music");
+      const std::string musicFiles = CollectMusicFilesCsv(gameFolder / "music");
       if (!musicFiles.empty())
       {
         opt_music_files = DuplicateIniString(musicFiles);
@@ -9945,7 +9945,7 @@ int main(int argc, char** argv)
       pAudioOutput->SetMusicEnabled(false);
       if (HasOptionValue(opt_game_folder))
       {
-        LoadMusicTrackInfo(MediaFolder(opt_game_folder) / "music", *pAudioOutput);
+        LoadMusicTrackInfo(std::filesystem::path(opt_game_folder) / "music", *pAudioOutput);
       }
     }
 
@@ -10121,7 +10121,7 @@ int main(int argc, char** argv)
     mediaOptions.pupFolder = opt_pup_folder;
     mediaOptions.altSoundFolder = opt_altsound_folder;
     std::string mediaTablePath;
-    if (IsTableGame())
+    if (IsTableGame() && !g_tableFolder.table.empty())
     {
       // The B2S plugin finds <Table>.directb2s beside the table.
       mediaTablePath = g_tableFolder.table.string();

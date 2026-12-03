@@ -65,7 +65,10 @@ void WriteTable(const fs::path& table, const std::string& yaml = "game: ppuc/tri
   Write(table / "ppuc" / "trinity" / "ppuc.ini", "[Menu]\nTitle=Trinity\nOrder=2\n");
   Write(table / "ppuc" / "trinity" / "translite-on.png", "png");
   Write(table / "pupvideos" / "dh_lx2" / "triggers.pup", "pup");
-  Write(table / "music" / "theme.ogg", "ogg");
+  Write(table / "ppuc" / "trinity" / "music" / "theme.ogg", "ogg");
+  // What VPX writes while it plays.
+  Write(table / "cache" / "Dirty Harry" / "x.bin", "x");
+  Write(table / "user" / "Dirty Harry.ini", "x");
 }
 
 }  // namespace
@@ -87,6 +90,28 @@ TEST_CASE("a table folder names its game folder in <Table>.ppuc.yaml")
   CHECK(read.gameFolder == table / "ppuc" / "trinity");
   CHECK(read.rom == "dh_lx2");
   CHECK(read.altsoundHardware == "wpc95");
+}
+
+TEST_CASE("a ROM variant's table folder has no .ppuc.yaml: its game is the one in ppuc/")
+{
+  TempDir dir;
+  const fs::path table = dir.path / "dirty-harry";
+  Write(table / "ppuc" / "dirty-harry" / "io-boards.yaml", "boards: []\n");
+  Write(table / "ppuc" / "dirty-harry" / "ppuc.ini", "[Game]\nRom=dh_lx2\n");
+  Write(table / "pinmame" / "roms" / "dh_lx2.zip", "rom");
+  Write(table / "ppuc" / "notes" / "readme.txt", "not a game");
+  REQUIRE(tablefolder::IsTableFolder(table));
+  tablefolder::TableFolder read;
+  std::string error;
+  REQUIRE_MESSAGE(tablefolder::ReadTableFolder(table, &read, &error), error);
+  CHECK(read.gameFolder == table / "ppuc" / "dirty-harry");
+  CHECK(read.sideLoad.empty());
+  CHECK(read.table.empty());
+
+  // With a table of its own, that is the table.
+  Write(table / "Dirty Harry.vpx", "vpx");
+  REQUIRE(tablefolder::ReadTableFolder(table, &read, &error));
+  CHECK(read.table == table / "Dirty Harry.vpx");
 }
 
 TEST_CASE("a bare game name is looked up in ppuc/")
@@ -122,12 +147,16 @@ TEST_CASE("a game folder is no table folder, and a broken table folder says why"
 
   const fs::path noGame = dir.path / "nogame";
   Write(noGame / "T.ppuc.yaml", "rom: x\n");
+  Write(noGame / "ppuc" / "empty" / "readme.txt", "x");
+  CHECK_FALSE(tablefolder::IsTableFolder(noGame));
   std::string error;
   CHECK_FALSE(tablefolder::ReadTableFolder(noGame, nullptr, &error));
-  CHECK(error.find("`game:`") != std::string::npos);
+  CHECK(error.find("no game folder in ppuc/") != std::string::npos);
 
   const fs::path missing = dir.path / "missing-game";
   Write(missing / "T.ppuc.yaml", "game: ppuc/nowhere\n");
+  Write(missing / "ppuc" / "other" / "io-boards.yaml", "boards: []\n");
+  REQUIRE(tablefolder::IsTableFolder(missing));
   CHECK_FALSE(tablefolder::ReadTableFolder(missing, nullptr, &error));
   CHECK(error.find("is not there") != std::string::npos);
 }
@@ -157,7 +186,7 @@ TEST_CASE("a zipped table folder unpacks to a table folder, with or without its 
       {"ppuc/trinity/io-boards.yaml", "boards: []\n"},
       {"ppuc/trinity/ppuc.ini", "[Menu]\nTitle=Trinity\n"},
       {"pinmame/altsound/dh_lx2/altsound.csv", "csv"},
-      {"music/theme.ogg", "ogg"}};
+      {"ppuc/trinity/music/theme.ogg", "ogg"}};
 
   for (const std::string root : {std::string(), std::string("Dirty Harry/")})
   {
@@ -188,4 +217,21 @@ TEST_CASE("a zipped table folder unpacks to a table folder, with or without its 
     CHECK(games[0].title == "Trinity");
     fs::remove_all(folder);
   }
+}
+
+TEST_CASE("a ROM variant's table package unpacks to its table folder")
+{
+  TempDir dir;
+  const fs::path package = dir.path / "dirty-harry.zip";
+  WriteZip(package, {{"dirty-harry/ppuc/dirty-harry/io-boards.yaml", "boards: []\n"},
+                     {"dirty-harry/ppuc/dirty-harry/ppuc.ini", "[Game]\nRom=dh_lx2\n"},
+                     {"dirty-harry/pinmame/roms/dh_lx2.zip", "rom"}});
+  fs::path folder;
+  std::string error;
+  REQUIRE_MESSAGE(gamepackage::UnpackGamePackage(package, &folder, &error), error);
+  CHECK(fs::is_regular_file(folder / "pinmame" / "roms" / "dh_lx2.zip"));
+  REQUIRE(tablefolder::IsTableFolder(folder));
+  tablefolder::TableFolder table;
+  REQUIRE_MESSAGE(tablefolder::ReadTableFolder(folder, &table, &error), error);
+  CHECK(table.gameFolder == folder / "ppuc" / "dirty-harry");
 }

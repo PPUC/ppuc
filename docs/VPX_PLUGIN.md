@@ -350,16 +350,17 @@ The game folder can be anywhere. Trinity's `tools/vpx.sh` builds
 table start runs.
 
 The table folder is also how a game is distributed, and the same folder runs
-on the machine: config-tool-qt's *table package* export writes the table, its
-B2S, the `.ppuc.yaml` with `game: ppuc/<name>`, the game folder under
-`ppuc/<name>/`, and the PUP (`pupvideos/<rom>/`), AltSound
-(`pinmame/altsound/<rom>/`) and music (`music/`) packs, as a folder or a zip.
-`ppuc-pinmame --game <table folder>` (and `ppuc-menu`'s games folder) takes
-that folder or zip as it is (`src/TableFolder.h`): it plays the game folder the
-`.ppuc.yaml` names, with its `ppuc.ini` and `state/`, and takes PinMAME, PUP,
-AltSound, music and the B2S from the table folder, where VPX finds them too.
-A relative `game:` path inside the table folder is what makes the folder
-portable; an absolute one, as in a development setup, only works on that host.
+on the machine: config-tool-qt writes one per variant (its
+`core/project/TableFolder.h`): the table, its B2S, for a game of its own the
+`.ppuc.yaml` with `game: ppuc/<name>`, the game folder under `ppuc/<name>/`
+(with its `music/`), the PUP pack in `pupvideos/<rom>/` and PinMAME's files with
+the AltSound pack in `pinmame/`; its *table package* export zips it.
+`ppuc-pinmame --game <table folder>` (and `ppuc-menu`'s games folder) takes that
+folder or zip as it is (`src/TableFolder.h`): it plays the game folder in
+`ppuc/` with its `ppuc.ini` and `state/`, and takes PinMAME, PUP, AltSound and
+the B2S from the table folder, where VPX finds them too. A relative `game:`
+path is what makes the folder portable; an absolute one, as in a development
+setup, only works on that host.
 
 `PPUC.Controller` stays for tables written for PPUC: they create it
 themselves and find their game in `<table dir>/ppuc/<game>/` or the

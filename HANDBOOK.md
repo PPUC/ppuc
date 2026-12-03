@@ -72,47 +72,46 @@ folder, and they stay.
 A game can also come as a Visual Pinball X table folder: the folder a table is
 distributed in, with the PPUC game inside it. The same folder plays in VPX and
 on the machine, so this is how a game that has a table is passed around.
-config-tool-qt's *table package* export writes it, as a folder or as a zip.
+config-tool-qt writes one per variant of a game, and its *table package* export
+zips it.
 
 ```
-Dirty Harry/
-  Dirty Harry.vpx         the VPX table
-  Dirty Harry.directb2s   its backglass
-  Dirty Harry.ppuc.yaml   which game in ppuc/ plays: "game: ppuc/trinity"
-  ppuc/trinity/           the game folder, as above: io-boards.yaml, game.yaml,
-                          ppuc.ini, rules/, scoreboard/, state/ ...
-  pupvideos/dh_lx2/       the PUP pack
-  pinmame/                the ROM (roms/dh_lx2.zip), NVRAM, altsound/dh_lx2/
-  music/                  background music
+dirty-harry-trinity/
+  Trinity.vpx              the VPX table
+  Trinity.directb2s        its backglass
+  Trinity.ppuc.yaml        for a game of its own: "game: ppuc/dirty-harry-trinity"
+  ppuc/dirty-harry-trinity/  the game folder, as above: io-boards.yaml,
+                           game.yaml, ppuc.ini, rules/, music/, state/ ...
+  pupvideos/ppuc_trinity_01/  the PUP pack
+  pinmame/                 the ROM (roms/), NVRAM, altsound/ppuc_trinity_01/
+  cache/, user/            written by VPX
 ```
 
 ```
-ppuc --game "/path/to/Dirty Harry"
+ppuc --game /path/to/dirty-harry-trinity
 ```
 
-PPUC recognises a table folder by its `.ppuc.yaml` (and by having no `ppuc.ini`
-or `io-boards.yaml` of its own) and plays the game folder that file names after
-`game:`, a path inside the table folder or just a name in `ppuc/`. With several
-`.ppuc.yaml` files the one beside its `.vpx` counts, otherwise the first by name.
+PPUC recognises a table folder by the game folder in its `ppuc/` (and by having
+no `ppuc.ini` or `io-boards.yaml` of its own). It plays the game folder the
+`.ppuc.yaml` names after `game:`; a variant that runs the original ROM has no
+`.ppuc.yaml`, and the game folder in `ppuc/` is the one.
 
-Settings and memory stay with the game: `ppuc.ini` and `state/` are those of
-`ppuc/trinity/`. What VPX keeps beside the table is taken from the table folder
-instead of the game folder: PinMAME and its ROM from `pinmame/`, the PUP pack
-from `pupvideos/`, AltSound from `pinmame/altsound/<rom>/`, background music
-from `music/`, and the B2S backglass from `<table>.directb2s`. The packs are
-found under the game's ROM name, `[Game] Rom` in its `ppuc.ini`: for a game
-that runs the original ROM that is the table's ROM, for a Lua game its own
-name (`pupvideos/ppuc_trinity_01/`), whatever `rom:` the table asks for. The sound board an
-AltSound pack was recorded from (`altsoundHardware:` in the `.ppuc.yaml`) counts
-unless `ppuc.ini` says otherwise. A path set in `[Paths]` of `ppuc.ini` or on the
+Everything is the game folder's as usual -- `ppuc.ini`, `state/`, `music/`,
+rules, slides, translite -- except what VPX keeps beside the table, which is
+taken from the table folder: PinMAME and its ROM from `pinmame/`, AltSound from
+`pinmame/altsound/<rom>/`, the PUP pack from `pupvideos/<rom>/` and the B2S
+backglass from `<table>.directb2s`. `<rom>` is the game's ROM name, `[Game] Rom`
+in its `ppuc.ini`: for a game that runs the original ROM that is the ROM, for a
+game of its own its own name (`ppuc_trinity_01`). The sound board an AltSound
+pack was recorded from (`altsoundHardware:` in the `.ppuc.yaml`) counts unless
+`ppuc.ini` says otherwise. A path set in `[Paths]` of `ppuc.ini` or on the
 command line still wins.
 
 A zip of a table folder works as well, as does a zipped game folder: give it
 to `--game` or put it in the games folder (next section). It is unpacked into a
-hidden folder beside the zip (`.Dirty Harry.zip.game/`), which stays: a new
-version of the zip copied over the old one replaces only what changed, and the
-machine's `state/` and NVRAM in there survive it. The zip may hold the table
-folder's contents directly or the table folder itself.
+hidden folder beside the zip (`.dirty-harry-trinity.zip.game/`), which stays: a
+new version of the zip copied over the old one replaces only what changed, and
+the machine's `state/` and NVRAM in there survive it.
 
 ### Several games on one machine
 

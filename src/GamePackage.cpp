@@ -174,11 +174,20 @@ bool UnpackGamePackage(const fs::path& package, fs::path* pFolder, std::string* 
       entries.push_back({name, {i, Entry{stat.m_crc32, stat.m_uncomp_size}}});
     }
   }
-  // A game folder (io-boards.yaml) or a VPX table folder (<Table>.ppuc.yaml,
-  // TableFolder.h) at the top level, or inside one folder that holds all of it,
+  // A game folder (io-boards.yaml) or a VPX table folder (ppuc/<game>/ or a
+  // <Table>.ppuc.yaml, TableFolder.h) at the top level, or inside one folder that holds all of it,
   // as zipping a folder by its name makes it.
   const auto isGameTop = [](const std::string& name)
-  { return name == "io-boards.yaml" || (name.find('/') == std::string::npos && IsSideLoadName(name)); };
+  {
+    if (name == "io-boards.yaml" || (name.find('/') == std::string::npos && IsSideLoadName(name)))
+    {
+      return true;
+    }
+    // ppuc/<game>/io-boards.yaml: a table folder's game.
+    const size_t slash = name.find('/', 5);
+    return StartsWith(name, "ppuc/") && slash != std::string::npos && slash > 5 &&
+           name.compare(slash, std::string::npos, "/io-boards.yaml") == 0;
+  };
   std::string root;
   if (std::none_of(entries.begin(), entries.end(), [&](const auto& entry) { return isGameTop(entry.first); }) &&
       !entries.empty() && entries.front().first.find('/') != std::string::npos)
@@ -206,7 +215,7 @@ bool UnpackGamePackage(const fs::path& package, fs::path* pFolder, std::string* 
   }
   if (!isGame)
   {
-    return fail("no io-boards.yaml (or <table>.ppuc.yaml) at its top level: not a game");
+    return fail("no io-boards.yaml (nor ppuc/<game>/ of a table folder) at its top level: not a game");
   }
 
   const fs::path folder = UnpackedFolderOf(package);

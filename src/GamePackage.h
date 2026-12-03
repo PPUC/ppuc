@@ -5,8 +5,8 @@
 
 // A game as one file: the config tool's project file (.ppuc), a zipped game
 // folder or a zipped VPX table folder (.zip). All are zip archives whose top
-// level is a game folder (with io-boards.yaml) or a table folder (with a
-// <Table>.ppuc.yaml, see TableFolder.h), either directly or inside one folder
+// level is a game folder (with io-boards.yaml) or a table folder (with its game
+// folder in ppuc/, see TableFolder.h), either directly or inside one folder
 // that holds everything; a project file also carries the config tool's own data
 // under project/ and team/, which a machine has no use for.
 //
@@ -32,8 +32,8 @@ bool IsGamePackage(const std::filesystem::path& path);
 std::filesystem::path UnpackedFolderOf(const std::filesystem::path& package);
 
 // Unpacks the package's game folder into UnpackedFolderOf(package). False, with
-// pError set, when the package cannot be read, has neither io-boards.yaml nor a
-// <Table>.ppuc.yaml at its top level, has an entry that would leave the folder, or cannot be written.
+// pError set, when the package cannot be read, has neither io-boards.yaml nor
+// ppuc/<game>/io-boards.yaml at its top level, has an entry that would leave the folder, or cannot be written.
 bool UnpackGamePackage(const std::filesystem::path& package, std::filesystem::path* pFolder,
                        std::string* pError);
 
