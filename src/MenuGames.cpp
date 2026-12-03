@@ -8,6 +8,7 @@
 #include <system_error>
 
 #include "GamePackage.h"
+#include "TableFolder.h"
 
 namespace fs = std::filesystem;
 
@@ -447,8 +448,20 @@ bool ReadGameFolder(const fs::path& folder, GameFolder* pGame, std::string* pErr
     game.folder = game.folder.parent_path();
   }
 
+  // A VPX table folder is started by itself; its game folder has the rest.
+  fs::path gameFolder = game.folder;
+  if (tablefolder::IsTableFolder(game.folder))
+  {
+    tablefolder::TableFolder table;
+    if (!tablefolder::ReadTableFolder(game.folder, &table, pError))
+    {
+      return false;
+    }
+    gameFolder = table.gameFolder;
+  }
+
   IniFile ini;
-  const fs::path iniPath = game.folder / "ppuc.ini";
+  const fs::path iniPath = gameFolder / "ppuc.ini";
   if (IsFile(iniPath) && !ParseIni(iniPath, &ini, pError))
   {
     return false;
@@ -464,7 +477,7 @@ bool ReadGameFolder(const fs::path& folder, GameFolder* pGame, std::string* pErr
   }
 
   const std::string configFile = IniValue(ini, "Paths", "ConfigFile");
-  game.configFile = configFile.empty() ? game.folder / "io-boards.yaml" : ResolveInFolder(game.folder, configFile);
+  game.configFile = configFile.empty() ? gameFolder / "io-boards.yaml" : ResolveInFolder(gameFolder, configFile);
   if (!IsFile(game.configFile))
   {
     if (pError != nullptr)
@@ -481,10 +494,10 @@ bool ReadGameFolder(const fs::path& folder, GameFolder* pGame, std::string* pErr
 
   const std::string image = IniValue(ini, "Menu", "Image");
   const std::string selectedImage = IniValue(ini, "Menu", "SelectedImage");
-  game.image = image.empty() ? FindImage(game.folder, {"translite-off", "translite-attract"})
-                             : ResolveInFolder(game.folder, image);
-  game.selectedImage = selectedImage.empty() ? FindImage(game.folder, {"translite-on", "translite"})
-                                             : ResolveInFolder(game.folder, selectedImage);
+  game.image = image.empty() ? FindImage(gameFolder, {"translite-off", "translite-attract"})
+                             : ResolveInFolder(gameFolder, image);
+  game.selectedImage = selectedImage.empty() ? FindImage(gameFolder, {"translite-on", "translite"})
+                                             : ResolveInFolder(gameFolder, selectedImage);
 
   game.buttons.leftFlipper = IniUnsigned(ini, "Menu", "LeftFlipperSwitch");
   game.buttons.rightFlipper = IniUnsigned(ini, "Menu", "RightFlipperSwitch");
@@ -582,8 +595,7 @@ std::vector<GameFolder> ScanGamesDirectory(const fs::path& gamesDir, std::vector
   return games;
 }
 
-bool WriteStartedCommand(const std::filesystem::path& file, const std::vector<std::string>& args,
-                         std::string* pError)
+bool WriteStartedCommand(const std::filesystem::path& file, const std::vector<std::string>& args, std::string* pError)
 {
   for (const std::string& arg : args)
   {

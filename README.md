@@ -107,6 +107,28 @@ packages in its games folder as games, beside the game folders.
 ppuc-pinmame --game /path/to/games/flash.ppuc
 ```
 
+`--game` also takes a **VPX table folder**, the folder a game is distributed in and that VPX plays
+with plugin-ppuc (`docs/VPX_PLUGIN.md`), or a zip of one (`src/TableFolder.h`):
+
+```text
+Dirty Harry/
+  Dirty Harry.vpx, Dirty Harry.directb2s
+  Dirty Harry.ppuc.yaml       game: ppuc/trinity   rom: dh_lx2   altsoundHardware: wpc95
+  ppuc/trinity/               the game folder: io-boards.yaml, game.yaml, ppuc.ini, rules/, state/
+  pupvideos/dh_lx2/           PUP pack
+  pinmame/                    roms/, nvram/, altsound/dh_lx2/
+  music/
+```
+
+A folder with no `ppuc.ini` and no `io-boards.yaml` but a `*.ppuc.yaml` is a table folder (of
+several, the one whose `.vpx` exists, else the first by name). The game folder is the yaml's
+`game:`, relative to the table folder, or a bare name in `ppuc/`; everything below that names
+`<game>` means it, except that the table folder takes the place of the game folder for the PinMAME
+base (`<table>/pinmame`, so also AltSound and AltColor), the PUP root (`<table>`, which holds
+`pupvideos/`), background music (`<table>/music`) and B2S (`<table>/<Table>.directb2s`).
+`altsoundHardware:` is the default of `[Game] AltSoundHardware`. `ppuc-menu` lists table folders as
+games, with the card from the game folder's `ppuc.ini`.
+
 With `--game`, defaults are:
 
 * IO board config: `<game>/io-boards.yaml`
@@ -126,7 +148,7 @@ Dedicated command-line options override values from the game folder and INI.
 
 * --game path
     * path to a game folder containing `io-boards.yaml`, `ppuc.ini`, rules, PUP, and PinMAME assets,
-      or to a game package (see below)
+      to a VPX table folder holding one, or to a game package (see above)
     * preferred
     * optional when using the legacy explicit path options
 * -c path

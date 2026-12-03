@@ -127,9 +127,14 @@ struct GameFolder
 // Reads one game folder. Returns false, with pError set, for a folder that is
 // not a game: no io-boards.yaml (or [Paths] ConfigFile), or [Menu] Hidden.
 //
+// A VPX table folder (TableFolder.h) is a game too: `folder` is the table folder,
+// which is what the game is started with, and ppuc.ini, io-boards.yaml and the
+// images are read from the game folder its <Table>.ppuc.yaml names.
+//
 // [Menu] in the game's ppuc.ini:
 //   Title, Info          shown on the card; Title defaults to the folder name
-//   Image, SelectedImage relative to the folder; default translite-off.* and
+//                        (the table folder's, for a table)
+//   Image, SelectedImage relative to the game folder; default translite-off.* and
 //                        translite-on.*, the translite the game itself shows
 //   Arguments            appended to `ppuc-pinmame --game <folder>`
 //   Order                sort key, then title; default 0
@@ -149,7 +154,6 @@ std::vector<GameFolder> ScanGamesDirectory(const std::filesystem::path& gamesDir
 // the selector a second time. Written to a temporary file and renamed, so a
 // reader never sees half of it. An argument with a line break cannot be
 // written and fails.
-bool WriteStartedCommand(const std::filesystem::path& file, const std::vector<std::string>& args,
-                         std::string* pError);
+bool WriteStartedCommand(const std::filesystem::path& file, const std::vector<std::string>& args, std::string* pError);
 
 }  // namespace menugames

@@ -409,6 +409,7 @@ add_executable(ppuc-pinmame
    src/tools/AdjustmentsTool.cpp
    src/tools/ToolsCanvas.cpp
    src/GamePackage.cpp
+   src/TableFolder.cpp
    src/ppuc.cpp
 )
 
@@ -656,6 +657,7 @@ add_executable(ppuc-menu
    src/AudioMixer.cpp
    src/AudioOutput.cpp
    src/GamePackage.cpp
+   src/TableFolder.cpp
    src/menu.cpp
    src/MenuConfigYaml.cpp
    src/MenuGames.cpp
@@ -1054,6 +1056,7 @@ if(PPUC_BUILD_TESTS)
       src/SwitchHold.cpp
       src/LedStringWalk.cpp
       src/GamePackage.cpp
+      src/TableFolder.cpp
       src/MenuGames.cpp
       src/AudioLanes.cpp
       src/AudioMixer.cpp
@@ -1117,6 +1120,7 @@ if(PPUC_BUILD_TESTS)
       tests/test_switch_hold.cpp
       tests/test_led_string_walk.cpp
       tests/test_game_package.cpp
+      tests/test_table_folder.cpp
       tests/test_menu_games.cpp
       tests/test_audio_lanes.cpp
       tests/test_audio_mixer.cpp

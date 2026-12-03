@@ -29,14 +29,12 @@ struct Entry
 
 std::string Lower(std::string text)
 {
-  std::transform(text.begin(), text.end(), text.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+  std::transform(text.begin(), text.end(), text.begin(),
+                 [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
   return text;
 }
 
-bool StartsWith(const std::string& text, const char* prefix)
-{
-  return text.rfind(prefix, 0) == 0;
-}
+bool StartsWith(const std::string& text, const char* prefix) { return text.rfind(prefix, 0) == 0; }
 
 // An entry name that stays inside the folder: relative, no "..", no drive
 // letter, no backslash.
@@ -67,6 +65,14 @@ bool IsGameFile(const std::string& name)
   }
   const std::string last = name.substr(name.rfind('/') == std::string::npos ? 0 : name.rfind('/') + 1);
   return last != ".DS_Store" && !StartsWith(last, "._");
+}
+
+// <Table>.ppuc.yaml: what makes a VPX table folder a game (TableFolder.h).
+bool IsSideLoadName(const std::string& name)
+{
+  constexpr const char* kSuffix = ".ppuc.yaml";
+  const size_t length = std::char_traits<char>::length(kSuffix);
+  return name.size() > length && name.compare(name.size() - length, length, kSuffix) == 0 && name[0] != '.';
 }
 
 std::map<std::string, Entry> ReadRecord(const fs::path& folder)
@@ -107,10 +113,7 @@ bool WriteRecord(const fs::path& folder, const std::map<std::string, Entry>& rec
 }
 
 // An entry name, which zip archives keep in UTF-8, as a path.
-fs::path PathOf(const std::string& name)
-{
-  return fs::path(std::u8string(name.begin(), name.end()));
-}
+fs::path PathOf(const std::string& name) { return fs::path(std::u8string(name.begin(), name.end())); }
 
 struct ZipCloser
 {
@@ -152,6 +155,7 @@ bool UnpackGamePackage(const fs::path& package, fs::path* pFolder, std::string* 
 
   // What the package has: its game files, with their CRCs and sizes.
   std::map<std::string, std::pair<mz_uint, Entry>> files;
+  std::vector<std::pair<std::string, std::pair<mz_uint, Entry>>> entries;
   const mz_uint count = mz_zip_reader_get_num_files(&zip);
   for (mz_uint i = 0; i < count; ++i)
   {
@@ -167,12 +171,42 @@ bool UnpackGamePackage(const fs::path& package, fs::path* pFolder, std::string* 
     }
     if (IsGameFile(name))
     {
-      files[name] = {i, Entry{stat.m_crc32, stat.m_uncomp_size}};
+      entries.push_back({name, {i, Entry{stat.m_crc32, stat.m_uncomp_size}}});
     }
   }
-  if (files.find("io-boards.yaml") == files.end())
+  // A game folder (io-boards.yaml) or a VPX table folder (<Table>.ppuc.yaml,
+  // TableFolder.h) at the top level, or inside one folder that holds all of it,
+  // as zipping a folder by its name makes it.
+  const auto isGameTop = [](const std::string& name)
+  { return name == "io-boards.yaml" || (name.find('/') == std::string::npos && IsSideLoadName(name)); };
+  std::string root;
+  if (std::none_of(entries.begin(), entries.end(), [&](const auto& entry) { return isGameTop(entry.first); }) &&
+      !entries.empty() && entries.front().first.find('/') != std::string::npos)
   {
-    return fail("no io-boards.yaml at its top level: not a game");
+    const std::string candidate = entries.front().first.substr(0, entries.front().first.find('/') + 1);
+    const bool allInside = std::all_of(entries.begin(), entries.end(),
+                                       [&](const auto& entry) { return StartsWith(entry.first, candidate.c_str()); });
+    const bool gameInside = std::any_of(entries.begin(), entries.end(), [&](const auto& entry)
+                                        { return isGameTop(entry.first.substr(candidate.size())); });
+    if (allInside && gameInside)
+    {
+      root = candidate;
+    }
+  }
+  bool isGame = false;
+  for (auto& [name, indexAndEntry] : entries)
+  {
+    const std::string relative = name.substr(root.size());
+    if (relative.empty() || (!root.empty() && !IsGameFile(relative)))
+    {
+      continue;
+    }
+    isGame = isGame || isGameTop(relative);
+    files[relative] = indexAndEntry;
+  }
+  if (!isGame)
+  {
+    return fail("no io-boards.yaml (or <table>.ppuc.yaml) at its top level: not a game");
   }
 
   const fs::path folder = UnpackedFolderOf(package);

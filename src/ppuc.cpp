@@ -64,6 +64,7 @@
 #include "BoardFlipperGate.h"
 #include "CoinDoor.h"
 #include "GamePackage.h"
+#include "TableFolder.h"
 #include "MachineState.h"
 #include "SwitchReport.h"
 #include "scoreboard/Scoreboard.h"
@@ -1066,19 +1067,40 @@ static const char* DuplicatePathString(const std::filesystem::path& path)
   return DuplicateIniString(path.string());
 }
 
-// --game may name a game package (a .ppuc project file or a zipped game folder):
-// it is unpacked once, beside itself, and its folder is the game folder from then
-// on (GamePackage.h). False, with the reason printed, when it cannot be.
+// --game names a game folder, a VPX table folder (TableFolder.h) or a game
+// package (a .ppuc project file, a zipped game or table folder). A package is
+// unpacked once, beside itself (GamePackage.h); a table folder runs the game
+// folder its <Table>.ppuc.yaml names, which is the game folder from then on,
+// while g_tableFolder keeps where the table's media are. False, with the reason
+// printed, when the game cannot be found.
+static tablefolder::TableFolder g_tableFolder;
+
+static bool IsTableGame() { return !g_tableFolder.folder.empty(); }
+
+// Where pinmame/, the PUP pack and music/ are: the table folder of a table, the
+// game folder otherwise.
+static std::filesystem::path MediaFolder(const char* gameFolder)
+{
+  return IsTableGame() ? g_tableFolder.folder : std::filesystem::path(gameFolder);
+}
+
 static bool UseGamePackage(const char*& gameFolder)
 {
-  static std::string unpacked;
-  if (gameFolder == nullptr || gameFolder[0] == '\0' || !gamepackage::IsGamePackage(gameFolder))
+  static std::string given;
+  static std::string resolved;
+  if (gameFolder == nullptr || gameFolder[0] == '\0')
   {
     return true;
   }
-  if (unpacked.empty())
+  if (!resolved.empty() && (given == gameFolder || resolved == gameFolder))
   {
-    std::filesystem::path folder;
+    gameFolder = resolved.c_str();
+    return true;
+  }
+  given = gameFolder;
+  std::filesystem::path folder(gameFolder);
+  if (gamepackage::IsGamePackage(folder))
+  {
     std::string error;
     if (!gamepackage::UnpackGamePackage(gameFolder, &folder, &error))
     {
@@ -1086,9 +1108,21 @@ static bool UseGamePackage(const char*& gameFolder)
       return false;
     }
     printf("Game package %s, unpacked into %s\n", gameFolder, folder.string().c_str());
-    unpacked = folder.string();
   }
-  gameFolder = unpacked.c_str();
+  if (tablefolder::IsTableFolder(folder))
+  {
+    std::string error;
+    if (!tablefolder::ReadTableFolder(folder, &g_tableFolder, &error))
+    {
+      fprintf(stderr, "Table folder: %s\n", error.c_str());
+      return false;
+    }
+    printf("Table folder %s: playing the game in %s\n", g_tableFolder.folder.string().c_str(),
+           g_tableFolder.gameFolder.string().c_str());
+    folder = g_tableFolder.gameFolder;
+  }
+  resolved = folder.string();
+  gameFolder = resolved.c_str();
   return true;
 }
 
@@ -8820,13 +8854,19 @@ int main(int argc, char** argv)
     {
       config_file = DuplicatePathString(gameFolder / "io-boards.yaml");
     }
+    // A table folder holds the table's media where VPX looks for them: PinMAME
+    // in pinmame/, the PUP pack in pupvideos/ of the table folder itself.
     if (opt_pinmame_path == nullptr)
     {
-      opt_pinmame_path = DuplicatePathString(gameFolder / "pinmame");
+      opt_pinmame_path = DuplicatePathString(MediaFolder(opt_game_folder) / "pinmame");
     }
     if (opt_pup_folder == nullptr)
     {
-      opt_pup_folder = DuplicatePathString(gameFolder / "pup");
+      opt_pup_folder = DuplicatePathString(IsTableGame() ? g_tableFolder.folder : gameFolder / "pup");
+    }
+    if (opt_altsound_hardware == nullptr && IsTableGame() && !g_tableFolder.altsoundHardware.empty())
+    {
+      opt_altsound_hardware = DuplicateIniString(g_tableFolder.altsoundHardware);
     }
   }
 
@@ -9152,7 +9192,7 @@ int main(int argc, char** argv)
     const std::filesystem::path gameFolder(opt_game_folder);
     if (!HasOptionValue(opt_music_files))
     {
-      const std::string musicFiles = CollectMusicFilesCsv(gameFolder / "music");
+      const std::string musicFiles = CollectMusicFilesCsv(MediaFolder(opt_game_folder) / "music");
       if (!musicFiles.empty())
       {
         opt_music_files = DuplicateIniString(musicFiles);
@@ -9856,7 +9896,7 @@ int main(int argc, char** argv)
     }
     if (!HasOptionValue(opt_altsound_folder) && HasOptionValue(opt_rom))
     {
-      opt_altsound_folder = DuplicatePathString(gameFolder / "pinmame" / "altsound" / opt_rom);
+      opt_altsound_folder = DuplicatePathString(MediaFolder(opt_game_folder) / "pinmame" / "altsound" / opt_rom);
     }
   }
 
@@ -9905,7 +9945,7 @@ int main(int argc, char** argv)
       pAudioOutput->SetMusicEnabled(false);
       if (HasOptionValue(opt_game_folder))
       {
-        LoadMusicTrackInfo(std::filesystem::path(opt_game_folder) / "music", *pAudioOutput);
+        LoadMusicTrackInfo(MediaFolder(opt_game_folder) / "music", *pAudioOutput);
       }
     }
 
@@ -10081,7 +10121,13 @@ int main(int argc, char** argv)
     mediaOptions.pupFolder = opt_pup_folder;
     mediaOptions.altSoundFolder = opt_altsound_folder;
     std::string mediaTablePath;
-    if (HasOptionValue(opt_game_folder) && HasOptionValue(opt_rom))
+    if (IsTableGame())
+    {
+      // The B2S plugin finds <Table>.directb2s beside the table.
+      mediaTablePath = g_tableFolder.table.string();
+      mediaOptions.tablePath = mediaTablePath.c_str();
+    }
+    else if (HasOptionValue(opt_game_folder) && HasOptionValue(opt_rom))
     {
       mediaTablePath = (std::filesystem::path(opt_game_folder) / (std::string(opt_rom) + ".vpx")).string();
       mediaOptions.tablePath = mediaTablePath.c_str();
