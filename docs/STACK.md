@@ -330,6 +330,11 @@ re-fire lockout too: a kick rattles the leaf shut, and without a value the board
 falls back to 100 ms. The config tool proposes 100 ms and warns without one, and
 so does libppuc; a lower value such as 80 ms is taken.
 
+A flasher bulb on a PWM output is bounded by its `maxPulseTime` too, and
+without one the board cuts it after 1000 ms (firmware 0.5.12). The shaker is
+not: the effects engine drives it from its effects only. Deferred, see
+`STABILIZATION_PLAN.md` 4.10.
+
 ## 6. Cross-Repo Change Guide
 
 Two schema checks live in `ppuc/tools/` rather than in the repository whose

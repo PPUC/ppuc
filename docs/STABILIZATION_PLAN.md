@@ -793,7 +793,9 @@ cover them, less exactly.
   against the end stop, no feedback. Today two plain motor outputs bounded at
   400 ms; a device would switch both together and limit the current.
 - **Shaker**: patterns of 82 ms pulses. A shaker output exists but is driven by
-  the effects engine only; the ROM's and the rules' commands do not reach it.
+  the effects engine only; the ROM's and the rules' commands do not reach it,
+  and no pulse limit bounds it (flasher bulbs got theirs in 0.5.12, the shaker
+  waits for this).
 - **Diverters and the lock-up pin**: a re-trigger that extends the hold, and an
   explicit release (the rules have `kit.hw.hold`).
 
