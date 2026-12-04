@@ -325,7 +325,10 @@ dual-winding coil with an EOS contact.
 that long after every activation, whatever the host asks meanwhile. A request in
 that time waits for its end. It is per output, in the configuration, because a
 coil the ROM or the rules fire again and again (Road Show's eyes) must not
-depend on the ROM's own heat counter or on Lua.
+depend on the ROM's own heat counter or on Lua. For a sling or a jet it is the
+re-fire lockout too: a kick rattles the leaf shut, and without a value the board
+falls back to 100 ms. The config tool proposes 100 ms and warns without one, and
+so does libppuc; a lower value such as 80 ms is taken.
 
 ## 6. Cross-Repo Change Guide
 

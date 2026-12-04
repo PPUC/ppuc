@@ -234,7 +234,10 @@ custom game's Lua would have to copy.
 activation, however it ended, in the board's configuration
 (`CONFIG_TOPIC_COOL_DOWN_TIME`). A ROM or rules request in that time waits for
 its end; a fast-flip switch closing in it must reopen first. libppuc and the
-config tool refuse it on a flipper winding. Covered by
+config tool refuse it on a flipper winding. It replaced the fixed 100 ms re-fire
+lockout of a sling or a jet, which is now the board's fallback when a kick has
+no cool-down; the config tool proposes 100 ms with the switch and warns
+without a value, as libppuc does. Covered by
 `io-boards/test/test_cool_down` and libppuc's `test_pwm_output`.
 
 Open: the values. Nothing sets one yet; Road Show's eyes and lids want one from
