@@ -222,6 +222,25 @@ ROM activation → coil fires normally.
 **Real-machine validation is required before this ships**, and Flash will not
 exercise it — it needs a game where those coils are CPU-driven.
 
+### 2.3b Cool-down per output (`io-boards` 0.5.12, `libppuc`, `config-tool-qt`) — **done**
+
+`maxPulseTime` bounded how long one pulse lasts, nothing how soon the next one
+came. The only re-fire protection was the fixed 100 ms lockout of a sling or jet
+fired by its own switch. A coil the ROM or the rules fire again and again could
+overheat: Road Show's eyes, whose ROM keeps a heat counter of its own, which a
+custom game's Lua would have to copy.
+
+`coolDownTime` on a solenoid or motor keeps it off that long after every
+activation, however it ended, in the board's configuration
+(`CONFIG_TOPIC_COOL_DOWN_TIME`). A ROM or rules request in that time waits for
+its end; a fast-flip switch closing in it must reopen first. libppuc and the
+config tool refuse it on a flipper winding. Covered by
+`io-boards/test/test_cool_down` and libppuc's `test_pwm_output`.
+
+Open: the values. Nothing sets one yet; Road Show's eyes and lids want one from
+the ROM's own drive (wpc-re `games/rs_l6/specs/red_ted_devices.md`), checked on
+the machine.
+
 ---
 
 ## Phase 2.4 — Untangle the switch-reply turnaround (`io-boards`)
@@ -752,6 +771,30 @@ An asymmetry worth confirming rather than assuming: `SwitchesPIO/` provides only
 *ActiveLow* variants (4/8/16 switches), while `SwitchMatrixPIO/` provides both
 polarities. Dedicated switches therefore appear to support active-low wiring
 only, which is undocumented either way.
+
+### 4.10 Device types deferred until a real conversion (Road Show)
+
+Building the Road Show project (`PPUC_Game_Road_Show/GAPS.md`, its device table)
+found moving parts PPUC cannot model as devices today. **Deferred on purpose**:
+they are decided when a real Road Show is converted to PPUC, on the machine,
+not on paper. Other solutions may turn up, and some may be done as PWM features
+on the io-boards. Until then the Lua rules and cautious maximum pulse times
+cover them, less exactly.
+
+- **Bulldozer**: a motor that runs to one of two position switches (optos 15
+  and 12), stops 1.31 s at each in a cycle, with a 10.2 s watchdog and
+  "broken" after four timeouts. The board has stop switches (closing edge, any
+  of two), but no target, no watchdog and no event back to the rules; the Lua
+  (`devices.lua`) does it as exact as its tick.
+- **Red's and Ted's jaws**: an H-bridge pair, power plus direction, 0.33 s
+  against the end stop, no feedback. Today two plain motor outputs bounded at
+  400 ms; a device would switch both together and limit the current.
+- **Shaker**: patterns of 82 ms pulses. A shaker output exists but is driven by
+  the effects engine only; the ROM's and the rules' commands do not reach it.
+- **Diverters and the lock-up pin**: a re-trigger that extends the hold, and an
+  explicit release (the rules have `kit.hw.hold`).
+
+The cool-down per coil (the eyes, the lids) was not deferred: it is 2.3b.
 
 ## Phase 5 — Hygiene
 

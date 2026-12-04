@@ -320,6 +320,13 @@ decoupled from bus timing entirely. Valid thermal protection is any one of
 `maxPulseTime`, hold power (`holdPower` + `holdPowerActivationTime`), or a
 dual-winding coil with an EOS contact.
 
+`maxPulseTime` bounds how long one pulse lasts, `coolDownTime` (firmware
+0.5.12) how soon the next one may come: the board keeps a solenoid or motor off
+that long after every activation, whatever the host asks meanwhile. A request in
+that time waits for its end. It is per output, in the configuration, because a
+coil the ROM or the rules fire again and again (Road Show's eyes) must not
+depend on the ROM's own heat counter or on Lua.
+
 ## 6. Cross-Repo Change Guide
 
 Two schema checks live in `ppuc/tools/` rather than in the repository whose
@@ -528,6 +535,7 @@ working on unrelated features.
   `minPulseTime` defers a host "off"; `maxPulseTime` forces the coil off; after
   a max-pulse timeout a fast-switch coil must not refire until the switch opened
   and closed again. A stuck kicker/bumper switch would otherwise burn a coil.
+  A `coolDownTime` keeps a coil off for that long after every activation.
   This must stay board-local — it must hold even if the host is busy or gone.
 - The watchdog in `main.cpp` shuts off high-power outputs when polling stalls.
 - Explicit UART mux setup in `main.cpp` (TX `GPIO0`, RX `GPIO1`, DE `GPIO2`).
