@@ -797,8 +797,8 @@ bool MediaPluginHost::Impl::Initialize(const Options& options,
     // per-ROM folders, not a ROM's own folder -- passing the latter would send
     // it looking in .../altsound/altsound/<rom>.
     //
-    // --altsound-folder accepts either form, and PPUC's own default is the ROM
-    // folder, so normalise here rather than making the caller know.
+    // PPUC's own default is the ROM folder, pinmame/altsound/<rom>, so
+    // normalise here rather than making the caller know.
     if (!altSoundFolder_.empty())
     {
       std::filesystem::path folder(altSoundFolder_);

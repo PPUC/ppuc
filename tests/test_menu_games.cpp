@@ -192,7 +192,7 @@ TEST_CASE("game folders are read with their [Menu] settings")
   WriteFile(dir.path / "tmwrp" / "translite-off.png", "");
   WriteFile(dir.path / "tmwrp" / "translite-on.png", "");
   WriteFile(dir.path / "tmwrp" / "ppuc.ini",
-            "[Game]\nRom = tmwrp_l2\n[Paths]\nSerial = /dev/ttyUSB0\n"
+            "[Game]\nRom = tmwrp_l2\n"
             "[Translite]\nWidth = 1280\nHeight = 1024\nScreen = 1\nWindow = true\n");
 
   WriteFile(dir.path / "tmwrp-lua" / "io-boards.yaml", "rom: tmwrp\n");
@@ -221,7 +221,6 @@ TEST_CASE("game folders are read with their [Menu] settings")
 
   CHECK(games[1].title == "tmwrp");
   CHECK(games[1].info == "ROM tmwrp_l2");
-  CHECK(games[1].serial == "/dev/ttyUSB0");
   CHECK(games[1].image.filename() == "translite-off.png");
   CHECK(games[1].selectedImage.filename() == "translite-on.png");
   CHECK(games[1].configFile.filename() == "io-boards.yaml");

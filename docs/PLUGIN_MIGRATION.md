@@ -1128,7 +1128,7 @@ the real work, correctly sequenced last.
 | `MsgEntry` `vector` reallocation invalidates msg ids | Carry the fork's `deque` patch through the rebase and upstream it |
 | Double PUP DMD triggers (PPUC's DMDUtil match + PUP's own) | Remove `SetPUPTriggerCallback` when PUP is loaded |
 | PWM'd flashers sampled at 1 kHz catch off-phase where 60 Hz push never did | Expect visual difference on physout ROMs; fall back to the float group if it bites |
-| `--pinmame-path` silently ignored — `CreateObject` prefers `<tabledir>/pinmame` | Return an empty `GetTableInfo().path`, or document the precedence |
+| `--pinmame-path` silently ignored — `CreateObject` prefers `<tabledir>/pinmame` | Resolved: the option and `[Paths] PinmamePath` were removed; a PPUC package always has its own `pinmame/` |
 
 ## Upstream PR set
 
@@ -1265,7 +1265,8 @@ maintainers' attention is on this area — the first is the one with real teeth 
   table-relative first and only falls back to the setting PPUC hands it. Right
   for VPX, wrong for an embedding host that sets the path deliberately. Listed
   in the risk table as a guess; now observed. Low severity for PPUC, whose game
-  folders normally carry their own ROMs, but it makes `--pinmame-path` a silent
-  no-op in exactly the case someone would reach for it.
+  folders normally carry their own ROMs, but it made `--pinmame-path` a silent
+  no-op in exactly the case someone would reach for it. PPUC has since dropped
+  that option: a PPUC package always carries its own `pinmame/`.
 - **May a bridge publish sources whose `id.endpointId` is not its own?** Today
   no — which forces id remapping, which forces `controllerId` (PR #4).

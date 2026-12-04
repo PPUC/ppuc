@@ -64,6 +64,7 @@
 #include "BoardFlipperGate.h"
 #include "CoinDoor.h"
 #include "GamePackage.h"
+#include "ObsoleteIniKeys.h"
 #include "TableFolder.h"
 #include "MachineState.h"
 #include "SwitchReport.h"
@@ -7477,7 +7478,7 @@ static struct cag_option options[] = {
      .access_letters = "c",
      .access_name = "config",
      .value_name = "VALUE",
-     .description = "Path to config file (optional)"},
+     .description = "Use this io-boards.yaml instead of the game's, for one run (diagnostics)"},
     {.identifier = 'z',
      .access_name = "ini-file",
      .value_name = "VALUE",
@@ -7486,7 +7487,7 @@ static struct cag_option options[] = {
      .access_letters = "r",
      .access_name = "rom",
      .value_name = "VALUE",
-     .description = "Path to ROM file (optional, overwrites setting in config file)"},
+     .description = "Run this ROM instead of the game's [Game] Rom, for one run (diagnostics)"},
     {.identifier = 'b',
      .access_letters = "b",
      .access_name = "backbox-address",
@@ -7500,11 +7501,7 @@ static struct cag_option options[] = {
      .access_letters = "s",
      .access_name = "serial",
      .value_name = "VALUE",
-     .description = "Serial device (optional, overwrites setting in config file)"},
-    {.identifier = 'A',
-     .access_name = "pinmame-path",
-     .value_name = "VALUE",
-     .description = "PinMAME base folder (optional, default is the per-user pinmame folder)"},
+     .description = "Use this serial device instead of io-boards.yaml's serialPort, for one run (diagnostics)"},
     {.identifier = 'n',
      .access_letters = "n",
      .access_name = "no-serial",
@@ -7547,10 +7544,6 @@ static struct cag_option options[] = {
      .access_name = "greeting",
      .value_name = NULL,
      .description = "Speak a startup greeting for speech debugging (optional)"},
-    {.identifier = 'o',
-     .access_name = "music-files",
-     .value_name = "VALUE",
-     .description = "Comma-separated MP3 playlist for in-game background music (optional)"},
     {.identifier = 'q',
      .access_name = "music-gap-ms",
      .value_name = "VALUE",
@@ -7635,18 +7628,10 @@ static struct cag_option options[] = {
      .access_name = "plugin-dir",
      .value_name = "VALUE",
      .description = "VPX plugin directory (optional, default plugins/ next to the executable)"},
-    {.identifier = '&',
-     .access_name = "pup-folder",
-     .value_name = "VALUE",
-     .description = "PinUp Player base folder containing pupvideos (optional)"},
-    {.identifier = '*',
-     .access_name = "altsound-folder",
-     .value_name = "VALUE",
-     .description = "AltSound folder or base folder (optional)"},
     {.identifier = 'y',
      .access_name = "rules",
      .value_name = "VALUE",
-     .description = "Path to Lua rules file (optional)"},
+     .description = "Load these Lua rules (a file or folder) instead of the game's rules/, for one run (diagnostics)"},
     {.identifier = 'i',
      .access_letters = "i",
      .access_name = "console-display",
@@ -7790,14 +7775,6 @@ static struct cag_option options[] = {
      .access_name = "number",
      .value_name = "VALUE",
      .description = "Specifiy a specific number for coil/lamp/GI/flasher test"},
-    {.identifier = 'D',
-     .access_name = "translite",
-     .value_name = "VALUE",
-     .description = "Translite file, only used for game in play if a attract mode translite is set as well"},
-    {.identifier = 'E',
-     .access_name = "translite-attract",
-     .value_name = "VALUE",
-     .description = "Translite file for attract mode"},
     {.identifier = 'F',
      .access_name = "translite-window",
      .value_name = NULL,
@@ -8870,6 +8847,7 @@ int main(int argc, char** argv)
     }
   }
 
+  obsoleteini::Collector ignoredIniKeys;
   const auto loadIniFile = [&](const char* iniFile) -> bool
   {
     if (iniFile == nullptr || iniFile[0] == '\0')
@@ -8922,33 +8900,21 @@ int main(int argc, char** argv)
         else if (key == "AltSoundHardware")
           opt_altsound_hardware = DuplicateOptionalIniString(value);
       }
+      // The paths of the layouts before PPUC packages: a package's folders say
+      // where everything is, so they are named once below and not read.
+      else if (ignoredIniKeys.Note(section, key))
+      {
+      }
       else if (section == "Paths")
       {
-        if (key == "ConfigFile")
-          config_file = DuplicateIniString(value);
-        else if (key == "Rom")
-          opt_rom = DuplicateOptionalIniString(value);
-        else if (key == "Serial")
-          opt_serial = DuplicateOptionalIniString(value);
-        else if (key == "PinmamePath")
-          opt_pinmame_path = DuplicateOptionalIniString(value);
-        else if (key == "Rules")
-        {
-          opt_rules = DuplicateOptionalIniString(value);
-          opt_rules_enabled = HasOptionValue(opt_rules);
-        }
-        else if (key == "MusicFiles")
-          opt_music_files = DuplicateOptionalIniString(value);
-        else if (key == "MusicGapMs")
+        // A setting, not a path; it stays where it is so that no ppuc.ini
+        // has to change for it.
+        if (key == "MusicGapMs")
           opt_music_gap_ms = static_cast<uint32_t>(atoi(value.c_str()));
-        else if (key == "Translite")
-          opt_translite = DuplicateOptionalIniString(value);
-        else if (key == "TransliteAttract")
-          opt_translite_attract = DuplicateOptionalIniString(value);
       }
-      // Levels, not paths: MusicFiles and MusicGapMs stay where they already
-      // are because moving a key breaks the ppuc.ini files that use it, but
-      // nothing has said Volume yet.
+      // Levels, not paths: MusicGapMs stays where it already is because moving
+      // a key breaks the ppuc.ini files that use it, but nothing has said
+      // Volume yet.
       else if (section == "Audio")
       {
         if (key == "Volume")
@@ -9048,10 +9014,6 @@ int main(int argc, char** argv)
           opt_b2s_segment_smoothing = ParseIniBool(value);
         else if (key == "PluginDir")
           opt_plugin_dir = DuplicateOptionalIniString(value);
-        else if (key == "PUPFolder")
-          opt_pup_folder = DuplicateOptionalIniString(value);
-        else if (key == "AltSoundFolder")
-          opt_altsound_folder = DuplicateOptionalIniString(value);
         else if (key == "ConsoleDisplay")
           opt_console_display = ParseIniBool(value);
         else if (key == "DumpDisplay" || key == "DumpDmdTxt")
@@ -9186,19 +9148,20 @@ int main(int argc, char** argv)
   {
     return 1;
   }
+  if (!ignoredIniKeys.Empty())
+  {
+    fprintf(stderr, "%s: %s\n", opt_ini_file, ignoredIniKeys.Report().c_str());
+  }
 
   if (HasOptionValue(opt_game_folder))
   {
     const std::filesystem::path gameFolder(opt_game_folder);
-    if (!HasOptionValue(opt_music_files))
+    const std::string musicFiles = CollectMusicFilesCsv(gameFolder / "music");
+    if (!musicFiles.empty())
     {
-      const std::string musicFiles = CollectMusicFilesCsv(gameFolder / "music");
-      if (!musicFiles.empty())
-      {
-        opt_music_files = DuplicateIniString(musicFiles);
-      }
+      opt_music_files = DuplicateIniString(musicFiles);
     }
-    if (!opt_b2s && !HasOptionValue(opt_translite))
+    if (!opt_b2s)
     {
       const auto transliteOn = FindFirstExistingPath(
           gameFolder, {"translite-on", "translite"}, {".png", ".jpg", ".jpeg", ".bmp", ".webp"});
@@ -9207,7 +9170,7 @@ int main(int argc, char** argv)
         opt_translite = DuplicatePathString(*transliteOn);
       }
     }
-    if (!opt_b2s && !HasOptionValue(opt_translite_attract))
+    if (!opt_b2s)
     {
       const auto transliteOff = FindFirstExistingPath(
           gameFolder, {"translite-off", "translite-attract"}, {".png", ".jpg", ".jpeg", ".bmp", ".webp"});
@@ -9287,9 +9250,6 @@ int main(int argc, char** argv)
       case 'Y':
         opt_greeting = true;
         break;
-      case 'o':
-        opt_music_files = cag_option_get_value(&cag_context);
-        break;
       case 'q':
         opt_music_gap_ms = static_cast<uint32_t>(atoi(cag_option_get_value(&cag_context)));
         break;
@@ -9326,9 +9286,6 @@ int main(int argc, char** argv)
       case '~':
         opt_serum = true;
         break;
-      case 'A':
-        opt_pinmame_path = cag_option_get_value(&cag_context);
-        break;
       case 'T':
         opt_serum_timeout = atoi(cag_option_get_value(&cag_context));
         break;
@@ -9349,12 +9306,6 @@ int main(int argc, char** argv)
         break;
       case '^':
         opt_plugin_dir = cag_option_get_value(&cag_context);
-        break;
-      case '&':
-        opt_pup_folder = cag_option_get_value(&cag_context);
-        break;
-      case '*':
-        opt_altsound_folder = cag_option_get_value(&cag_context);
         break;
       case 'y':
         opt_rules = cag_option_get_value(&cag_context);
@@ -9480,12 +9431,6 @@ int main(int argc, char** argv)
         break;
       case '5':
         opt_number = atoi(cag_option_get_value(&cag_context));
-        break;
-      case 'D':
-        opt_translite = cag_option_get_value(&cag_context);
-        break;
-      case 'E':
-        opt_translite_attract = cag_option_get_value(&cag_context);
         break;
       case 'F':
         opt_translite_window = true;
@@ -9894,7 +9839,7 @@ int main(int argc, char** argv)
         opt_rules = DuplicatePathString(rulesFolder);
       }
     }
-    if (!HasOptionValue(opt_altsound_folder) && HasOptionValue(opt_rom))
+    if (HasOptionValue(opt_rom))
     {
       opt_altsound_folder = DuplicatePathString(MediaFolder(opt_game_folder) / "pinmame" / "altsound" / opt_rom);
     }
@@ -11076,8 +11021,8 @@ int main(int argc, char** argv)
       pPluginBus->SetSettingOverride("Serum", "SerumPath", serumAltColorPath);
       // Both plugins probe <table>/pinmame/altcolor first and find PPUC's
       // layout that way, but only because the game folder happens to be what
-      // GetTableInfo reports. Setting the path outright means --pinmame-path
-      // still works when the two differ.
+      // GetTableInfo reports. Setting the path outright keeps it right should
+      // the two ever differ.
       pPluginBus->SetSettingOverride("VNI", "VniPath", serumAltColorPath);
       // The plugin setting names the size to skip, chosen from a list -- 0
       // None, 1 32px, 2 64px -- while this option names the size to keep, which

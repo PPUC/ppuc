@@ -151,20 +151,24 @@ Dedicated command-line options override values from the game folder and INI.
 * --game path
     * path to a game folder containing `io-boards.yaml`, `ppuc.ini`, rules, PUP, and PinMAME assets,
       to a VPX table folder holding one, or to a game package (see above)
-    * preferred
-    * optional when using the legacy explicit path options
+    * the game's folders say where everything is: `io-boards.yaml`, `pinmame/`, `rules/`, `music/`,
+      `translite-on.*`/`translite-off.*`, `pup/`, `pinmame/altsound/<rom>/`; there are no options or
+      `ppuc.ini` keys for their paths
 * -c path
-    * path to IO board config file
-    * optional when `--game` is used
+    * use this IO board config file instead of the game's `io-boards.yaml`, for one run
+    * a diagnostic override, for trying a changed board mapping without touching the game
+    * optional
 * --ini-file path
     * path to a ppuc runtime ini file
     * optional
     * values from dedicated command line options override values from the ini file at runtime
 * -r rom name
-    * rom to use, overwrites *rom* setting in config file
+    * run this ROM instead of the game's `[Game] Rom`, for one run
+    * a diagnostic override, e.g. to look at another ROM's display (see `AGENTS.md`)
     * optional
 * -s serial device
-    * serial device path to use, overwrites *serialPort* setting in config file
+    * use this serial device instead of `serialPort` in `io-boards.yaml`, for one run
+    * a diagnostic override, for a bench with the boards on another port
     * optional
 * -d
     * enable debug mode, overwrites *debug* setting in config file
@@ -204,7 +208,8 @@ Dedicated command-line options override values from the game folder and INI.
     * optional
 * --rules path
     * path to one Lua rules file or a directory containing Lua rule files
-    * explicit override for the default `<game>/rules` directory
+    * loaded instead of the game's `rules/` directory, for one run: a diagnostic override, for
+      trying one rule on its own (the Time Warp cold-start test uses it)
     * optional
 * --pup
     * enable PUP media playback through the plugin host
@@ -220,12 +225,6 @@ Dedicated command-line options override values from the game folder and INI.
     * only for `--engine script`; with a ROM, PinMAME reports the hardware and the value is ignored
     * default: `none`, every command reaches the pack whole
     * optional; INI `[Game] AltSoundHardware`
-* --music-files csv
-    * comma-separated MP3 playlist for gameplay background music
-    * explicit override for the default `<game>/music` directory
-    * plays only while the game is not in attract mode
-    * ducks while PinMAME or speech audio is active
-    * optional
 * --switch-refresh-idle-ms VALUE
     * re-read all IO board switches after this many milliseconds without non-button switch updates
     * default: `15000`
@@ -275,7 +274,7 @@ The game folder should normally contain a full `ppuc.ini`. It is not a minimal
 replacement config; it is the normal runtime configuration file scoped to one
 game.
 
-The ROM can be declared in `[Game]`:
+The ROM is declared in `[Game]`:
 
 ```ini
 [Game]
@@ -509,8 +508,8 @@ A machine is fully playable from configuration alone, with no Lua at all. See
 
 Use `Runtime.Rules=true` in a game-folder INI to run Lua rules from
 `<game>/rules`. Directory loading is non-recursive, loads top-level `*.lua`
-files in filename order, and fails on the first load or runtime error. The
-legacy `--rules <path>` option is still available as an explicit override.
+files in filename order, and fails on the first load or runtime error.
+`--rules <path>` loads other rules instead, for one run.
 Rules are independent from `--pup`, and can also drive speech callouts,
 board-local PPUC effects, and host-side interceptor behavior.
 
@@ -710,9 +709,9 @@ ppuc/ppuc-pinmame --game /path/to/games/t2 -n -i
 ppuc/ppuc-menu --games-dir /path/to/games --speech --greeting
 ```
 
-`--games-dir` lists every subfolder that holds an `io-boards.yaml` (or the `[Paths] ConfigFile` of its `ppuc.ini`) and starts the chosen one as `ppuc-pinmame --game <folder>`. Each folder's `ppuc.ini` may carry a `[Menu]` section: `Title`, `Info`, `Image`, `SelectedImage` (default `translite-off.*` / `translite-on.*`), `Order`, `Hidden`, `Arguments`, and `LeftFlipperSwitch`, `RightFlipperSwitch`, `StartSwitch`.
+`--games-dir` lists every subfolder that holds an `io-boards.yaml` and starts the chosen one as `ppuc-pinmame --game <folder>`. Each folder's `ppuc.ini` may carry a `[Menu]` section: `Title`, `Info`, `Image`, `SelectedImage` (default `translite-off.*` / `translite-on.*`), `Order`, `Hidden`, `Arguments`, and `LeftFlipperSwitch`, `RightFlipperSwitch`, `StartSwitch`.
 
-The menu is steered from the playfield. It looks for the left flipper button, right flipper button and start button in the first game folder (by switch description, `emGame.startSwitch`, or the `[Menu]` switch keys), writes a configuration with just those switches and their boards to the system temp directory as `ppuc-menu-io-boards.yaml`, and reads them through libppuc: left and right flipper move, start launches. No output is configured, so nothing fires while the menu runs. The serial device is the source game's `[Paths] Serial`, overridden by `--serial`; `--no-serial` skips the boards. If the buttons cannot be resolved or the boards do not answer, the menu logs why and runs keyboard-only. Other game folders whose buttons sit on different board inputs are reported as warnings.
+The menu is steered from the playfield. It looks for the left flipper button, right flipper button and start button in the first game folder (by switch description, `emGame.startSwitch`, or the `[Menu]` switch keys), writes a configuration with just those switches and their boards to the system temp directory as `ppuc-menu-io-boards.yaml`, and reads them through libppuc: left and right flipper move, start launches. No output is configured, so nothing fires while the menu runs. The serial device is the source game's `serialPort` in `io-boards.yaml`, overridden by `--serial`; `--no-serial` skips the boards. If the buttons cannot be resolved or the boards do not answer, the menu logs why and runs keyboard-only. Other game folders whose buttons sit on different board inputs are reported as warnings.
 
 With exactly one entry the menu opens no window and does not touch the boards: it starts that game directly, so a launcher can always start `ppuc-menu`. Arguments after `--` are appended to every game folder's `ppuc-pinmame` command, e.g. `ppuc-menu --games-dir /userdata/ppuc -- --plugin-dir /usr/lib/ppuc/plugins`. On POSIX the menu execs `ppuc-pinmame`, so a supervisor sees the game's exit status. `--started-file FILE` writes the command it starts there, one argument per line, so a supervisor can start the same game again without the selector — after a firmware flash or Restart in the tools (exit status 75).
 

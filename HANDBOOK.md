@@ -104,8 +104,10 @@ backglass from `<table>.directb2s`. `<rom>` is the game's ROM name, `[Game] Rom`
 in its `ppuc.ini`: for a game that runs the original ROM that is the ROM, for a
 game of its own its own name (`ppuc_trinity_01`). The sound board an AltSound
 pack was recorded from (`altsoundHardware:` in the `.ppuc.yaml`) counts unless
-`ppuc.ini` says otherwise. A path set in `[Paths]` of `ppuc.ini` or on the
-command line still wins.
+`ppuc.ini` says otherwise. Where things are is not a setting: `ppuc.ini` names
+no paths to them. An older `ppuc.ini` that still does (`[Paths] Translite=`,
+`[Runtime] PUPFolder=`, ...) is not read for them; `ppuc-pinmame` lists those
+keys once at start as "ignored", and they can be deleted.
 
 A zip of a table folder works as well, as does a zipped game folder: give it
 to `--game` or put it in the games folder (next section). It is unpacked into a
@@ -203,8 +205,8 @@ StartSwitch=0           ; switch number of the start button; 0 finds it
 The buttons come from the first game in that order, so give the folder you
 trust most the lowest `Order`.
 
-The selector takes the serial port from that game's `[Paths] Serial`, or from
-`--serial /dev/ttyUSB0`. With `--no-serial` it does not touch the boards and is
+The selector takes the serial port from that game's `io-boards.yaml`
+(`serialPort`), or from `--serial /dev/ttyUSB0`. With `--no-serial` it does not touch the boards and is
 steered from the keyboard only. If the boards do not answer, it says so and
 carries on keyboard only rather than refusing to start.
 
@@ -239,10 +241,7 @@ Engine=pinmame          ; or `script` for a game with no ROM
 AltSoundHardware=wpcs   ; Engine=script only: see "AltSound packs" below
 
 [Paths]
-Translite=translite-on.png
-TransliteAttract=translite-off.png
-MusicFiles=...
-MusicGapMs=2000
+MusicGapMs=2000         ; silence between two songs of music/
 
 [Audio]
 Volume=100              ; master, in percent

@@ -1121,6 +1121,7 @@ if(PPUC_BUILD_TESTS)
       tests/test_led_string_walk.cpp
       tests/test_game_package.cpp
       tests/test_table_folder.cpp
+      tests/test_obsolete_ini_keys.cpp
       tests/test_menu_games.cpp
       tests/test_audio_lanes.cpp
       tests/test_audio_mixer.cpp

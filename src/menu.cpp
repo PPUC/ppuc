@@ -1426,11 +1426,11 @@ bool ConnectMenuHardware(const std::vector<MenuEntry>& entries,
   {
     ppuc->SetSwitchReplyDelayUs(source->switchReplyDelayUs);
   }
-  const std::string serial =
-      optSerial != nullptr && optSerial[0] != '\0' ? optSerial : source->serial;
-  if (!serial.empty())
+  // The serial port is the one in the source game's io-boards.yaml, which the
+  // configuration above was built from, unless --serial names another.
+  if (optSerial != nullptr && optSerial[0] != '\0')
   {
-    ppuc->SetSerial(serial.c_str());
+    ppuc->SetSerial(optSerial);
   }
 
   if (!ppuc->Connect())

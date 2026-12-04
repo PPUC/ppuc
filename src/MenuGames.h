@@ -111,8 +111,8 @@ struct GameFolder
   std::string arguments;
   int order = 0;
   ButtonOverrides buttons;
-  // [Paths] Serial and the [Runtime] keys the menu's own connection honours.
-  std::string serial;
+  // The [Runtime] keys the menu's own connection honours. The serial port is
+  // io-boards.yaml's serialPort, read with the configuration.
   std::string skipBoards;
   uint32_t switchReplyDelayUs = 0;
   // [Translite]: the backbox screen the game draws on, so the menu draws on
@@ -125,7 +125,7 @@ struct GameFolder
 };
 
 // Reads one game folder. Returns false, with pError set, for a folder that is
-// not a game: no io-boards.yaml (or [Paths] ConfigFile), or [Menu] Hidden.
+// not a game: no io-boards.yaml, or [Menu] Hidden.
 //
 // A VPX table folder (TableFolder.h) is a game too: `folder` is the table folder,
 // which is what the game is started with, and ppuc.ini, io-boards.yaml and the

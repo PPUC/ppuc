@@ -251,7 +251,18 @@ One game = one **game folder**, passed as `ppuc-pinmame --game <dir>`:
   pinmame/roms|nvram|cfg|altsound|altcolor/
 ```
 
-Precedence: CLI options > `ppuc.ini` > game-folder defaults.
+Precedence: CLI options > `ppuc.ini` > built-in defaults. Where things are is
+not a setting: the package's folders above say it, and `ppuc.ini` names no
+paths. The path keys of the layouts before PPUC packages (`[Paths]` ConfigFile,
+Rom, Serial, PinmamePath, Rules, MusicFiles, Translite, TransliteAttract,
+`[Runtime]` AltSoundFolder, PUPFolder) are reported once at start as "ignored"
+and otherwise not read (`ppuc/src/ObsoleteIniKeys.h`); config-tool-qt strips
+the same keys from a project. `[Game] Rom` names the ROM and `io-boards.yaml`'s
+`serialPort` the serial port. `--config`, `--rom`, `--serial` and `--rules`
+remain as diagnostic overrides for one run; `--pinmame-path`, `--music-files`,
+`--translite`, `--translite-attract`, `--altsound-folder` and `--pup-folder`
+are gone. `[Runtime] PluginDir` and `FirmwarePath` stay: they belong to the
+installation on the machine, not to the game.
 
 `io-boards.yaml` top-level sections (validated in `libppuc/src/PPUC.cpp`):
 `ppucVersion`, `rom`, `serialPort`, `platform`, `debug`, `boards`,

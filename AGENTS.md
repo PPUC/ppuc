@@ -182,22 +182,27 @@ since only Time Warp has a complete game folder: point `--game` at a folder whos
 `pinmame/roms` holds (or symlinks) the ROM library, and pass `--rom <name>`. The
 board mapping will be wrong for that ROM, which does not matter for display work.
 
-Note that `--pinmame-path` will **not** do this. The PinMAME plugin probes
-`<tabledir>/pinmame/roms` first and only falls back to the `PinMAMEPath` setting
-PPUC hands it, so whenever the game folder has its own `pinmame/roms` the flag is
-silently ignored. That precedence is right for VPX and wrong for an embedding
-host; it only bites when both paths exist.
+There is no `--pinmame-path` (nor `[Paths] PinmamePath`) any more: the PinMAME
+plugin probes `<tabledir>/pinmame/roms` first and only falls back to the
+`PinMAMEPath` setting PPUC hands it, so with a package's own `pinmame/roms` the
+option was silently ignored.
 
 Format with `.clang-format` before committing.
 
 ## Configuration Model
 
-One game = one game folder, passed as `--game <dir>`. `ppuc-pinmame` derives
-`io-boards.yaml`, `ppuc.ini`, `rules/*.lua`, `music/`, translite images,
-`<rom>.directb2s`, `pup/pupvideos/<rom>/`, and `pinmame/{roms,nvram,cfg,
-altsound,altcolor}` from that single path. See `README.md` for the full layout.
+One game = one PPUC package (a table folder with the game in `ppuc/<game>/`),
+passed as `--game <dir>`. `ppuc-pinmame` derives `io-boards.yaml`, `ppuc.ini`,
+`rules/*.lua`, `music/`, translite images, `<rom>.directb2s`, the PUP pack, and
+`pinmame/{roms,nvram,cfg,altsound,altcolor}` from that single path. See
+`README.md` for the full layout.
 
-Precedence: built-in defaults → INI values → dedicated CLI options.
+Precedence: built-in defaults → INI values → dedicated CLI options. Paths are
+not settings: `ppuc.ini` names none (`src/ObsoleteIniKeys.h` lists the keys of
+the older layouts, reported once at start as "ignored"; config-tool-qt's
+`model::isObsoleteIniKey` strips the same ones). Of the matching command-line
+options only `--config`, `--rom`, `--serial` and `--rules` remain, as one-run
+diagnostic overrides.
 
 The INI is consumed twice: `ppuc.cpp` parses `[Game]`, `[Paths]`, `[Backbox]`,
 `[Runtime]`, `[Speech]`, `[BenchTest]`, `[Translite]`, `[VirtualDMD]`, while the

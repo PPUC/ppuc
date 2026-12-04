@@ -423,7 +423,7 @@ fs::path ResolveInFolder(const fs::path& folder, const std::string& value)
 std::string DefaultInfo(const IniFile& ini)
 {
   const std::string engine = Lower(IniValue(ini, "Game", "Engine"));
-  const std::string rom = IniValue(ini, "Game", "Rom", IniValue(ini, "Paths", "Rom"));
+  const std::string rom = IniValue(ini, "Game", "Rom");
   if (engine == "script")
   {
     return "Lua game";
@@ -476,8 +476,7 @@ bool ReadGameFolder(const fs::path& folder, GameFolder* pGame, std::string* pErr
     return false;
   }
 
-  const std::string configFile = IniValue(ini, "Paths", "ConfigFile");
-  game.configFile = configFile.empty() ? gameFolder / "io-boards.yaml" : ResolveInFolder(gameFolder, configFile);
+  game.configFile = gameFolder / "io-boards.yaml";
   if (!IsFile(game.configFile))
   {
     if (pError != nullptr)
@@ -503,7 +502,6 @@ bool ReadGameFolder(const fs::path& folder, GameFolder* pGame, std::string* pErr
   game.buttons.rightFlipper = IniUnsigned(ini, "Menu", "RightFlipperSwitch");
   game.buttons.start = IniUnsigned(ini, "Menu", "StartSwitch");
 
-  game.serial = IniValue(ini, "Paths", "Serial");
   game.skipBoards = IniValue(ini, "Runtime", "SkipBoards");
   game.switchReplyDelayUs = IniUnsigned(ini, "Runtime", "SwitchReplyDelayUs");
   game.transliteWidth = static_cast<int>(IniUnsigned(ini, "Translite", "Width"));
