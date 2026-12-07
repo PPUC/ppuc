@@ -35,6 +35,9 @@
 --                            1 and 2 walking, 3 hit
 --   sounds = {hop, knock, splash, home, over, shot, hit_bandit}
 --   style = "notice"         the scoreboard style of the points
+--   (started with {demo = true} the game plays itself: it shoots a bandit
+--   straight above, and hops when the next row is a bank, a road lane free
+--   there for a moment or a log with room on it)
 
 local defaults = {
   size = {640, 360}, rowHeight = 30, seconds = 40, lives = 3, homePoints = 10, faster = 1.15, step = 32,
@@ -164,6 +167,39 @@ kit.video.register("crossing", defaults, function(S)
     end
   end
 
+  -- The demo: shoots a bandit straight above, and hops forward when the
+  -- next row is a bank, a road lane free there for a moment, or a log with
+  -- room on it; it waits otherwise.
+  local function free(state, row, x, seconds)
+    local def = lane(row)
+    for _, thing in ipairs(state.lanes[row]) do
+      for t = 0, seconds, 0.1 do
+        local tx = thing.x + def.speed * state.speed * t
+        if x + 14 >= tx and x - 14 <= tx + thing.w then return false end
+      end
+    end
+    return true
+  end
+  local function onLog(state, row, x)
+    for _, thing in ipairs(state.lanes[row]) do
+      if x >= thing.x + 12 and x <= thing.x + thing.w - 12 then return true end
+    end
+    return false
+  end
+  local function demoStep(state, dt)
+    state.think = (state.think or 0.6) - dt
+    if state.think > 0 or state.down or state.doneIn or state.hop > 0 then return end
+    state.think = 0.15
+    for _, b in ipairs(state.bandits) do
+      if b.downFor <= 0 and math.abs(b.x - state.x) <= 10 and state.reload <= 0 then return shoot(state) end
+    end
+    local next = state.row + 1
+    local _, kind = lane(next)
+    local go = kind == nil or (kind == "road" and free(state, next, state.x, 0.8))
+               or (kind == "river" and onLog(state, next, state.x))
+    if go then hopTo(state, next, state.x) end
+  end
+
   local function drawThing(g, thing, y)
     local t = S.things[thing.kind]
     local image = t.image or V.image(S, thing.kind)
@@ -177,9 +213,11 @@ kit.video.register("crossing", defaults, function(S)
   video.define(S.name, {
     size = S.size,
     folder = S.folder,   -- the pictures' and sounds' folder, when not the name's
+    seconds = S.seconds + (S.grace or 2),
     images = V.images(S),
 
     load = function(state, options)
+      state.demo = options.demo and true or nil
       state.score, state.crossings, state.speed, state.banditsHit = 0, 0, 1, 0
       state.reload = 0
       placeBandits(state)
@@ -194,7 +232,7 @@ kit.video.register("crossing", defaults, function(S)
     end,
 
     button = function(state, name, down)
-      if not down then return end
+      if not down or state.demo then return end
       if is("forward", name) then hopTo(state, state.row + 1, state.x)
       elseif is("left", name) then hopTo(state, state.row, state.x - S.step)
       elseif is("right", name) then hopTo(state, state.row, state.x + S.step)
@@ -202,6 +240,7 @@ kit.video.register("crossing", defaults, function(S)
     end,
 
     update = function(state, dt)
+      if state.demo then demoStep(state, dt) end
       state.left = math.max(0, state.left - dt)
       if state.left <= 0 and not state.doneIn then state.doneIn = 0.3 end
       state.hop = math.max(0, state.hop - dt)

@@ -148,6 +148,28 @@ TEST_CASE("the library's crossing: hops score rows, the far bank more, water cos
     h.Run(1500);
     CHECK(h.rules.speech == std::vector<std::string>{"finished 1"});
   }
+  SUBCASE("a demo crosses by itself")
+  {
+    // No lanes: the bottom bank, a bank, the top bank; 1 + 10 a crossing.
+    LibraryHarness h(R"LUA(
+      video.buttons{lockbar = 4}
+      local play = kit.video.crossing{name = "x", road = {}, river = {}, homePoints = 10, bandits = {count = 0}}
+      function ppuc.onSwitchChanged(n, s)
+        if n == 50 and s == 1 then
+          video.start("x", {demo = true, onEnd = function(r) ppuc.speech(r.reason .. " " .. r.score) end})
+        end
+        if n == 60 and s == 1 then video.stop() end
+      end
+    )LUA");
+    h.Press(50);
+    h.Press(4);   // ignored in a demo
+    h.Run(2000);
+    h.Press(60);
+    h.Run(20);
+    REQUIRE(h.rules.speech.size() == 1);
+    CHECK(h.rules.speech[0].rfind("stopped ", 0) == 0);
+    CHECK(std::stoi(h.rules.speech[0].substr(8)) >= 22);   // two crossings at least
+  }
   SUBCASE("bandits")
   {
     // One bandit standing above the runner's start: the trigger shoots it,
