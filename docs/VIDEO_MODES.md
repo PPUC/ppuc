@@ -254,6 +254,11 @@ Measured so far:
 | Mac (Apple silicon), window 1600x900 | opengl | 75 Hz | 75 / 75 / 75 fps, 0% late | 1.4 ms |
 | Raspberry Pi 4, 1920x1080 | to be measured | | | |
 
+Until the Pi 4 is measured, the work goes on assuming it passes: the scoreboard's renderer is the
+GPU there, and the Mac drew 2000 sprites in under 4 ms. Run the bench on the Pi before a game
+ships a video mode; if it fails, the fallbacks are fewer sprites, a smaller canvas scaled up, or
+a lower frame rate for the mode.
+
 ## Phases
 
 0. **Measure on a Pi 4** (before anything else): `ppuc-video-bench` (above), drawing 100 / 500 /
