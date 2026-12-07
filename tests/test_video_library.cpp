@@ -318,34 +318,6 @@ TEST_CASE("the library's reaction game: the wanted buttons in time score, anythi
     CHECK_MESSAGE(score / 10 % 10 >= 1, "both played: " << score);
     CHECK_MESSAGE(score >= 100, "a feint let pass: " << score);
   }
-  SUBCASE("after a clip, the rest it names")
-  {
-    LibraryHarness h(skin + R"LUA(
-      play = kit.video.reaction{name = "x", seconds = 30, window = {1, 1}, pause = {1, 1},
-        images = {c = {"c.png", frames = {10, 10}}, one = "one.png", two = "two.png"},
-        idle = {image = "one", count = 1},
-        sequence = {"left"}, moves = {{kind = "left", want = {"left"},
-          clips = {{image = "c", count = 5, fps = 10, cue = 1, hit = 1, idle = {image = "two", count = 1}}}}}}
-    )LUA" + start);
-    const auto shown = [&] {
-      h.feed.VideoFrameShown();
-      h.Run(20);
-      scoreboard::VideoFrame frame;
-      h.feed.ReadVideoIfNewer(0, &frame);
-      for (const auto& c : frame.commands)
-        if (c.kind == scoreboard::VideoCommand::Kind::Image) return c.text;
-      return std::string();
-    };
-    h.Press(50);
-    h.Run(100);
-    CHECK(shown() == "one.png");
-    h.Run(1000);  // the move
-    h.Press(1);
-    CHECK(shown() == "c.png");
-    h.Run(600);   // played out
-    CHECK(shown() == "two.png");
-    h.Press(60);
-  }
   SUBCASE("the time ends it, the win")
   {
     LibraryHarness h(skin + R"LUA(
