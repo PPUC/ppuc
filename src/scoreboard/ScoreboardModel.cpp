@@ -465,6 +465,39 @@ bool Feed::ReadIfNewer(uint64_t version, Snapshot* out) const
   return true;
 }
 
+void Feed::PublishVideo(VideoFrame frame)
+{
+  std::lock_guard<std::mutex> lock(m_mutex);
+  frame.version = ++m_videoVersion;
+  m_video = std::move(frame);
+}
+
+bool Feed::ReadVideoIfNewer(uint64_t version, VideoFrame* out) const
+{
+  std::lock_guard<std::mutex> lock(m_mutex);
+  if (m_video.version == version) return false;
+  *out = m_video;
+  return true;
+}
+
+bool Feed::VideoActive() const
+{
+  std::lock_guard<std::mutex> lock(m_mutex);
+  return m_video.active;
+}
+
+void Feed::VideoFrameShown()
+{
+  std::lock_guard<std::mutex> lock(m_mutex);
+  ++m_videoShown;
+}
+
+uint64_t Feed::VideoFramesShown() const
+{
+  std::lock_guard<std::mutex> lock(m_mutex);
+  return m_videoShown;
+}
+
 uint64_t Feed::Version() const
 {
   std::lock_guard<std::mutex> lock(m_mutex);

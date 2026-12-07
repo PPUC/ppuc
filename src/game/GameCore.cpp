@@ -632,20 +632,29 @@ void GameCore::InhibitFlippers()
   // Flippers: assert the host-owned inhibit switch. The boards see it on the
   // bus and stop honouring fast-flip inputs locally, which is the only way to
   // drop a flipper the player is holding.
-  if (m_config.tilt.inhibitSwitch != 0 && !m_tiltInhibitAsserted)
-  {
-    Act({GameActionType::SetTiltInhibit, m_config.tilt.inhibitSwitch, 1, 0});
-    m_tiltInhibitAsserted = true;
-  }
+  m_tiltInhibitAsserted = true;
+  ApplyFlipperInhibit();
 }
 
 void GameCore::ClearTilt()
 {
-  if (m_tiltInhibitAsserted && m_config.tilt.inhibitSwitch != 0)
-  {
-    Act({GameActionType::SetTiltInhibit, m_config.tilt.inhibitSwitch, 0, 0});
-  }
   m_tiltInhibitAsserted = false;
+  ApplyFlipperInhibit();
+}
+
+void GameCore::HoldFlippers(bool held)
+{
+  m_flippersHeld = held;
+  ApplyFlipperInhibit();
+}
+
+void GameCore::ApplyFlipperInhibit()
+{
+  if (m_config.tilt.inhibitSwitch == 0) return;
+  const bool want = m_tiltInhibitAsserted || m_flippersHeld;
+  if (want == m_inhibitSent) return;
+  Act({GameActionType::SetTiltInhibit, m_config.tilt.inhibitSwitch, static_cast<uint8_t>(want ? 1 : 0), 0});
+  m_inhibitSent = want;
 }
 
 bool GameCore::ScoringAllowed() const

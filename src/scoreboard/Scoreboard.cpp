@@ -538,7 +538,113 @@ bool Board::MakeLogo(int pixelSize, std::string* pError)
   return m_logo != nullptr;
 }
 
-void Board::Draw(int w, int h, const Snapshot& snapshot, bool fillWindow, uint64_t nowMs)
+static void SetDrawColor(SDL_Renderer* renderer, uint32_t rgba)
+{
+  SDL_SetRenderDrawColor(renderer, static_cast<Uint8>(rgba >> 24), static_cast<Uint8>(rgba >> 16),
+                         static_cast<Uint8>(rgba >> 8), static_cast<Uint8>(rgba));
+}
+
+void Board::DrawVideo(const VideoFrame& video, const SDL_FRect& area)
+{
+  if (video.width <= 0 || video.height <= 0 || area.w <= 0 || area.h <= 0) return;
+  // The canvas keeps its shape, in the middle of the area; what is beside it
+  // is black.
+  const float scale = std::min(area.w / static_cast<float>(video.width), area.h / static_cast<float>(video.height));
+  const float ox = area.x + (area.w - video.width * scale) / 2.0f;
+  const float oy = area.y + (area.h - video.height * scale) / 2.0f;
+  Uint8 r = 0, g = 0, b = 0, a = 0;
+  SDL_GetRenderDrawColor(m_renderer, &r, &g, &b, &a);
+  SDL_BlendMode blend = SDL_BLENDMODE_NONE;
+  SDL_GetRenderDrawBlendMode(m_renderer, &blend);
+  SDL_SetRenderDrawBlendMode(m_renderer, SDL_BLENDMODE_BLEND);
+  SDL_SetRenderDrawColor(m_renderer, 0, 0, 0, 255);
+  SDL_RenderFillRect(m_renderer, &area);
+  const SDL_Rect clip{static_cast<int>(std::floor(ox)), static_cast<int>(std::floor(oy)),
+                      static_cast<int>(std::ceil(video.width * scale)), static_cast<int>(std::ceil(video.height * scale))};
+  SDL_SetRenderClipRect(m_renderer, &clip);
+  const auto X = [&](float x) { return ox + x * scale; };
+  const auto Y = [&](float y) { return oy + y * scale; };
+  for (const VideoCommand& c : video.commands)
+  {
+    switch (c.kind)
+    {
+      case VideoCommand::Kind::Clear:
+      {
+        SetDrawColor(m_renderer, c.rgba);
+        const SDL_FRect all{X(0), Y(0), video.width * scale, video.height * scale};
+        SDL_RenderFillRect(m_renderer, &all);
+        break;
+      }
+      case VideoCommand::Kind::Rect:
+      case VideoCommand::Kind::Fill:
+      {
+        SetDrawColor(m_renderer, c.rgba);
+        const SDL_FRect rect{X(c.x), Y(c.y), c.w * scale, c.h * scale};
+        if (c.kind == VideoCommand::Kind::Fill)
+          SDL_RenderFillRect(m_renderer, &rect);
+        else
+          SDL_RenderRect(m_renderer, &rect);
+        break;
+      }
+      case VideoCommand::Kind::Line:
+        SetDrawColor(m_renderer, c.rgba);
+        SDL_RenderLine(m_renderer, X(c.x), Y(c.y), X(c.w), Y(c.h));
+        break;
+      case VideoCommand::Kind::Circle:
+      case VideoCommand::Kind::FilledCircle:
+      {
+        // Enough sides to look round at its size on the screen.
+        const float radius = c.w * scale;
+        const int sides = std::clamp(static_cast<int>(radius * 0.8f), 12, 96);
+        const float cx = X(c.x), cy = Y(c.y);
+        if (c.kind == VideoCommand::Kind::Circle)
+        {
+          SetDrawColor(m_renderer, c.rgba);
+          std::vector<SDL_FPoint> points(static_cast<size_t>(sides) + 1);
+          for (int i = 0; i <= sides; ++i)
+          {
+            const float t = 6.2831853f * static_cast<float>(i) / static_cast<float>(sides);
+            points[static_cast<size_t>(i)] = {cx + std::cos(t) * radius, cy + std::sin(t) * radius};
+          }
+          SDL_RenderLines(m_renderer, points.data(), static_cast<int>(points.size()));
+        }
+        else
+        {
+          const SDL_FColor color{static_cast<float>((c.rgba >> 24) & 0xff) / 255.0f,
+                                 static_cast<float>((c.rgba >> 16) & 0xff) / 255.0f,
+                                 static_cast<float>((c.rgba >> 8) & 0xff) / 255.0f,
+                                 static_cast<float>(c.rgba & 0xff) / 255.0f};
+          std::vector<SDL_Vertex> vertices(static_cast<size_t>(sides) + 1);
+          std::vector<int> indices;
+          indices.reserve(static_cast<size_t>(sides) * 3);
+          vertices[0] = {{cx, cy}, color, {0, 0}};
+          for (int i = 0; i < sides; ++i)
+          {
+            const float t = 6.2831853f * static_cast<float>(i) / static_cast<float>(sides);
+            vertices[static_cast<size_t>(i) + 1] = {{cx + std::cos(t) * radius, cy + std::sin(t) * radius}, color, {0, 0}};
+            indices.push_back(0);
+            indices.push_back(i + 1);
+            indices.push_back(i + 1 < sides ? i + 2 : 1);
+          }
+          SDL_RenderGeometry(m_renderer, nullptr, vertices.data(), static_cast<int>(vertices.size()), indices.data(),
+                             static_cast<int>(indices.size()));
+        }
+        break;
+      }
+      case VideoCommand::Kind::Text:
+      {
+        const int px = std::max(4, static_cast<int>(std::lround(c.size * scale)));
+        DrawText(c.text, c.style, px, X(c.x), Y(c.y), c.align);
+        break;
+      }
+    }
+  }
+  SDL_SetRenderClipRect(m_renderer, nullptr);
+  SDL_SetRenderDrawBlendMode(m_renderer, blend);
+  SDL_SetRenderDrawColor(m_renderer, r, g, b, a);
+}
+
+void Board::Draw(int w, int h, const Snapshot& snapshot, bool fillWindow, uint64_t nowMs, const VideoFrame* video)
 {
   ++m_drawCount;
   if (m_renderer == nullptr || w <= 0 || h <= 0) return;
@@ -555,7 +661,7 @@ void Board::Draw(int w, int h, const Snapshot& snapshot, bool fillWindow, uint64
   const int by = (h - bh) / 2;
   if (bw == w && bh == h)
   {
-    DrawBoard(w, h, snapshot, fillWindow, nowMs);
+    DrawBoard(w, h, snapshot, fillWindow, nowMs, video);
     return;
   }
   Uint8 r = 0, g = 0, b = 0, a = 0;
@@ -575,11 +681,12 @@ void Board::Draw(int w, int h, const Snapshot& snapshot, bool fillWindow, uint64
   // sets is relative to this viewport too.
   const SDL_Rect viewport{bx, by, bw, bh};
   SDL_SetRenderViewport(m_renderer, &viewport);
-  DrawBoard(bw, bh, snapshot, fillWindow, nowMs);
+  DrawBoard(bw, bh, snapshot, fillWindow, nowMs, video);
   SDL_SetRenderViewport(m_renderer, nullptr);
 }
 
-void Board::DrawBoard(int w, int h, const Snapshot& snapshot, bool fillWindow, uint64_t nowMs)
+void Board::DrawBoard(int w, int h, const Snapshot& snapshot, bool fillWindow, uint64_t nowMs,
+                      const VideoFrame* video)
 {
   m_clampTextAlpha = m_softwareRenderer && !fillWindow;
   if (w != m_outputW || h != m_outputH)
@@ -628,11 +735,14 @@ void Board::DrawBoard(int w, int h, const Snapshot& snapshot, bool fillWindow, u
   const float sx = static_cast<float>(w) / static_cast<float>(m_layout.width);
   const float sy = static_cast<float>(h) / static_cast<float>(m_layout.height);
 
-  if (fillWindow && m_idle)
+  const bool videoInWindow = video != nullptr && video->active && !video->board;
+  const SDL_FRect window{m_layout.windowX * sx, m_layout.windowY * sy, m_layout.windowW * sx, m_layout.windowH * sy};
+  if (fillWindow && m_idle && !videoInWindow)
   {
-    const SDL_FRect window{m_layout.windowX * sx, m_layout.windowY * sy, m_layout.windowW * sx, m_layout.windowH * sy};
     SDL_RenderTexture(m_renderer, m_idle, nullptr, &window);
   }
+  // A video mode plays where the scene video would, under the frame.
+  if (videoInWindow) DrawVideo(*video, window);
   if (m_frame) SDL_RenderTexture(m_renderer, m_frame, nullptr, nullptr);
 
   const int featured = FeaturedPlayer(snapshot);
@@ -706,6 +816,12 @@ void Board::DrawBoard(int w, int h, const Snapshot& snapshot, bool fillWindow, u
     }
     DrawCallout(it->second, snapshot, sx, sy, nowMs);
     ++it;
+  }
+
+  // A video mode that takes the whole board covers it, all but the brand.
+  if (video != nullptr && video->active && video->board)
+  {
+    DrawVideo(*video, SDL_FRect{0, 0, static_cast<float>(w), static_cast<float>(h)});
   }
 
   // The brand last, so nothing can cover it.

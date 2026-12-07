@@ -291,6 +291,43 @@ struct Snapshot
   uint64_t version = 0;
 };
 
+// A video mode's frame (docs/VIDEO_MODES.md): what its draw() recorded, in the
+// coordinates of its own canvas, which the board scales into its window (or
+// over the whole board). Texts take their look from a style of the layout.
+struct VideoCommand
+{
+  enum class Kind : uint8_t
+  {
+    Clear,         // the whole canvas
+    Rect,          // an outline: x, y, w, h
+    Fill,          // a filled rectangle: x, y, w, h
+    Line,          // from x, y to w, h
+    Circle,        // an outline around x, y with radius w
+    FilledCircle,  // a filled one
+    Text           // `text` at x, y (its top), `size` high, in `style`
+  };
+  Kind kind = Kind::Clear;
+  float x = 0, y = 0, w = 0, h = 0;
+  uint32_t rgba = 0xffffffffu;
+  float size = 0;
+  Align align = Align::Left;
+  std::string text;
+  std::string style;
+};
+
+struct VideoFrame
+{
+  // A mode runs: the frame is shown instead of what plays in the window.
+  bool active = false;
+  // Over the whole board instead of in its window.
+  bool board = false;
+  int width = 640;
+  int height = 360;
+  std::vector<VideoCommand> commands;
+  // Changes with every frame published.
+  uint64_t version = 0;
+};
+
 // From the machine thread to the drawing thread. The machine side never waits
 // for the drawing: it takes the lock for a copy of a few numbers, and only when
 // they changed.
@@ -318,6 +355,16 @@ class Feed
   bool ReadIfNewer(uint64_t version, Snapshot* out) const;
   uint64_t Version() const;
 
+  // Video modes. Machine thread: a frame, replacing the one before (an
+  // inactive one when the mode ended). Drawing thread: the newest frame when
+  // it is newer than `version`, and that it showed one, which the machine
+  // side waits for before it draws the next.
+  void PublishVideo(VideoFrame frame);
+  bool ReadVideoIfNewer(uint64_t version, VideoFrame* out) const;
+  bool VideoActive() const;
+  void VideoFrameShown();
+  uint64_t VideoFramesShown() const;
+
   // Told about every value the rules change and every callout, as timeline
   // changes ("value.mode", "Car Chase"; "callout", "text=..."), on the thread
   // that made them. Set before the rules run, for --scoreboard-record.
@@ -335,6 +382,9 @@ class Feed
   // Bounded: a rule calling out every switch of a frantic multiball must
   // not grow a queue nobody shows.
   std::vector<Callout> m_callouts;
+  VideoFrame m_video;
+  uint64_t m_videoVersion = 0;
+  uint64_t m_videoShown = 0;
 };
 
 // A recorded game, as ppuc-pinmame --scoreboard-record writes it and

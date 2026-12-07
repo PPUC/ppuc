@@ -106,6 +106,12 @@ class GameCore
   // again on a tilt, when a ball ends, when the game ends and in attract, so a
   // mode that outlives its ball switches it off again on the next.
   bool SetFastFlip(int coil, bool enabled);
+  // Holds the flippers off with the tilt's inhibit switch (tilt.inhibitSwitch),
+  // while a video mode plays with the flipper buttons (docs/VIDEO_MODES.md);
+  // independent of a tilt, which holds them as well. Nothing without an
+  // inhibit switch.
+  void HoldFlippers(bool held);
+  bool FlippersHeld() const { return m_flippersHeld; }
   bool IsFastFlipEnabled(int coil) const { return m_fastFlipOff.count(coil) == 0; }
   void AwardExtraBall(uint8_t player = 0);
   void AddCredits(int delta);
@@ -172,6 +178,8 @@ class GameCore
   void ApplyTilt(bool slam);
   void InhibitFlippers();
   void ClearTilt();
+  // Sends the inhibit switch when the tilt or a hold wants it otherwise.
+  void ApplyFlipperInhibit();
   void RestoreFastFlips();
   void AdvancePlayer();
   uint8_t BallsOut() const;
@@ -211,6 +219,9 @@ class GameCore
 
   uint8_t m_kickAttempts = 0;
   bool m_tiltInhibitAsserted = false;
+  bool m_flippersHeld = false;
+  // What the inhibit switch was last set to.
+  bool m_inhibitSent = false;
   std::set<int> m_fastFlipOff;
   bool m_bonusDone = false;
   bool m_startHandledThisTick = false;

@@ -120,6 +120,8 @@ void ScoreboardPainter::ThreadMain(scoreboard::Layout layout, std::string folder
     {
       scoreboard::Snapshot snapshot;
       snapshot.version = UINT64_MAX;  // differs from any feed: the first pass draws
+      // A running video mode's newest frame (docs/VIDEO_MODES.md).
+      scoreboard::VideoFrame video;
       std::vector<scoreboard::Callout> callouts;
       std::vector<uint8_t> back;
       bool first = true;
@@ -144,6 +146,7 @@ void ScoreboardPainter::ThreadMain(scoreboard::Layout layout, std::string folder
       {
         const uint64_t nowMs = SteadyMs();
         const bool changed = feed->ReadIfNewer(snapshot.version, &snapshot);
+        const bool videoChanged = feed->ReadVideoIfNewer(video.version, &video);
         const bool newCallouts = feed->HasCallouts();
         const bool toolsChanged = tools != nullptr && tools->ReadIfNewer(&toolsVersion, &toolsOpen, &toolsPage);
         const tools::Notice shownNotice = notice != nullptr ? notice->At(nowMs) : tools::Notice();
@@ -159,8 +162,8 @@ void ScoreboardPainter::ThreadMain(scoreboard::Layout layout, std::string folder
         // Nothing else on the board moves: a picture that did not change is
         // one VPX already has.
         const bool fill = m_fillWindow.load(std::memory_order_acquire);
-        if (changed || newCallouts || toolsChanged || noticeChanged || board.Animating(nowMs) || first ||
-            fill != drawnFill)
+        if (changed || videoChanged || newCallouts || toolsChanged || noticeChanged || board.Animating(nowMs) ||
+            first || fill != drawnFill)
         {
           drawnFill = fill;
           drawnNotice = shownNotice;
@@ -173,7 +176,7 @@ void ScoreboardPainter::ThreadMain(scoreboard::Layout layout, std::string folder
           // Transparent where nothing is drawn, when videos show through.
           SDL_SetRenderDrawColor(renderer, 0, 0, 0, fill ? 255 : 0);
           SDL_RenderClear(renderer);
-          board.Draw(w, h, snapshot, fill, nowMs);
+          board.Draw(w, h, snapshot, fill, nowMs, video.active ? &video : nullptr);
           if (shownNotice.kind != tools::Notice::Kind::None)
           {
             const scoreboard::Layout::Translation* translation = scoreboard::TranslationFor(layout, snapshot);
@@ -204,6 +207,11 @@ void ScoreboardPainter::ThreadMain(scoreboard::Layout layout, std::string folder
             std::lock_guard<std::mutex> lock(m_frameMutex);
             back.swap(m_ready);
             m_hasNewFrame = true;
+          }
+          if (video.active)
+          {
+            // The mode draws its next frame once this one is VPX's.
+            feed->VideoFrameShown();
           }
           const uint64_t us = static_cast<uint64_t>(
               std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now() - started)

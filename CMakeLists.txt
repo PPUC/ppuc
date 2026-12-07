@@ -378,6 +378,7 @@ add_executable(ppuc-pinmame
    src/Uf2Image.cpp
    src/LuaGameApi.cpp
    src/LuaRulesEngine.cpp
+   src/LuaVideoApi.cpp
    src/AltSoundCommand.cpp
    src/MediaPluginHost.cpp
    src/PluginDir.cpp
@@ -885,6 +886,7 @@ if(PPUC_BUILD_VPX_PLUGIN)
       src/SwitchReport.cpp
       src/LuaGameApi.cpp
       src/LuaRulesEngine.cpp
+      src/LuaVideoApi.cpp
       src/ScriptEngine.cpp
       src/scoreboard/ScoreboardModel.cpp
       src/dmd/DmdCanvas.cpp
@@ -1087,6 +1089,7 @@ if(PPUC_BUILD_TESTS)
       src/AudioMixer.cpp
       src/LuaGameApi.cpp
       src/LuaRulesEngine.cpp
+      src/LuaVideoApi.cpp
       src/AltSoundCommand.cpp
       src/PinmameNvramTracking.cpp
       src/DmdSourceSelect.cpp
@@ -1134,6 +1137,7 @@ if(PPUC_BUILD_TESTS)
       tests/test_lua_game_api.cpp
       tests/test_flash_multiball.cpp
       tests/test_lua_rules_engine.cpp
+      tests/test_video_modes.cpp
       tests/test_altsound_command.cpp
       tests/test_thread_handoff.cpp
       tests/test_machine_state.cpp

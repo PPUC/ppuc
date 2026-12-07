@@ -161,6 +161,14 @@ class LuaRulesEngine
   bool HasFatalError() const;
   const std::string& GetFatalError() const;
 
+  // Video modes (docs/VIDEO_MODES.md, LuaVideoApi.cpp): whether one runs. Its
+  // frames go to the scoreboard feed; without a feed a mode does not start.
+  bool VideoActive() const;
+  // Where the video modes' messages go (a mode that failed or ran late); stdout
+  // without one.
+  using LogCallback = std::function<void(const std::string& message)>;
+  void SetLogCallback(LogCallback callback);
+
  private:
   enum class EventType
   {
@@ -208,6 +216,24 @@ class LuaRulesEngine
 
   bool InitializeLua(std::string& error);
   void RegisterApi();
+  // Video modes (LuaVideoApi.cpp).
+  struct VideoState;
+  void RegisterVideoApi();
+  void ResetVideo();
+  void UpdateVideo(uint64_t nowMs);
+  // A button of the running mode: taken from the rules. True when taken.
+  bool VideoTakesSwitch(int number, uint8_t state);
+  // Ends the running mode for a reason the game gives (tilt, a ball ended).
+  void EndVideoFor(const char* reason);
+  // Calls a function of the video runtime's internal table; false when it
+  // raised an error, which `error` then holds.
+  bool CallVideo(const char* name, int nargs, std::string* error);
+  // The mode's own errors end it with reason "error"; onEnd's are the rules'.
+  void SettleVideo(const std::string& error = {});
+  void PublishVideoFrame(bool active);
+  void VideoLog(const std::string& message);
+  static int LuaVideoNative(lua_State* L);
+  static int LuaVideoGraphics(lua_State* L);
   void ClearRegisteredHandlers();
   void ClearScheduledCallbacks();
   void ClearPpucHandlers();
@@ -299,6 +325,8 @@ class LuaRulesEngine
   MachineMemory* m_pMemory = nullptr;
   SwitchReport* m_pSwitchReport = nullptr;
   scoreboard::Feed* m_pScoreboardFeed = nullptr;
+  std::unique_ptr<VideoState> m_video;
+  LogCallback m_logCallback;
   mutable std::mutex m_identityMutex;
   GameIdentity m_identity;
   // What the rules defined when there is no store, so ppuc.adjustment still

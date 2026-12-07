@@ -6260,6 +6260,8 @@ static void DrawSongPickerInto(SDL_Renderer* renderer, int w, int h)
 // the renderer that made them.
 static scoreboard::Board g_scoreboardBoard;
 static scoreboard::Snapshot g_scoreboardSnapshot;
+// A running video mode's newest frame (docs/VIDEO_MODES.md).
+static scoreboard::VideoFrame g_scoreboardVideo;
 static bool g_scoreboardFailed = false;
 static uint64_t g_scoreboardShownVersion = UINT64_MAX;
 static uint64_t g_scoreboardShownMs = 0;
@@ -6302,7 +6304,14 @@ static bool DrawScoreboardInto(SDL_Renderer* renderer, int w, int h, bool fillWi
     {
         g_scoreboardBoard.StartCallout(callout, nowMs);
     }
-    g_scoreboardBoard.Draw(w, h, g_scoreboardSnapshot, fillWindow, nowMs);
+    g_scoreboardFeed.ReadVideoIfNewer(g_scoreboardVideo.version, &g_scoreboardVideo);
+    g_scoreboardBoard.Draw(w, h, g_scoreboardSnapshot, fillWindow, nowMs,
+                           g_scoreboardVideo.active ? &g_scoreboardVideo : nullptr);
+    if (g_scoreboardVideo.active)
+    {
+      // The mode draws its next frame once this one was shown.
+      g_scoreboardFeed.VideoFrameShown();
+    }
     // A screen of another shape than the board (a 21:9 monitor) puts the scene
     // window elsewhere in PUP's terms, so the pack's CustomPos must say so.
     static int reportedW = 0, reportedH = 0;

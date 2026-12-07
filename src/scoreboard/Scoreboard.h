@@ -12,6 +12,7 @@
 #include "ScoreboardModel.h"
 
 struct SDL_Renderer;
+struct SDL_FRect;
 struct SDL_Texture;
 struct TTF_Font;
 
@@ -54,7 +55,10 @@ class Board
   // video plays behind the frame.
   // `nowMs` moves the callout; any clock, as long as it is the one
   // StartCallout was given.
-  void Draw(int w, int h, const Snapshot& snapshot, bool fillWindow, uint64_t nowMs);
+  // `video`: a running video mode's frame, drawn in the window under the
+  // frame picture (or over the whole board, the brand still on top).
+  void Draw(int w, int h, const Snapshot& snapshot, bool fillWindow, uint64_t nowMs,
+            const VideoFrame* video = nullptr);
 
   // Shows a callout from `nowMs` on, unless one of higher priority is still
   // showing in the same spot.
@@ -108,7 +112,9 @@ class Board
   bool MakeLogo(int pixelSize, std::string* pError);
   int PixelSize(int layoutSize) const;
   // Draw() inside the board's own rectangle, w x h of the layout's shape.
-  void DrawBoard(int w, int h, const Snapshot& snapshot, bool fillWindow, uint64_t nowMs);
+  void DrawBoard(int w, int h, const Snapshot& snapshot, bool fillWindow, uint64_t nowMs, const VideoFrame* video);
+  // A video mode's frame scaled into `area` keeping its shape, clipped to it.
+  void DrawVideo(const VideoFrame& video, const SDL_FRect& area);
 
   Layout m_layout;
   std::string m_folder;

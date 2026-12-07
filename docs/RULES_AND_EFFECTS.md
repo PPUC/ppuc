@@ -257,6 +257,22 @@ Both only hand over; the drawing is done elsewhere, at most once per frame.
 Without a scoreboard the calls do nothing, so the same rules run on a machine
 without one.
 
+## Video Modes
+
+Small games on the backbox screen, played with the buttons while the ball is
+held, that score for the game: `docs/VIDEO_MODES.md` has the concept and the
+whole API. In short:
+
+```lua
+video.buttons{left = 114, right = 112, launch = 3}   -- which switch is which button
+video.define("gallery", {size = {640, 360}, load = ..., button = ..., update = ..., draw = ...})
+video.start("gallery", {seconds = 20, onEnd = function(result) ... end})  -- false: no screen, or one runs
+video.finish(score)   video.stop()   video.active()   video.held("left")   video.available()
+```
+
+While a mode runs its buttons go to it, not to `onSwitchChanged`, and a
+ROM-less game holds the flippers off with the tilt's inhibit switch.
+
 ## Playing Sounds
 
 `ppuc.playSound(file)` plays an audio file once, mixed over the game's own

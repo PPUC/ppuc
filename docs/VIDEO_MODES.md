@@ -1,6 +1,11 @@
 # Video modes - concept
 
-Status: concept, nothing built yet. Written 2026-12-07.
+Status: phase 1 built (2026-12-07): the `video` API with shapes and texts,
+the clock, the frames on the scoreboard (in ppuc-pinmame and in Visual
+Pinball X), the buttons, the flippers held and every way a mode ends; the
+first mode is Trinity's Shooting Gallery. Pictures, sounds and the tools
+are still to come (Phases). [As built](#as-built-phase-1) lists where phase 1
+differs from the concept below.
 
 A *video mode* is a small game that runs on the backbox screen while the ball is held: the
 player plays it with the flipper buttons, the launch button and a lockbar button, and it ends
@@ -258,6 +263,44 @@ Until the Pi 4 is measured, the work goes on assuming it passes: the scoreboard'
 GPU there, and the Mac drew 2000 sprites in under 4 ms. Run the bench on the Pi before a game
 ships a video mode; if it fails, the fallbacks are fewer sprites, a smaller canvas scaled up, or
 a lower frame rate for the mode.
+
+## As built (phase 1)
+
+Code: `src/LuaVideoApi.cpp` (the `video` table, its clock, `g`, the
+buttons), `scoreboard::VideoFrame` and the feed's video calls
+(`src/scoreboard/ScoreboardModel.h`), `Board::DrawVideo`
+(`src/scoreboard/Scoreboard.cpp`), `GameCore::HoldFlippers`. Tests:
+`tests/test_video_modes.cpp`.
+
+- **Buttons** are named by the rules for now, `video.buttons{left = 114,
+  right = 112, launch = 3, trigger = 11}`, any names; the roles in the game's
+  settings come with the lockbar button (phase 3).
+- **`video.available()`**: a mode needs the scoreboard's feed (a game with a
+  `scoreboard.yaml`); without one `video.start` returns false and the rule
+  goes without.
+- **`video.start`** returns true when the mode runs; `onEnd(result)` is
+  called later, never inside `video.start`, with `result.mode`,
+  `result.reason` (`finished`, `timeout`, `stopped`, `tilt`, `error`),
+  `result.score` (what `video.finish` gave, else `state.score`; 0 at a tilt
+  or an error) and `result.error`. The time limit is `options.seconds`, else
+  the mode's `seconds`, else 60.
+- **Ends**: a tilt (`onTilt`, `onSlamTilt`) ends a mode without points; the
+  ball or the game ending (`onBallEnd`, `onGameEnd`) and `video.stop()` with
+  them. A mode's own error is logged and ends it (`error`); an error in
+  `onEnd` is the rules' and stops them, as any handler's.
+- **The flippers** are held off through `GameCore::HoldFlippers`, which sets
+  the tilt's inhibit switch (`tilt.inhibitSwitch`) apart from a tilt. A ROM
+  game's flippers are not held yet.
+- **The scene video** is covered, not paused: the mode's canvas is drawn
+  over the window. Pausing it and its sound comes with phase 2.
+- **`g`**: `clear`, `rect`, `fill`, `line`, `circle(x, y, r, color, filled)`,
+  `text(text, x, y, {size, style, align})`, `push`, `pop`, `translate`,
+  `scale`. A text's colour is its style's (the layout's `styles`); lines are
+  one pixel wide (draw thick ones as thin `fill`s). At most 20,000 drawings
+  a frame.
+- **The clock**: `update` in steps of 1/120 s on the thread that runs the
+  rules, at most 8 at once; `draw` once the screen has shown the last frame.
+  A call of both over 4 ms is logged, at most every 5 s.
 
 ## Phases
 

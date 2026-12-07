@@ -5,6 +5,7 @@
 #include "Adjustments.h"
 #include "LuaApiSupport.h"
 #include "LuaGameApi.h"
+#include "LuaVideoState.h"
 #include "MachineState.h"
 #include "SwitchReport.h"
 
@@ -262,6 +263,9 @@ void LuaRulesEngine::RegisterApi()
   RegisterLuaDmdApi(m_lua, m_pDmdCanvas);
 
   lua_setglobal(m_lua, "ppuc");
+
+  // `video`, a global of its own (docs/VIDEO_MODES.md).
+  RegisterVideoApi();
 }
 
 bool LuaRulesEngine::LoadScript(const char* path, std::string& error)
@@ -276,6 +280,9 @@ bool LuaRulesEngine::LoadScripts(const std::vector<std::string>& paths, std::str
   m_fatalErrorMessage.clear();
   ClearRegisteredHandlers();
   ClearScheduledCallbacks();
+  // A mode of the scripts before ends with them: the flippers back, the
+  // window free.
+  ResetVideo();
 
   if (!InitializeLua(error))
   {
@@ -431,6 +438,16 @@ void LuaRulesEngine::CallGameHandler(const char* name, std::vector<LuaArg> args)
   // The current-event helpers (ppuc.switchGroupClosing and friends) only mean
   // something during a switch dispatch; a game event is not one.
   m_currentEvent = CurrentEvent{};
+  // A video mode ends with the ball it was played on: without points at a
+  // tilt, with what it scored when the ball or the game ends anyway.
+  if (std::strcmp(name, "onTilt") == 0 || std::strcmp(name, "onSlamTilt") == 0)
+  {
+    EndVideoFor("tilt");
+  }
+  else if (std::strcmp(name, "onBallEnd") == 0 || std::strcmp(name, "onGameEnd") == 0)
+  {
+    EndVideoFor("stopped");
+  }
   CallHandler(name, std::move(args));
 }
 
@@ -564,6 +581,11 @@ void LuaRulesEngine::Update()
   {
     return;
   }
+  UpdateVideo(nowMs);
+  if (m_fatalError)
+  {
+    return;
+  }
   CallHandler("onRulesUpdate");
 }
 
@@ -571,6 +593,12 @@ LuaRulesEngine::SwitchProcessResult LuaRulesEngine::ProcessSwitchState(int numbe
 {
   std::lock_guard<std::recursive_mutex> lock(m_mutex);
   SwitchProcessResult result;
+  // A running video mode's buttons are its, not the rules'.
+  if (VideoTakesSwitch(number, state))
+  {
+    result.forwardToCpu = false;
+    return result;
+  }
   const uint8_t normalized = state == 0 ? 0 : 1;
   const uint8_t old = GetState(m_switchStates, number);
   m_switchStates[number] = normalized;
