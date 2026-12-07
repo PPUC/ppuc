@@ -23,6 +23,8 @@
 --   sounds = {shot, empty, hit_<kind>}
 --   controls = {left = {"left"}, right = {"right"}, fire = {"launch"}}
 --   style = "notice"          the scoreboard style of the points
+--   (started with {demo = true} the game plays itself: it swings the sight
+--   after a target, a hat first, and fires when the swaying sight is on it)
 
 local defaults = {
   size = {640, 360}, seconds = 20, shots = 6,
@@ -83,12 +85,63 @@ kit.video.register("gallery", defaults, function(S)
     g.circle(x, y - kind.height / 2, kind.radius, color, true)
   end
 
+  local function fire(state)
+    if state.shots <= 0 then V.sound(S, "empty"); return end
+    state.shots = state.shots - 1
+    state.fired = 0
+    local sy = state.y or H / 2
+    local hit
+    for i, t in ipairs(state.targets) do
+      if (t.x - state.x) ^ 2 + (t.y - sy) ^ 2 <= (t.r + 4) ^ 2 then
+        hit = t
+        state.score = state.score + t.kind.points
+        state.bursts[#state.bursts + 1] = {x = t.x, y = S.shelves[t.shelf], kind = t.kind, age = 0, vx = t.vx}
+        state.targets[i] = spawn(t.shelf, t.vx > 0 and -30 or W + 30)
+        break
+      end
+    end
+    V.sound(S, hit and ("hit_" .. hit.kind.kind) or "shot")
+    if state.shots == 0 then state.doneIn = 0.8 end
+  end
+
+  -- The demo: picks a target on the canvas (a hat first, worth more, else
+  -- the nearest), swings the sight after it and fires when the swaying
+  -- sight is on it; a moment between shots.
+  local function demoStep(state, dt)
+    state.wait = math.max(0, (state.wait or 1.0) - dt)
+    if state.doneIn or state.shots <= 0 then state.steer = 0 return end
+    local t = state.target
+    local still = false
+    for _, c in ipairs(state.targets) do still = still or c == t end
+    if not still or t.x < 30 or t.x > W - 30 then
+      t = nil
+      for _, c in ipairs(state.targets) do
+        if c.x > 60 and c.x < W - 60 then
+          local better = not t or (c.kind.points > t.kind.points) or
+                         (c.kind.points == t.kind.points and math.abs(c.x - state.x) < math.abs(t.x - state.x))
+          if better then t = c end
+        end
+      end
+      state.target = t
+    end
+    if not t then state.steer = 0 return end
+    local dx = t.x - state.x
+    state.steer = math.abs(dx) < 2 and 0 or (dx > 0 and 1 or -1)
+    local sy = state.y or H / 2
+    if state.wait <= 0 and (t.x - state.x) ^ 2 + (t.y - sy) ^ 2 <= (t.r + 2) ^ 2 then
+      fire(state)
+      state.wait, state.target = 1.2 + math.random(), nil
+    end
+  end
+
   video.define(S.name, {
     size = S.size,
     folder = S.folder,   -- the pictures' and sounds' folder, when not the name's
+    seconds = S.seconds + (S.grace or 2),
     images = V.images(S),
 
     load = function(state, options)
+      state.demo = options.demo and true or nil
       state.score = 0
       state.shots = options.shots or S.shots
       state.left = S.seconds
@@ -103,31 +156,17 @@ kit.video.register("gallery", defaults, function(S)
     end,
 
     button = function(state, name, down)
-      if not down or not is("fire", name) then return end
-      if state.shots <= 0 then V.sound(S, "empty"); return end
-      state.shots = state.shots - 1
-      state.fired = 0
-      local sy = state.y or H / 2
-      local hit
-      for i, t in ipairs(state.targets) do
-        if (t.x - state.x) ^ 2 + (t.y - sy) ^ 2 <= (t.r + 4) ^ 2 then
-          hit = t
-          state.score = state.score + t.kind.points
-          state.bursts[#state.bursts + 1] = {x = t.x, y = S.shelves[t.shelf], kind = t.kind, age = 0, vx = t.vx}
-          state.targets[i] = spawn(t.shelf, t.vx > 0 and -30 or W + 30)
-          break
-        end
-      end
-      V.sound(S, hit and ("hit_" .. hit.kind.kind) or "shot")
-      if state.shots == 0 then state.doneIn = 0.8 end
+      if not down or state.demo or not is("fire", name) then return end
+      fire(state)
     end,
 
     update = function(state, dt)
       state.t = state.t + dt
       state.left = math.max(0, state.left - dt)
       if state.left <= 0 and not state.doneIn then state.doneIn = 0.3 end
-      if held("left") then state.x = state.x - S.sightSpeed * dt end
-      if held("right") then state.x = state.x + S.sightSpeed * dt end
+      if state.demo then demoStep(state, dt) end
+      if held("left") or state.steer == -1 then state.x = state.x - S.sightSpeed * dt end
+      if held("right") or state.steer == 1 then state.x = state.x + S.sightSpeed * dt end
       state.x = math.max(20, math.min(W - 20, state.x))
       state.y = S.sway[1] + S.sway[2] * math.sin(state.t * S.sway[3])
       for _, t in ipairs(state.targets) do

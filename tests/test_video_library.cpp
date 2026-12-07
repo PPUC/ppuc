@@ -90,6 +90,25 @@ TEST_CASE("the library's gallery: a skin, its shots, its points")
   CHECK(h.rules.speech[1].rfind("finished ", 0) == 0);
 }
 
+TEST_CASE("the library's gallery: a demo aims and fires by itself")
+{
+  // One still hat in the middle of one shelf: the demo swings over and hits it.
+  LibraryHarness h(R"LUA(
+    video.buttons{launch = 3}
+    local play = kit.video.gallery{name = "g", seconds = 10, shots = 1, shelves = {175}, perShelf = 1,
+      targets = {{kind = "hat", points = 3, chance = 1, speed = {0, 0}, radius = 18, height = 32}}}
+    function ppuc.onSwitchChanged(n, s)
+      if n == 50 and s == 1 then
+        video.start("g", {demo = true, onEnd = function(r) ppuc.speech(r.reason .. " " .. r.score) end})
+      end
+    end
+  )LUA");
+  h.Press(50);
+  h.Press(3);   // ignored in a demo
+  h.Run(11000);
+  CHECK(h.rules.speech == std::vector<std::string>{"finished 3"});
+}
+
 TEST_CASE("the library's crossing: hops score rows, the far bank more, water costs a life, bandits fall")
 {
   SUBCASE("home")
