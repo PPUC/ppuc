@@ -160,8 +160,8 @@ kit.video.register("stack", defaults, function(S)
   end
 
   -- The demo: for each new piece, the turn and place that leave the stack
-  -- lowest, with the fewest holes and the most rows filled; then it moves
-  -- there a step at a time and drops.
+  -- low, with few holes, even and with rows filled; then it moves there a
+  -- step at a time and drops.
   local function plan(state)
     local p = state.piece
     local best
@@ -177,24 +177,28 @@ kit.video.register("stack", defaults, function(S)
             for gx = 0, C - 1 do grid[gy][gx] = state.grid[gy][gx] end
           end
           for _, c in ipairs(cells) do if y + c[2] >= 0 then grid[y + c[2]][x + c[1]] = true end end
-          local full, holes, height = 0, 0, 0
+          local full, holes, total, bumps, last = 0, 0, 0, 0, nil
           for gy = 0, R - 1 do
             local n = 0
             for gx = 0, C - 1 do if grid[gy][gx] then n = n + 1 end end
             if n == C then full = full + 1 end
           end
           for gx = 0, C - 1 do
-            local seen = false
+            local seen, h = false, 0
             for gy = 0, R - 1 do
               if grid[gy][gx] then
-                if not seen then height = math.max(height, R - gy) end
+                if not seen then h = R - gy end
                 seen = true
               elseif seen then
                 holes = holes + 1
               end
             end
+            total = total + h
+            if last then bumps = bumps + math.abs(h - last) end
+            last = h
           end
-          local value = full * 8 - holes * 5 - height
+          -- the usual weights: low, few holes, even, rows filled
+          local value = 0.76 * full - 0.51 * total - 0.36 * holes * 2 - 0.18 * bumps
           if not best or value > best.value then best = {value = value, turns = turns, x = x} end
         end
       end
