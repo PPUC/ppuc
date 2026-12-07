@@ -42,6 +42,9 @@ uses it.
 | `0184-kit-buyin` | the buy-in extra ball: `kit.buyIn.config{button, enabledSetting, countSetting, offerS, saveS, armBallSave, texts = {price}}`; offered after a player's last ball (`kit.bonusDone`) |
 | `0185-kit-tilt` | a tilt gives every ball back: `kit.tilt.devices{[switch] = kick}`, `kit.tilt.eject(switch)` |
 | `0187-kit-lines` | what a mode is about on the scoreboard's lines: tutorials in attract, a running mode's instructions kept up (pages, the player and ball line beside), the score for a moment when it changes: `kit.lines.config{partChars, row1Chars, pageMs, scoreMs, values}` |
+| `0200-kit-video` | a library of small games for video modes (docs/VIDEO_MODES.md), skinned by a game: `kit.video.<game>{name, ...skin}` defines the mode and returns `play{onEnd}`; pictures the skin does not name are drawn as shapes in its colours; without video modes (the simulator) `play` returns false |
+| `0210-kit-video-gallery` | `kit.video.gallery`: a shooting gallery – targets on shelves, a swaying sight, shots and time |
+| `0220-kit-video-crossing` | `kit.video.crossing`: across a road (things that knock you back) and a river (things to stand on), lives, time, bandits on the far bank to shoot |
 | `0190-kit-game` | owns the `ppuc.on*` handlers; `gameStart`, `ballStart`, `ballEnd`, `bonusCount`, `switchClosed` … events; `kit.canStartGame`, `kit.startChecks`; `kit.bonusDone()` ends a game's bonus count, `kit.beforeNextBall` hooks first |
 
 A mode, complete (from wpc-re's Dirty Harry, `games/dh_lx2/lua/original/modes/car_chase.lua`):

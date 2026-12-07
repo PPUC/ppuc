@@ -319,6 +319,35 @@ buttons), `scoreboard::VideoFrame` and the feed's video calls
   rules, at most 8 at once; `draw` once the screen has shown the last frame.
   A call of both over 4 ms is logged, at most every 5 s.
 
+## The library
+
+A game need not write a mode: the kit has a library of small games
+(`lua/kit/02xx-kit-video-*.lua`), and a game skins one – its pictures,
+colours, sounds, numbers and which button does what:
+
+```lua
+local play = kit.video.crossing{
+  name = "river_crossing", seconds = 40, lives = 3,
+  controls = {left = {"left"}, right = {"right"}, forward = {"lockbar"}, shoot = {"launch"}},
+  images = {backdrop = "backdrop.png", runner = {"runner.png", frames = {28, 28}}, horse = "horse.png"},
+  colors = {water = "2A5A8A"},
+}
+play{onEnd = function(result) kit.score(result.score * 1000000, "crossing") end}
+```
+
+A picture the skin does not name is drawn as shapes in the skin's colours,
+so a first skin can be colours alone. Each library file says what its skin
+may set, with the defaults. So far:
+
+| Game | What |
+|---|---|
+| `kit.video.gallery` | a shooting gallery: targets slide by on shelves, a sight sways up and down by itself, left/right move it, a button fires; shots and time |
+| `kit.video.crossing` | across a road whose lanes carry things that knock the runner back, then a river whose lanes carry things to stand on; left/right step, a button hops forward; bandits walk on the far bank, a button shoots straight up at the one in the runner's column; rows, the far bank and bandits score; lives and time |
+
+Their tests run them in the real engine: `tests/test_video_library.cpp`.
+Trinity skins both: the Shooting Gallery (Wildcat Hendricks) and the River
+Crossing.
+
 ## Phases
 
 0. **Measure on a Pi 4** (before anything else): `ppuc-video-bench` (above), drawing 100 / 500 /

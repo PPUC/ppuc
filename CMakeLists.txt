@@ -1138,6 +1138,7 @@ if(PPUC_BUILD_TESTS)
       tests/test_flash_multiball.cpp
       tests/test_lua_rules_engine.cpp
       tests/test_video_modes.cpp
+      tests/test_video_library.cpp
       tests/test_altsound_command.cpp
       tests/test_thread_handoff.cpp
       tests/test_machine_state.cpp
