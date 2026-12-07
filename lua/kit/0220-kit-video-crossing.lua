@@ -36,8 +36,10 @@
 --   sounds = {hop, knock, splash, home, over, shot, hit_bandit}
 --   style = "notice"         the scoreboard style of the points
 --   (started with {demo = true} the game plays itself: it shoots a bandit
---   straight above, and hops when the next row is a bank, a road lane free
---   there for a moment or a log with room on it)
+--   straight above and walks under one near on a bank, hops when the next
+--   row is a bank, a road lane free there for a moment or a log with room
+--   on it, steps aside to where the way ahead is open when it is not, and
+--   now and then on a bank for the look of it)
 
 local defaults = {
   size = {640, 360}, rowHeight = 30, seconds = 40, lives = 3, homePoints = 10, faster = 1.15, step = 32,
@@ -186,18 +188,48 @@ kit.video.register("crossing", defaults, function(S)
     end
     return false
   end
+  -- Whether the runner may stand at x in its row (a bank; a road lane free
+  -- for a moment; a log with room).
+  local function safe(state, row, x)
+    local _, kind = lane(row)
+    if kind == "road" then return free(state, row, x, 0.5) end
+    if kind == "river" then return onLog(state, row, x) end
+    return x >= 12 and x <= W - 12
+  end
+  local function ahead(state, x)
+    local next = state.row + 1
+    local _, kind = lane(next)
+    return kind == nil or (kind == "road" and free(state, next, x, 0.8))
+           or (kind == "river" and onLog(state, next, x))
+  end
   local function demoStep(state, dt)
     state.think = (state.think or 0.6) - dt
     if state.think > 0 or state.down or state.doneIn or state.hop > 0 then return end
     state.think = 0.15
+    -- a bandit straight above: shoot; one near, on a bank: walk under it
+    local _, here = lane(state.row)
+    local target
     for _, b in ipairs(state.bandits) do
-      if b.downFor <= 0 and math.abs(b.x - state.x) <= 10 and state.reload <= 0 then return shoot(state) end
+      if b.downFor <= 0 then
+        if math.abs(b.x - state.x) <= 10 and state.reload <= 0 then return shoot(state) end
+        if not target or math.abs(b.x - state.x) < math.abs(target.x - state.x) then target = b end
+      end
     end
-    local next = state.row + 1
-    local _, kind = lane(next)
-    local go = kind == nil or (kind == "road" and free(state, next, state.x, 0.8))
-               or (kind == "river" and onLog(state, next, state.x))
-    if go then hopTo(state, next, state.x) end
+    if here == nil and target and state.reload <= 0 and math.abs(target.x - state.x) < 3 * S.step then
+      local dx = target.x > state.x and S.step or -S.step
+      if safe(state, state.row, state.x + dx) then return hopTo(state, state.row, state.x + dx) end
+    end
+    if ahead(state, state.x) then return hopTo(state, state.row + 1, state.x) end
+    -- blocked: a step aside, to where the way ahead is open
+    for _, dx in ipairs(math.random() < 0.5 and {-S.step, S.step} or {S.step, -S.step}) do
+      local x = state.x + dx
+      if safe(state, state.row, x) and ahead(state, x) then return hopTo(state, state.row, x) end
+    end
+    -- now and then a step on a bank, for the look of it
+    if here == nil and math.random() < 0.15 then
+      local x = state.x + (math.random() < 0.5 and -S.step or S.step)
+      if safe(state, state.row, x) then return hopTo(state, state.row, x) end
+    end
   end
 
   local function drawThing(g, thing, y)
