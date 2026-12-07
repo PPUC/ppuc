@@ -62,6 +62,48 @@ function V.sound(skin, key)
   if file and video then video.sound(file) end
 end
 
+-- Which of the skin's actions a button is (controls = {action = {buttons}}),
+-- and whether an action's button is held.
+function V.action(skin, button)
+  for action, buttons in pairs(skin.controls or {}) do
+    for _, b in ipairs(buttons) do if b == button then return action end end
+  end
+  return nil
+end
+function V.held(skin, action)
+  for _, button in ipairs((skin.controls or {})[action] or {}) do
+    if video.held(button) then return true end
+  end
+  return false
+end
+
+-- The games' bottom line: lives left (left), the time (middle), the points
+-- (right), in colors.life, time, timeLow, hud.
+function V.hud(skin, g, state)
+  local W, H = skin.size[1], skin.size[2]
+  local c = skin.colors
+  g.fill(0, H - 30, W, 30, c.hud or "00000080")
+  for i = 1, (skin.lives or 0) do
+    g.circle(16 + (i - 1) * 20, H - 15, 6, i <= (state.lives or 0) and (c.life or "E8C080") or "00000060", true)
+  end
+  if skin.seconds and state.left then
+    g.fill(W / 2 - 140, H - 19, 280, 8, "00000060")
+    g.fill(W / 2 - 140, H - 19, 280 * math.max(0, state.left) / skin.seconds, 8,
+           state.left < 5 and (c.timeLow or "FF3030") or (c.time or "E0C040"))
+  end
+  g.text(tostring(state.score or 0), W - 10, H - 30, {size = 26, align = "right", style = skin.style})
+end
+
+-- The games' end: a band with the skin's texts.win or texts.lose, the points
+-- above it.
+function V.drawEnd(skin, g, won, score)
+  local W, H = skin.size[1], skin.size[2]
+  g.fill(0, H * 0.4, W, H * 0.2, "000000B0")
+  g.text((skin.texts or {})[won and "win" or "lose"] or (won and "WELL DONE" or "TOO BAD"), W / 2, H * 0.41,
+         {size = 36, align = "center", style = skin.style})
+  g.text(tostring(score or 0), W / 2, H * 0.27, {size = 48, align = "center", style = skin.style})
+end
+
 -- The moves a skin's game can play on this machine: a move that wants a
 -- button no switch is (video.hasButton, through the skin's controls) plays
 -- with its `without` buttons instead (a feint: {} rather than {"lockbar"}),

@@ -29,7 +29,10 @@ std::string Library()
 {
   return "kit = {}\n" + KitFile("0200-kit-video.lua") + "\n" + KitFile("0210-kit-video-gallery.lua") + "\n" +
          KitFile("0220-kit-video-crossing.lua") + "\n" + KitFile("0230-kit-video-reaction.lua") + "\n" +
-         KitFile("0240-kit-video-memory.lua") + "\n" + KitFile("0250-kit-video-choose.lua") + "\n";
+         KitFile("0240-kit-video-memory.lua") + "\n" + KitFile("0250-kit-video-choose.lua") + "\n" +
+         KitFile("0260-kit-video-stack.lua") + "\n" + KitFile("0270-kit-video-ride.lua") + "\n" +
+         KitFile("0280-kit-video-bricks.lua") + "\n" + KitFile("0290-kit-video-snake.lua") + "\n" +
+         KitFile("0300-kit-video-maze.lua") + "\n";
 }
 
 struct LibraryHarness
@@ -531,4 +534,51 @@ TEST_CASE("the library's games: a skin's folder for pictures shared by several m
   REQUIRE(h.feed.ReadVideoIfNewer(0, &frame));
   CHECK(frame.mode == "m");
   CHECK(frame.folder == "video/shared/");
+}
+
+// The newer games, each played to its end by its demo in the real engine:
+// no error, points made, and the frames drawn.
+TEST_CASE("the library's arcade games: each one's demo plays it to the end")
+{
+  struct Game
+  {
+    const char* name;
+    const char* skin;
+    int ms;
+  };
+  const Game games[] = {
+      {"stack", "kit.video.stack{name = 'g', seconds = 40, goal = 3}", 43000},
+      {"ride", "kit.video.ride{name = 'g', seconds = 20}", 23000},
+      {"bricks", "kit.video.bricks{name = 'g', seconds = 40}", 43000},
+      {"snake", "kit.video.snake{name = 'g', seconds = 30, goal = 8}", 33000},
+      {"maze", "kit.video.maze{name = 'g', seconds = 30}", 33000},
+  };
+  for (const Game& game : games)
+  {
+    const std::string name = game.name;
+    CAPTURE(name);
+    LibraryHarness h(std::string("video.buttons{left = 1, right = 2, launch = 3, lockbar = 4}\n") + game.skin +
+                     R"LUA(
+      function ppuc.onSwitchChanged(n, s)
+        if n == 50 and s == 1 then
+          video.start("g", {demo = true, onEnd = function(r) ppuc.speech(r.reason .. " " .. r.score .. " " .. tostring(r.won)) end})
+        end
+      end
+    )LUA");
+    h.Press(50);
+    int frames = 0;
+    for (int t = 0; t < game.ms; t += 100)
+    {
+      h.feed.VideoFrameShown();
+      h.Run(100);
+      scoreboard::VideoFrame frame;
+      if (h.feed.ReadVideoIfNewer(0, &frame) && !frame.commands.empty()) ++frames;
+    }
+    REQUIRE(h.rules.speech.size() == 1);
+    const std::string said = h.rules.speech[0];
+    CAPTURE(said);
+    CHECK(said.rfind("finished ", 0) == 0);
+    CHECK(std::stoi(h.rules.speech[0].substr(9)) > 0);
+    CHECK(frames > 50);
+  }
 }

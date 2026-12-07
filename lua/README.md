@@ -48,6 +48,11 @@ uses it.
 | `0230-kit-video-reaction` | `kit.video.reaction`: moves played as clips (sprite sheets over the whole canvas) that each want buttons within a moment after their cue; feints want none; a mistake costs a life; faster as it goes |
 | `0240-kit-video-memory` | `kit.video.memory`: the reaction game's moves to watch and repeat in order, rounds of 3, 5, 7, 9, a win |
 | `0250-kit-video-choose` | `kit.video.choose`: a choice of games before a video mode, the chosen one follows |
+| `0260-kit-video-stack` | `kit.video.stack`: Western pieces falling into a well, rows to fill |
+| `0270-kit-video-ride` | `kit.video.ride`: a horse down a canyon trail, things to dodge or jump, bandits to shoot |
+| `0280-kit-video-bricks` | `kit.video.bricks`: a ball, a wagon for a paddle, a wall of bottles and crates |
+| `0290-kit-video-snake` | `kit.video.snake`: a rattlesnake turned left and right, eggs to eat |
+| `0300-kit-video-maze` | `kit.video.maze`: gold in a maze made by chance, coyotes, dynamite |
 | `0190-kit-game` | owns the `ppuc.on*` handlers; `gameStart`, `ballStart`, `ballEnd`, `bonusCount`, `switchClosed` … events; `kit.canStartGame`, `kit.startChecks`; `kit.bonusDone()` ends a game's bonus count, `kit.beforeNextBall` hooks first |
 
 A mode, complete (from wpc-re's Dirty Harry, `games/dh_lx2/lua/original/modes/car_chase.lua`):
