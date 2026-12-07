@@ -236,6 +236,63 @@ TEST_CASE("the library's reaction game: the wanted buttons in time score, anythi
     h.Run(800);
     CHECK(h.rules.speech == std::vector<std::string>{"finished 0"});
   }
+  SUBCASE("both buttons: the second may come a little after the moment")
+  {
+    LibraryHarness h(skin + R"LUA(
+      play = kit.video.reaction{name = "x", seconds = 30, window = {1, 1}, between = 0.6, pause = {0.05, 0.05},
+        sequence = {"both"}, moves = {{kind = "both", want = {"left", "launch"}, points = 2}}}
+    )LUA" + start);
+    h.Press(50);
+    h.Run(1300);  // the cue at 0.45 s; its moment ends at 1.45 s
+    h.Press(1);   // left at 1.35 s: the trigger has until 1.95 s
+    h.Run(400);
+    h.Press(3);   // at 1.75 s: both
+    h.Press(60);
+    h.Run(20);
+    CHECK(h.rules.speech == std::vector<std::string>{"stopped 2"});
+  }
+  SUBCASE("a move with `every` comes at the latest after that many others")
+  {
+    LibraryHarness h(skin + R"LUA(
+      play = kit.video.reaction{name = "x", seconds = 30, window = {1, 1}, pause = {0.05, 0.05},
+        moves = {{kind = "left", want = {"left"}, chance = 1},
+                 {kind = "feint", want = {}, chance = 0, every = 2}}}
+    )LUA" + start);
+    h.Press(50);
+    // left, left, then the feint: answering left on it is a mistake, so
+    // play the two lefts and let the third move pass.
+    h.Run(600);
+    h.Press(1);
+    h.Run(1600);
+    h.Press(1);
+    h.Run(1600);
+    h.Run(1200);  // the feint, untouched: 1 + 1 + 1
+    h.Press(60);
+    h.Run(20);
+    CHECK(h.rules.speech == std::vector<std::string>{"stopped 3"});
+  }
+  SUBCASE("hints: the wanted buttons lit from the cue")
+  {
+    LibraryHarness h(skin + R"LUA(
+      play = kit.video.reaction{name = "x", seconds = 30, window = {1, 1}, pause = {0.05, 0.05}, hints = true,
+        colors = {hint = "123456"}, sequence = {"gun"}, moves = {{kind = "gun", want = {"launch"}}}}
+    )LUA" + start);
+    h.Press(50);
+    const auto lit = [&] {
+      h.feed.VideoFrameShown();   // the screen asks for the next frame
+      h.Run(20);
+      scoreboard::VideoFrame frame;
+      h.feed.ReadVideoIfNewer(0, &frame);
+      for (const auto& c : frame.commands)
+        if (c.rgba == 0x123456ffu) return true;
+      return false;
+    };
+    h.Run(200);
+    CHECK_MESSAGE(!lit(), "before the cue, nothing lit");
+    h.Run(400);
+    CHECK_MESSAGE(lit(), "the gun lit");
+    h.Press(60);
+  }
   SUBCASE("the time ends it, the win")
   {
     LibraryHarness h(skin + R"LUA(

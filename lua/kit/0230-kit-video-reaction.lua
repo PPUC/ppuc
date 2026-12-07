@@ -28,6 +28,18 @@
 --                             count = frames, fps = 12.5, cue = frame,
 --                             hit = frame, sound = key}, ...}, one by chance;
 --                             `want` are the skin's actions (`controls`)
+--                             `every = n` on a move: it comes when the last n
+--                             moves had none of it (a feint now and then)
+--   between = 0.6             a move that wants several buttons: after the
+--                             first, the others have at least this long,
+--                             even past the moment
+--   hints = false             (or a function that says, at the start) show
+--                             the buttons: one at the left, one at the right
+--                             and the gun left of it, lit while the move
+--                             wants them, green once pressed
+--   hintSpots = {left = {x, y}, right = {x, y}, launch = {x, y}}
+--                             their middles; by default at the canvas's edges
+--                             half way down, the gun at 84 % of its width
 --   sequence = nil            a list of move kinds to play in this order
 --                             (then by chance), for a scripted start or tests
 --   idle = nil                the clip between moves, played back and forth
@@ -38,8 +50,10 @@
 --                             (a new move starts only while its moment fits
 --                             into the time left; the time up cuts the clip)
 --   texts = {win, lose, early, late, wrong}   shown in the scoreboard style
---   colors = {back, figure, cue, feint, good, bad, time, timeLow}
+--   colors = {back, figure, cue, feint, good, bad, time, timeLow, hint, hintOff, hintEdge}
 --   images = {<key> = {file, frames = {width, height}}, ...}
+--                             and hint_left, hint_right, hint_launch (two
+--                             cells: off, lit) for the hints
 --                             sprite sheets, their cells the size of the canvas
 --   sounds = {<key> = file}   the clips' `sound` (played on their hit frame),
 --                             good, bad, win, lose
@@ -60,9 +74,12 @@ local defaults = {
   },
   ending = {seconds = 1.6},
   grace = 4,
+  between = 0.6,
+  hints = false,
   texts = {win = "WELL DONE", lose = "TOO BAD", early = "TOO EARLY", late = "TOO LATE", wrong = "WRONG"},
   colors = {back = "201810", figure = "605040", cue = "F0D060", feint = "807060",
-            good = "60E060", bad = "FF3030", time = "E0C040", timeLow = "FF3030"},
+            good = "60E060", bad = "FF3030", time = "E0C040", timeLow = "FF3030",
+            hint = "F0D060", hintOff = "40302880", hintEdge = "000000C0"},
   images = {}, sounds = {},
   controls = {left = {"left"}, right = {"right"}, launch = {"launch"}},
   style = "notice",
@@ -83,6 +100,9 @@ kit.video.register("reaction", defaults, function(S)
     return nil
   end
 
+  S.hintSpots = S.hintSpots or {left = {W * 0.06, H * 0.5}, right = {W * 0.94, H * 0.5},
+                                launch = {W * 0.84, H * 0.5}}
+
   local byKind = {}
   for _, m in ipairs(S.moves) do byKind[m.kind] = m end
 
@@ -92,6 +112,11 @@ kit.video.register("reaction", defaults, function(S)
   local function pickMove(state)
     local kind = S.sequence and S.sequence[state.played + 1]
     if kind and byKind[kind] then return byKind[kind] end
+    -- a kind with `every = n` comes when the last n moves had none of it
+    for _, m in ipairs(S.moves) do
+      local last = state.lastPlayed[m.kind]
+      if m.every and state.played - (last or 0) >= m.every then return m end
+    end
     local sum = 0
     for _, m in ipairs(S.moves) do
       if not (m.kind == state.lastKind and #m.want == 0) then sum = sum + (m.chance or 1) end
@@ -117,6 +142,7 @@ kit.video.register("reaction", defaults, function(S)
                   window = lerp(S.window, ramp(state)), pressed = {}, needs = #m.want}
     state.played = state.played + 1
     state.lastKind = m.kind
+    state.lastPlayed[m.kind] = state.played
   end
 
   local function feedback(state, good, text)
@@ -144,12 +170,48 @@ kit.video.register("reaction", defaults, function(S)
     feedback(state, true, nil)
   end
 
+  -- The hints: a button at the left, a button at the right and the gun left
+  -- of it, lit while the move wants them, green once pressed. Pictures
+  -- hint_<action> (two cells: off, lit) when the skin has them, else shapes.
+  local function drawHints(g, m)
+    for action, spot in pairs(S.hintSpots) do
+      local state
+      if m and not m.answered and m.t >= m.cueAt then
+        for _, a in ipairs(m.kind.want) do
+          if a == action then state = m.pressed[action] and "done" or "lit" end
+        end
+      end
+      local x, y = spot[1], spot[2]
+      local image = V.image(S, "hint_" .. action)
+      if image then
+        g.image(image, x, y, {anchor = "center", frame = state and 2 or 1,
+                              alpha = state == "done" and 0.5 or 1})
+      else
+        local color = state == "lit" and S.colors.hint or state == "done" and S.colors.good or S.colors.hintOff
+        if action == "launch" then
+          -- a revolver, looking left: barrel, frame, grip
+          local k = H / 360
+          g.fill(x - 40 * k, y - 14 * k, 50 * k, 10 * k, S.colors.hintEdge)
+          g.fill(x - 38 * k, y - 12 * k, 46 * k, 6 * k, color)
+          g.fill(x + 6 * k, y - 18 * k, 22 * k, 18 * k, color)
+          g.fill(x + 14 * k, y, 14 * k, 26 * k, color)
+        else
+          local r = 18 * H / 360
+          g.circle(x, y, r + 3, S.colors.hintEdge, true)
+          g.circle(x, y, r, color, true)
+        end
+      end
+    end
+  end
+
   video.define(S.name, {
     size = S.size,
     images = V.images(S),
 
     load = function(state)
       state.score, state.done, state.played = 0, 0, 0
+      state.lastPlayed = {}
+      if type(S.hints) == "function" then state.hints = S.hints() else state.hints = S.hints end
       state.lives = S.lives
       state.left = S.seconds
       state.t = 0
@@ -171,7 +233,12 @@ kit.video.register("reaction", defaults, function(S)
       if not wanted or m.pressed[action] then return mistake(state, "wrong") end
       m.pressed[action] = true
       m.needs = m.needs - 1
-      if m.needs == 0 then success(state) end
+      if m.needs == 0 then
+        success(state)
+      else
+        -- the next button may come a little later, even past the moment
+        m.deadline = math.max(m.cueAt + m.window, m.t + S.between)
+      end
     end,
 
     update = function(state, dt)
@@ -191,7 +258,7 @@ kit.video.register("reaction", defaults, function(S)
         local before = m.t
         m.t = m.t + dt
         if before < m.hitAt and m.t >= m.hitAt and m.clip.sound then V.sound(S, m.clip.sound) end
-        if not m.answered and m.t >= m.cueAt + m.window then
+        if not m.answered and m.t >= (m.deadline or m.cueAt + m.window) then
           if m.needs > 0 then return mistake(state, "late") end
           success(state)   -- a feint let pass
         end
@@ -253,6 +320,7 @@ kit.video.register("reaction", defaults, function(S)
         g.fill(W - 6, 0, 6, H, edge .. alpha)
         if f.text then g.text(f.text, W / 2, H * 0.12, {size = 36, align = "center", style = S.style}) end
       end
+      if state.hints then drawHints(g, m) end
       -- lives, time, points
       for i = 1, S.lives do
         g.circle(18 + (i - 1) * 22, H - 22, 7, i <= state.lives and S.colors.good or S.colors.figure, true)
