@@ -22,7 +22,7 @@
 --   title = "CHOOSE"          (text, or a function giving it)
 --   backdrop = nil            a key of images behind it all
 --   controls = {left = {"left"}, right = {"right"}, pick = {"launch"}}
---   colors = {back, panel, chosen, time}
+--   colors = {back, dim (over the backdrop), panel, chosen, time}
 --   images, sounds = {move, pick}, style = "notice"
 --   (started with {demo = true} it takes the default after a moment, or
 --   options.choice, an index)
@@ -30,7 +30,7 @@
 local defaults = {
   size = {640, 360}, choices = {}, default = 1, seconds = 8, title = "CHOOSE",
   controls = {left = {"left"}, right = {"right"}, pick = {"launch"}},
-  colors = {back = "201810", panel = "00000090", chosen = "F0D060", time = "E0C040"},
+  colors = {back = "201810", dim = "00000099", panel = "00000090", chosen = "F0D060", time = "E0C040"},
   images = {}, sounds = {}, style = "notice",
 }
 
@@ -98,7 +98,12 @@ kit.video.register("choose", defaults, function(S)
 
     draw = function(state, g)
       local backdrop = S.backdrop and V.image(S, S.backdrop)
-      if backdrop then g.image(backdrop, 0, 0) else g.clear(S.colors.back) end
+      if backdrop then
+        g.image(backdrop, 0, 0)
+        g.fill(0, 0, W, H, S.colors.dim)   -- quieter behind the choices
+      else
+        g.clear(S.colors.back)
+      end
       g.text(text(S.title), W / 2, H * 0.06, {size = 40, align = "center", style = S.style})
       local n = #S.choices
       local pw = W * 0.8 / math.max(1, n)

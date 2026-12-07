@@ -126,11 +126,7 @@ function V.drawHints(skin, g, states, moves)
         g.fill(x - 38 * k, y - 12 * k, 46 * k, 6 * k, color)
         g.fill(x + 6 * k, y - 18 * k, 22 * k, 18 * k, color)
         g.fill(x + 14 * k, y, 14 * k, 26 * k, color)
-      elseif action == "lockbar" then
-        -- a wide bar
-        g.fill(x - 34 * k, y - 12 * k, 68 * k, 24 * k, c.hintEdge)
-        g.fill(x - 31 * k, y - 9 * k, 62 * k, 18 * k, color)
-      else
+      else   -- a round button: the flipper buttons, the lockbar's
         g.circle(x, y, 18 * k + 3, c.hintEdge, true)
         g.circle(x, y, 18 * k, color, true)
       end
