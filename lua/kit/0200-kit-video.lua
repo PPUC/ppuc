@@ -7,7 +7,8 @@
 --   play{onEnd = function(result) ... end}   -- true when it started
 --
 -- Each library game defines a video mode under the skin's `name` (its
--- pictures and sounds in the game folder's scoreboard/video/<name>/) and
+-- pictures and sounds in the game folder's scoreboard/video/<name>/, or
+-- <folder>/ when the skin names one, for games that share them) and
 -- returns a function that starts it, like video.start with the skin's time
 -- limit and `grace` seconds more (2 unless the game says otherwise);
 -- result.score is the game's points, result.won true when a game that can

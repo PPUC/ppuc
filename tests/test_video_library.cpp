@@ -476,3 +476,18 @@ TEST_CASE("the library's choice: the buttons choose, the game chosen follows, it
     CHECK(h.rules.speech == std::vector<std::string>{"r finished 0 false"});
   }
 }
+
+TEST_CASE("the library's games: a skin's folder for pictures shared by several modes")
+{
+  LibraryHarness h(R"LUA(
+    video.buttons{left = 1}
+    local play = kit.video.memory{name = "m", folder = "shared", moves = {{kind = "left", want = {"left"}}}}
+    function ppuc.onSwitchChanged(n, s) if n == 50 and s == 1 then play{} end end
+  )LUA");
+  h.Press(50);
+  h.Run(50);
+  scoreboard::VideoFrame frame;
+  REQUIRE(h.feed.ReadVideoIfNewer(0, &frame));
+  CHECK(frame.mode == "m");
+  CHECK(frame.folder == "video/shared/");
+}

@@ -85,7 +85,7 @@ function video.start(name, options)
   current = {name = name, mode = mode, state = {}, options = options}
   held = {}
   native.begin(name, size[1] or 640, size[2] or 360, mode.target == "board",
-               options.seconds or mode.seconds or 60, mode.images or {})
+               options.seconds or mode.seconds or 60, mode.images or {}, mode.folder)
   if mode.load then
     local ok, err = pcall(mode.load, current.state, options)
     if not ok then
@@ -384,7 +384,7 @@ void LuaRulesEngine::PublishVideoFrame(bool active)
   m_video->frame.width = m_video->width;
   m_video->frame.height = m_video->height;
   m_video->frame.mode = m_video->name;
-  m_video->frame.folder = "video/" + m_video->name + "/";
+  m_video->frame.folder = "video/" + m_video->folder + "/";
   m_video->frame.images = m_video->images;
   m_pScoreboardFeed->PublishVideo(m_video->frame);
 }
@@ -550,6 +550,7 @@ int LuaRulesEngine::LuaVideoNative(lua_State* L)
     {
       v.active = true;
       v.name = luaL_checkstring(L, 1);
+      v.folder = luaL_optstring(L, 7, v.name.c_str());
       v.width = std::clamp(static_cast<int>(luaL_checkinteger(L, 2)), 16, 4096);
       v.height = std::clamp(static_cast<int>(luaL_checkinteger(L, 3)), 16, 4096);
       v.board = lua_toboolean(L, 4) != 0;
@@ -633,7 +634,7 @@ int LuaRulesEngine::LuaVideoNative(lua_State* L)
     {
       // In the mode's folder beside its pictures; the game's sound callback
       // keeps it inside the game folder.
-      const std::string file = "scoreboard/video/" + v.name + "/" + luaL_checkstring(L, 1);
+      const std::string file = "scoreboard/video/" + v.folder + "/" + luaL_checkstring(L, 1);
       lua_pushboolean(L, engine->m_soundCallback && engine->m_soundCallback(file));
       return 1;
     }

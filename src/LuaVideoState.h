@@ -20,6 +20,7 @@ struct LuaRulesEngine::VideoState
 
   bool active = false;
   std::string name;
+  std::string folder;  // its pictures and sounds: scoreboard/video/<folder>/ (its name by default)
   bool board = false;
   int width = 640;
   int height = 360;

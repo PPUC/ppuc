@@ -176,6 +176,7 @@ kit.video.register("crossing", defaults, function(S)
 
   video.define(S.name, {
     size = S.size,
+    folder = S.folder,   -- the pictures' and sounds' folder, when not the name's
     images = V.images(S),
 
     load = function(state, options)

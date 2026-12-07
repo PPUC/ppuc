@@ -99,7 +99,7 @@ graphics object `g` and the `video` table.
 
 | Call | What |
 |---|---|
-| `video.define(name, mode)` | a mode: `size`, `images`, `sounds`, `fonts`, `load`, `button`, `update`, `draw`, `finish` (cleanup) |
+| `video.define(name, mode)` | a mode: `size`, `images`, `sounds`, `fonts`, `folder` (where they are, under scoreboard/video/; the name by default), `seconds`, `load`, `button`, `update`, `draw`, `finish` (cleanup) |
 | `video.start(name, options)` | starts it; `options` go to `load`; `onEnd(result)` is called when it ends |
 | `video.finish(score, more)` | ends it from inside, with its result; `more` (a table, optional) adds to the result, as `{won = true}` |
 | `video.hasButton(button)` | whether a switch is that button: a game can leave out what a machine has no button for |
