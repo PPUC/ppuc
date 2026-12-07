@@ -26,7 +26,9 @@
 --     {kind = "feint", want = {}, points = 1, chance = 0.5, label = "..."}}
 --                             each with its clips: clips = {{image = key,
 --                             count = frames, fps = 12.5, cue = frame,
---                             hit = frame, sound = key}, ...}, one by chance;
+--                             hit = frame, sound = key, idle = clip}, ...},
+--                             one by chance; `idle`: the rest after it (a
+--                             clip that ends in another take's rest)
 --                             `want` are the skin's actions (`controls`)
 --                             `every = n` on a move: it comes when the last n
 --                             moves had none of it (a feint now and then)
@@ -166,9 +168,17 @@ kit.video.register("reaction", defaults, function(S)
     V.sound(S, good and "good" or "bad")
   end
 
+  -- A move over: the rest between moves, the clip's own when it names one
+  -- (a clip ends where that rest begins).
+  local function rest(state, m)
+    if m.clip.idle then state.idle = m.clip.idle end
+    state.idleSince = state.t
+    state.move = nil
+  end
+
   local function mistake(state, why)
     state.lives = state.lives - 1
-    state.move = nil
+    if state.move then rest(state, state.move) end
     feedback(state, false, S.texts[why])
     if state.lives <= 0 then
       state.ending = {won = false, age = 0}
@@ -303,7 +313,7 @@ kit.video.register("reaction", defaults, function(S)
           success(state)   -- a feint let pass
         end
         if m.answered and (m.t >= m.length or state.left <= 0) then
-          state.move = nil
+          rest(state, m)
           state.rest = lerp(S.pause, math.random()) * lerp({1, 0.6}, ramp(state))
         end
         return
@@ -319,6 +329,7 @@ kit.video.register("reaction", defaults, function(S)
 
     draw = function(state, g)
       local m = state.move
+      local idle = state.idle or S.idle
       local ending = state.ending
       local endKey = ending and S.ending[ending.won and "win" or "lose"]
       local endImage = endKey and V.image(S, endKey)
@@ -327,10 +338,11 @@ kit.video.register("reaction", defaults, function(S)
       elseif m and m.clip.image and V.image(S, m.clip.image) then
         local frame = math.min(m.clip.count or 1, 1 + math.floor(m.t * m.fps))
         g.image(V.image(S, m.clip.image), 0, 0, {frame = frame})
-      elseif S.idle and V.image(S, S.idle.image) then
-        local n = S.idle.count or 1
-        local k = math.floor(state.t * (S.idle.fps or 12.5)) % math.max(1, 2 * n - 2)
-        g.image(V.image(S, S.idle.image), 0, 0, {frame = 1 + (k < n and k or 2 * n - 2 - k)})
+      elseif idle and V.image(S, idle.image) then
+        -- from its first frame on, where the clip before it ended
+        local n = idle.count or 1
+        local k = math.floor((state.t - (state.idleSince or 0)) * (idle.fps or 12.5)) % math.max(1, 2 * n - 2)
+        g.image(V.image(S, idle.image), 0, 0, {frame = 1 + (k < n and k or 2 * n - 2 - k)})
       else
         -- shapes: two figures facing each other, the move's label on the cue
         g.clear(S.colors.back)
