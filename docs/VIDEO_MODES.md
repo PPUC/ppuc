@@ -1,0 +1,248 @@
+# Video modes - concept
+
+Status: concept, nothing built yet. Written 2026-12-07.
+
+A *video mode* is a small game that runs on the backbox screen while the ball is held: the
+player plays it with the flipper buttons, the launch button and a lockbar button, and it ends
+with points for the pinball game. It takes the place of the video that a mode shows in the
+scoreboard's window today (a PUP scene), and is written in Lua like the rest of a ROM-less game.
+
+Game ideas the four buttons carry well - as mechanics, under names and looks of the game's own
+(a shooting gallery, a stack of barrels, a getaway chase), not as copies of known titles:
+
+| Mechanic | Buttons | Timing needs |
+|---|---|---|
+| Falling pieces, stacking | flippers move, launch turns, lockbar drops | steps of 1-10 per second |
+| A snake on a grid | flippers turn left / right | 5-15 steps per second |
+| A shooter against rows of targets | flippers move, launch or lockbar fire | 60 Hz for smooth motion |
+| A paddle and a ball against bricks | flippers held move the paddle, launch serves | 60 Hz, swept collisions |
+
+## What ppuc has already
+
+- **Lua for a ROM-less game** (`src/LuaRulesEngine.cpp`, `src/LuaGameApi.cpp`): handlers
+  (`ppuc.onSwitchChanged`, `ppuc.onRulesUpdate`, `ppuc.onBallEnd`, ...), scoring (`game.addScore`,
+  `game.add`), sounds (`ppuc.playSound`), switches and coils held back (`ppuc.suppressSwitch`,
+  `ppuc.suppressCoil`), ball search (`ppuc.holdBallSearch`), and the game kit with modes
+  (`lua/kit/0140-kit-modes.lua`).
+- **A Lua drawing API, for the DMD**: `dmd.clear`, `pixel`, `line`, `rect`, `fill`, `text`,
+  `number`, `textWidth`, drawn in `ppuc.onDmdFrame`. That one is throttled to about 30 calls a
+  second on purpose (`src/runtime/GameRulesBridge.cpp`), to match what a DMD shows.
+- **The scoreboard** (`src/scoreboard/`): a layout drawn by `scoreboard::Board` into the media
+  host's backglass renderer, on top of the PUP scene, scaled from the layout's size (1920x1080
+  for Trinity) to the screen. The backglass renderer is SDL's default one - on a Raspberry Pi 4
+  under kmsdrm the GPU (OpenGL ES) - and it is drawn at the display's refresh rate, up to 60 Hz
+  (`src/MediaPluginHost.cpp`). Values cross from the machine thread to the drawing thread through
+  `scoreboard::Feed`, which never makes the machine side wait for the drawing.
+- **Board flippers** are switched on and off by the host (`BoardFlipperGate`,
+  `PPUC::SetFlippersEnabled`); the flipper buttons stay inputs either way.
+
+So a video mode needs no new engine: it needs a canvas on the scoreboard, a clock of its own, the
+buttons routed to it, and a state of the game around it.
+
+## The author's side: a mode in Lua
+
+A video mode is defined in the game's rules, like any other part of the game, so that it is
+edited, checked (lua-language-server) and exported like them. Its pictures and sounds live in
+the variant's media, `video/<mode>/`.
+
+```lua
+video.define("shootout", {
+  size = {640, 360},          -- its own canvas, scaled into the target (below)
+  images = {"saloon.png", "outlaw.png", "outlaw_hit.png", "bottle.png"},
+  sounds = {"shot.wav", "glass.wav"},
+
+  load = function(state, options)          -- once, at start
+    state.score, state.time, state.x = 0, options.seconds or 30, 320
+  end,
+
+  button = function(state, name, down)     -- "left", "right", "launch", "lockbar"
+    if name == "launch" and down then shoot(state) end
+  end,
+
+  update = function(state, dt)             -- fixed steps (below), dt in seconds
+    state.time = state.time - dt
+    if video.held("left") then state.x = state.x - 300 * dt end
+    if video.held("right") then state.x = state.x + 300 * dt end
+    if state.time <= 0 then video.finish(state.score) end
+  end,
+
+  draw = function(state, g)                -- once per shown frame
+    g.image("saloon.png", 0, 0)
+    g.image("outlaw.png", state.x, 220, {anchor = "bottom"})
+    g.text(string.format("%d", state.score), 620, 12, {style = "notice", size = 28, align = "right"})
+  end,
+})
+
+-- From a rule: the ball sits in the saloon kickout.
+ppuc.holdBallSearch(true)
+video.start("shootout", {
+  seconds = 30,
+  onEnd = function(result)       -- result.score, result.reason: finished, timeout, tilt, error
+    game.addScore(result.score * 1000)
+    ppuc.holdBallSearch(false)
+    ppuc.pulseCoil(machine.saloon_kickout)
+  end,
+})
+```
+
+The shape follows LÖVE's (`load`, `update`, `draw`, input callbacks), so that its tutorials and
+habits carry over, but it is not LÖVE's API and does not try to be: everything goes through the
+graphics object `g` and the `video` table.
+
+### API
+
+| Call | What |
+|---|---|
+| `video.define(name, mode)` | a mode: `size`, `images`, `sounds`, `fonts`, `load`, `button`, `update`, `draw`, `finish` (cleanup) |
+| `video.start(name, options)` | starts it; `options` go to `load`; `onEnd(result)` is called when it ends |
+| `video.finish(score)` | ends it from inside, with its result |
+| `video.stop()` | ends it from outside (a rule, a tilt); reason `stopped` |
+| `video.active()` | the running mode's name, or nil |
+| `video.held(button)` | whether a button is down now |
+| `video.sound(name, options)` | one of the mode's sounds, through ppuc's mixer |
+| `video.random()` | a random number the simulator can repeat (`lua/sim.lua`) |
+
+The graphics object `g`, in the mode's canvas coordinates:
+
+| Call | What |
+|---|---|
+| `g.clear(color)` | the whole canvas |
+| `g.rect(x, y, w, h, color)`, `g.fill(...)`, `g.line(...)`, `g.circle(x, y, r, color, filled)` | shapes |
+| `g.image(name, x, y, {scale, rotation, alpha, flip, anchor, frame})` | a picture, or a frame of a sprite sheet (`{frames = {w, h}}` in `images`) |
+| `g.text(text, x, y, {style, size, align, width})` | text in the scoreboard layout's styles and font |
+| `g.push()`, `g.pop()`, `g.translate(x, y)`, `g.scale(s)` | a transform, for a shaking screen or a scrolling world |
+| `g.blend("add")` | additive light for shots and explosions |
+
+Colors are `"RRGGBB"` or `"RRGGBBAA"`, as elsewhere in ppuc.
+
+## Where it is shown
+
+- **In the scoreboard's window** (the default): the canvas is scaled into the rectangle where the
+  PUP scene plays, which the layout knows (`scoreboard::PupCustomPos`). The frame, the scores and
+  the signs stay around it; the scene video is paused and hidden while the mode runs.
+- **Over the whole board** (`target = "board"` in the mode): for a mode that wants the screen.
+- **On a game without a scoreboard**: the backglass window, or the window of its own that ppuc
+  opens for tools, as the scoreboard does.
+- **On the DMD** (later, see Phases): the same mode with a canvas of 128x32, drawn with the `dmd`
+  API's pixels, for machines without a backbox screen.
+
+The canvas is scaled keeping its shape, with nearest-neighbour filtering when its size divides
+the target's (pixel art stays sharp) and linear otherwise.
+
+## Timing
+
+Three clocks, so that neither the screen nor the bus waits for Lua:
+
+1. **Buttons as they come**: `button()` is called from the switch handling, at once - the bus
+   delivers a flipper button within a few milliseconds, and a game does not wait for the next
+   frame to see it.
+2. **`update(state, dt)` in fixed steps** of 1/120 s on the machine thread, as many as the time
+   since the last call asks for (at most 8 at once, so a stall does not snowball). Fixed steps
+   keep a game the same on every machine and make the simulator repeat it exactly. A ball that
+   moves fast still needs swept collisions; at 120 steps a second that is rarely needed.
+3. **`draw(state, g)` once per shown frame**: the drawing thread asks for a frame at the display's
+   refresh (60 Hz on the Pi's HDMI); the machine thread runs `draw`, which does not draw but
+   records a *display list* (images, rectangles, texts with their positions), and hands it over
+   through a feed like `scoreboard::Feed`. The drawing thread replays the newest list with the
+   textures it holds. Lua never runs on the drawing thread, the drawing never waits for Lua, and
+   a frame Lua is late with is shown once more rather than holding the screen.
+
+`ppuc.onDmdFrame`'s 30 Hz limit stays as it is: it is the DMD's, not the video mode's.
+
+Budget, per frame: `update` and `draw` together well under 4 ms on a Pi 4. The engine measures
+both; a mode that goes over its budget for a second is logged with the slowest call, and one
+whose Lua raises an error ends with reason `error`.
+
+## The game around a mode
+
+While a mode runs, ppuc:
+
+- **holds the flippers off**: board flippers through the flipper gate (a third reason beside
+  game over and ball end), host-driven flippers by not driving them; the buttons stay inputs;
+- **routes the buttons** to the mode and keeps their switches from the rules
+  (`suppressSwitch`), so a flipper button does not also change lanes;
+- **leaves the ball where the rule put it**: holding it is the rule's job (a kickout, a lock, a
+  scoop), with ball search held (`holdBallSearch`); a ball that drains anyway, or a ball search
+  that fires, stops the mode (reason `stopped`) so a game cannot hang;
+- **keeps the tilt**: a tilt ends the mode with reason `tilt` and no points;
+- **keeps a time limit**: every mode has one (`options.seconds`, else 60 s), after which it ends
+  with reason `timeout` and what it had scored;
+- **pauses the scene video** and its sound lane; the mode's own sounds play through the mixer.
+
+Every end - finished, timeout, tilt, stopped, error - calls `onEnd(result)` exactly once and
+puts the flippers and switches back, so that the rule only has to release the ball.
+
+## The buttons
+
+| Name | Switch | Note |
+|---|---|---|
+| `left` | the lower left flipper button | |
+| `right` | the lower right flipper button | |
+| `launch` | the launch / plunger button | Trinity: `revolver_launch` (3) |
+| `lockbar` | the lockbar (fire) button | new, see below |
+| `start` | the start button | not for playing: optional, e.g. to skip an intro |
+
+The switches come from the game's machine description, by role, so that a mode does not hard-code
+numbers. ppuc knows the flipper buttons already (`ppuc.isButtonSwitch`); the launch and lockbar
+buttons get a role in the game's settings (`game.yaml`), which config-tool-qt edits.
+
+**The lockbar button** is a switch like any other on an input board, so io-boards needs nothing
+new for it; it needs:
+
+- a role in config-tool-qt's machine page and in the export (`game.yaml`, with the flipper
+  buttons' roles beside it), and the wiring view's note where it is connected;
+- ppuc reading the role and offering it to the rules as `lockbar` (outside video modes, too: a
+  rule may use it for a skill shot);
+- in Visual Pinball X, the cabinet's Lockbar/Fire key mapped to that switch (to be checked
+  against VPX's input mapping), and on the desktop a keyboard key.
+
+On the desktop (`--windowed`, and in VPX) the keyboard plays as well: the flipper keys arrive as
+the flipper switches anyway; launch and lockbar take their VPX keys.
+
+## Pictures, sounds, fonts
+
+- Loaded when the mode starts: the drawing thread makes textures of the mode's `images` before
+  the first frame; until then the mode's first frame is held (a short fade covers it). Nothing is
+  loaded during play.
+- Texts use the scoreboard's glyph cache (`scoreboard::Board`), so the layout's font and styles
+  (`notice`, `danger`, ...) look the same in a mode as on the board.
+- Sounds go through `ppuc.playSound`'s path; loaded at start as well.
+- Files are checked by the project's checks: a mode's `images` and `sounds` that the variant's
+  media do not have are errors in config-tool-qt.
+
+## Tools
+
+- **The simulator** (`lua/sim.lua`) runs a mode headless: buttons from a script, fixed steps, the
+  result checked - the game logic tested without a screen.
+- **`ppuc-scoreboard-preview --video <mode> [--buttons script] --frames folder`** draws a mode's
+  frames into PNGs, as `--replay` does for a timeline, for config-tool-qt's preview and for CI.
+- **config-tool-qt**: a video mode as a kind of rule with its media folder; a template for a new
+  mode; the `video` and `g` API in the completion and in lua-language-server's definitions; the
+  Scoreboard page's preview plays a mode with the keyboard.
+- **A bench mode** (`video.bench`): N sprites moving, with frame time and the time of `update` and
+  `draw` on screen. It answers the Pi 4 question first (Phases).
+
+## Phases
+
+0. **Measure on a Pi 4** (before anything else): a bench built into ppuc, drawing 100 / 500 /
+   2000 moving textured sprites and texts into the backglass renderer at 1080p over the paused
+   scene, with the frame time logged. Pass: 60 frames a second steady with 500 sprites. This is
+   expected to pass (the scoreboard draws a frame plus a few dozen textures today and the GPU has
+   far more room), but it is the one thing the concept stands on.
+1. **The core**: `video.define/start/finish/stop`, the fixed-step clock, the display list and its
+   feed, shapes and texts, the buttons with flippers off and switches held back, every end
+   handled, the time limit. A first mode in a game (Dirty Harry Trinity) with shapes only.
+2. **Pictures and sounds**: textures loaded at start, sprite sheets, transforms, additive blending,
+   the mode's sounds; the scene video paused and resumed.
+3. **The lockbar button** through config-tool-qt, the export and ppuc; VPX's key.
+4. **Tools**: the simulator, the preview's `--video`, config-tool-qt's support.
+5. **The DMD canvas**, for machines without a backbox screen.
+
+## Open questions
+
+- Whether the scene's own sound lane should keep playing music under a mode, or the mode brings
+  its own.
+- Whether a mode may run during multiball (the balls not held keep playing) - a later option; at
+  first a mode needs every ball held, and refuses to start otherwise.
+- High scores per mode, kept in the game's NV store (`ppuc.nvSet`), shown in the attract mode.
+- How a mode's display list is recorded for `--scoreboard-record` and replays.

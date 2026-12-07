@@ -47,6 +47,9 @@ Companion documents in this directory:
   `SwitchReplyDelayUs` to use with each.
 - [`TIMINGS.md`](TIMINGS.md) — every hardcoded delay, poll rate and timeout a
   switch or coil can wait behind, and which of them are worth tuning.
+- [`VIDEO_MODES.md`](VIDEO_MODES.md) — concept: small Lua games on the
+  backbox screen, played with the flipper, launch and lockbar buttons, that
+  score for the pinball game.
 - [`V2_PROTOCOL.md`](V2_PROTOCOL.md) — reference for the V2 wire protocol:
   framing, frame types, payload layouts, session lifecycle and timing, plus a
   section recording missing features and future work.
