@@ -27,6 +27,10 @@
 --   }
 --
 -- kit.shooter.launch(): true when it launched.
+-- kit.shooter.hold(true): the ball stays in the lane, whatever would launch
+-- it (the button, a timed plunger) - a video mode played meanwhile; hold(false)
+-- lets go (the rule launches then, if it wants). A ball end, a tilt or a
+-- game end lets go too.
 
 local S = {}
 kit.shooter = S
@@ -55,9 +59,14 @@ local function plungerOff() return setting(cfg.disabledSetting) == true end
 local function inLane() return cfg.lane and kit.hw.switch(cfg.lane) end
 local function pulse() if cfg.plunger and not plungerOff() then kit.hw.pulse(cfg.plunger, cfg.pulseMs) end end
 
+local held = false
+function S.hold(on) held = on and true or false end
+function S.held() return held end
+for _, event in ipairs({"ballEnd", "tilt", "gameEnd"}) do kit.on(event, function() held = false end) end
+
 local lockedUntil = 0
 function S.launch()
-  if not cfg.enabled or not inLane() then return false end
+  if not cfg.enabled or not inLane() or held then return false end
   if kit.hw.now() < lockedUntil or (kit.multiball and kit.multiball.running()) then return false end
   lockedUntil = kit.hw.now() + cfg.lockMs
   kit.trace("game", {name = "launch"})

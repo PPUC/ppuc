@@ -839,6 +839,27 @@ test("shooter: launch button, lock-out, a saved ball launched by itself, playfie
   eq(pulsed() .. "/" .. s.env.launches, "2/1", "a saved ball: launched by itself, no launch event")
 end)
 
+test("shooter: a held ball stays in the lane until let go", function()
+  local s = kitSim([[
+    kit.shooter.config{lane = 15, launchButton = 11, plunger = 2, lockMs = 100}
+  ]])
+  local k = s.env.kit
+  local function pulsed()
+    local n = 0
+    for _, p in ipairs(s.pulses) do if p.coil == 2 then n = n + 1 end end
+    return n
+  end
+  s:startGame()
+  s:setSwitch(15, true)
+  k.shooter.hold(true)
+  eq(k.shooter.launch(), false, "held: no launch")
+  s:switch(11)
+  eq(pulsed(), 0, "not by the button either")
+  k.shooter.hold(false)
+  eq(k.shooter.launch(), true, "let go: launched")
+  eq(pulsed(), 1, "the plunger")
+end)
+
 test("lines: a running mode's line stays up, the score for a moment when it changes", function()
   local s = kitSim([[
     M = kit.mode{name = "m", priority = 200, scoreboard = "Mode",
