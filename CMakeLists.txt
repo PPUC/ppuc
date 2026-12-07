@@ -799,6 +799,31 @@ if(PPUC_HAVE_SDL3_TTF AND NOT (PLATFORM STREQUAL "win" OR PLATFORM STREQUAL "win
    )
 endif()
 
+# Whether the backbox screen carries a video mode (docs/VIDEO_MODES.md, phase
+# 0): moving sprites in stages over a game's scoreboard, with the renderer the
+# machine uses, and how steadily the frames come.
+if(PPUC_HAVE_SDL3_TTF AND NOT (PLATFORM STREQUAL "win" OR PLATFORM STREQUAL "win-mingw"))
+   add_executable(ppuc-video-bench
+      src/scoreboard/BurnEffect.cpp
+      src/scoreboard/Scoreboard.cpp
+      src/scoreboard/ScoreboardModel.cpp
+      src/scoreboard/ScoreboardYaml.cpp
+      src/tools/VideoBench.cpp
+   )
+   target_include_directories(ppuc-video-bench PUBLIC ${PPUC_INCLUDE_DIRS} src)
+   target_compile_definitions(ppuc-video-bench PRIVATE PPUC_HAS_SDL3_TTF)
+   target_link_directories(ppuc-video-bench PUBLIC
+      third-party/build-libs/${PLATFORM}-${ARCH}
+      third-party/runtime-libs/${PLATFORM}-${ARCH}
+   )
+   target_link_libraries(ppuc-video-bench LINK_PUBLIC
+      SDL3
+      SDL3_image
+      SDL3_ttf
+      ${PPUC_YAML_CPP_LINK_LIBRARY}
+   )
+endif()
+
 if(PPUC_BUILD_BACKBOX)
 add_executable(ppuc-backbox
    src/backbox.cpp

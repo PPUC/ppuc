@@ -222,11 +222,42 @@ the flipper switches anyway; launch and lockbar take their VPX keys.
 - **A bench mode** (`video.bench`): N sprites moving, with frame time and the time of `update` and
   `draw` on screen. It answers the Pi 4 question first (Phases).
 
+## The bench (phase 0)
+
+`ppuc-video-bench` (`src/tools/VideoBench.cpp`, staged beside `ppuc-pinmame` by the platform
+build scripts) draws moving, rotating sprites with alpha - a fifth of them blended additively -
+in stages of 100, 500 and 2000, with the renderer the machine's backglass uses. A machine thread
+steps them at 120 Hz and hands a draw list to the drawing thread, which replays the newest one:
+the hand-over a video mode will use. With `--game` it draws the game's scoreboard over them and
+puts them into its window. Per stage it prints the frame rate, the mean, 99th percentile and
+worst frame interval, the share of late frames (over 1.5 display frames) and the drawing
+thread's own time per frame; it passes when the stage of 500 reaches 98% of the display's rate
+with under 1% late frames (exit status 0).
+
+On the Raspberry Pi 4, on the machine's console (no desktop: it takes kmsdrm, as ppuc does) and
+with ppuc not running:
+
+```shell
+cd ppuc
+./ppuc-video-bench --game ../games/<game folder>
+./ppuc-video-bench --game ../games/<game folder> --no-vsync    # paced as ppuc's backglass is today
+./ppuc-video-bench --counts 500 --shot /tmp/bench.png         # and look at the frame
+```
+
+`--screen n` picks the backbox screen where there are two, `--renderer` an SDL renderer by name
+(the first line says which one ran), Escape ends it.
+
+Measured so far:
+
+| Machine | Renderer | Display | 100 / 500 / 2000 sprites over Trinity's board | Drawing time (500) |
+|---|---|---|---|---|
+| Mac (Apple silicon), window 1600x900 | opengl | 75 Hz | 75 / 75 / 75 fps, 0% late | 1.4 ms |
+| Raspberry Pi 4, 1920x1080 | to be measured | | | |
+
 ## Phases
 
-0. **Measure on a Pi 4** (before anything else): a bench built into ppuc, drawing 100 / 500 /
-   2000 moving textured sprites and texts into the backglass renderer at 1080p over the paused
-   scene, with the frame time logged. Pass: 60 frames a second steady with 500 sprites. This is
+0. **Measure on a Pi 4** (before anything else): `ppuc-video-bench` (above), drawing 100 / 500 /
+   2000 moving textured sprites at 1080p over the scoreboard, with the frame times logged. Pass: 60 frames a second steady with 500 sprites. This is
    expected to pass (the scoreboard draws a frame plus a few dozen textures today and the GPU has
    far more room), but it is the one thing the concept stands on.
 1. **The core**: `video.define/start/finish/stop`, the fixed-step clock, the display list and its
