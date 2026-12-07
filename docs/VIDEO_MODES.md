@@ -184,7 +184,7 @@ puts the flippers and switches back, so that the rule only has to release the ba
 |---|---|---|
 | `left` | the lower left flipper button | |
 | `right` | the lower right flipper button | |
-| `launch` | the launch / plunger button | Trinity: `revolver_launch` (3) |
+| `launch` | the launch / plunger button | Trinity: the gun's trigger, `revolver_handle_trigger` (11) |
 | `lockbar` | the lockbar (fire) button | new, see below |
 | `start` | the start button | not for playing: optional, e.g. to skip an intro |
 
@@ -274,7 +274,7 @@ buttons), `scoreboard::VideoFrame` and the feed's video calls
 `tests/test_video_modes.cpp`.
 
 - **Buttons** are named by the rules for now, `video.buttons{left = 114,
-  right = 112, launch = 3, trigger = 11}`, any names; the roles in the game's
+  right = 112, launch = 11}`, any names; the roles in the game's
   settings come with the lockbar button (phase 3).
 - **`video.available()`**: a mode needs the scoreboard's feed (a game with a
   `scoreboard.yaml`); without one `video.start` returns false and the rule
@@ -325,8 +325,7 @@ buttons), `scoreboard::VideoFrame` and the feed's video calls
 when its game.yaml asks for it, then its rules - into the rules engine
 without a game core, and shows its scoreboard with a mode in its window, with
 the mode's sounds. The keyboard is the buttons: Shift or the arrow keys the
-flipper buttons, Space or Return launch, Up or L the lockbar, T the gun's
-trigger; R plays the mode again, M opens the menu of the modes the rules
+flipper buttons, Space or Return launch, Up or L the lockbar; R plays the mode again, M opens the menu of the modes the rules
 defined, Escape quits. `--shot file.png --after ms` saves the window and
 quits. config-tool-qt starts it from a variant's Scoreboard page
 (*Play Video Modes*), on the variant as it is, unsaved changes too. The

@@ -5,7 +5,7 @@
 -- lanes carry things that knock the runner back (in a Western: horses and
 -- stagecoaches); then a bank to rest on; then a river, whose lanes carry
 -- things to stand on (logs), and the water everywhere else. On the far bank
--- bandits walk to and fro: "launch" (the gun's trigger) shoots straight up,
+-- bandits walk to and fro: "launch" (a gun's trigger) shoots straight up,
 -- and a bandit in the runner's column falls and comes back a little later.
 -- Each row reached for the first time in a crossing is a point, a bandit
 -- `bandits.points`, each crossing to the far bank `homePoints`, and the next

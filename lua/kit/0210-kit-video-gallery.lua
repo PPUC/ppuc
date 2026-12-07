@@ -1,8 +1,7 @@
 -- kit.video.gallery: a shooting gallery (0200-kit-video.lua).
 --
 -- Targets slide by on shelves, the sight sways up and down by itself, the
--- buttons "left" and "right" move it, "launch" or "trigger" fires (the skin's
--- `controls`). A number
+-- buttons "left" and "right" move it, "launch" fires (the skin's `controls`). A number
 -- of shots in a number of seconds; each target kind is worth its points. The
 -- game ends when the shots or the time are gone; result.score is the points.
 --
@@ -22,7 +21,7 @@
 --   images = {backdrop, sight, flash = {file, frames}, <kind> = {file, frames}}
 --                             a target's sheet: frame 1 whole, then its hit frames
 --   sounds = {shot, empty, hit_<kind>}
---   controls = {left = {"left"}, right = {"right"}, fire = {"launch", "trigger"}}
+--   controls = {left = {"left"}, right = {"right"}, fire = {"launch"}}
 --   style = "notice"          the scoreboard style of the points
 
 local defaults = {
@@ -37,7 +36,7 @@ local defaults = {
             bullet = "D8C070", spent = "3A2818", time = "E0C040", timeLow = "FF3030",
             bottle = "3A8A40", hat = "302018"},
   images = {}, sounds = {},
-  controls = {left = {"left"}, right = {"right"}, fire = {"launch", "trigger"}},
+  controls = {left = {"left"}, right = {"right"}, fire = {"launch"}},
   style = "notice",
 }
 

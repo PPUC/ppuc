@@ -11,7 +11,7 @@
 //
 // Keys: left flipper   Left arrow / left Shift    right flipper   Right arrow / right Shift
 //       launch         Space / Return             lockbar         Up arrow / L
-//       the gun's handle trigger  T               again R, the menu M, quit Escape
+//       again R, the menu M, quit Escape
 // In the menu: Up and Down choose, Return plays. --shot saves the window --after
 // ms (default 3000) into a PNG and quits, for a look without a screen.
 
@@ -45,7 +45,6 @@ enum : int
   kRight,
   kLaunch,
   kLockbar,
-  kTrigger,
 };
 
 int Usage()
@@ -160,8 +159,7 @@ int main(int argc, char** argv)
     return 1;
   }
   // The keys are the buttons, whatever switches the game gave them.
-  engine.SetVideoButtons({{kLeft, "left"}, {kRight, "right"}, {kLaunch, "launch"}, {kLockbar, "lockbar"},
-                          {kTrigger, "trigger"}});
+  engine.SetVideoButtons({{kLeft, "left"}, {kRight, "right"}, {kLaunch, "launch"}, {kLockbar, "lockbar"}});
 
   size_t chosen = 0;
   if (!wanted.empty())
@@ -199,8 +197,7 @@ int main(int argc, char** argv)
   scoreboard::VideoFrame video;
   const std::map<SDL_Keycode, int> keys = {
       {SDLK_LEFT, kLeft},    {SDLK_LSHIFT, kLeft},   {SDLK_RIGHT, kRight}, {SDLK_RSHIFT, kRight},
-      {SDLK_SPACE, kLaunch}, {SDLK_RETURN, kLaunch}, {SDLK_UP, kLockbar},  {SDLK_L, kLockbar},
-      {SDLK_T, kTrigger}};
+      {SDLK_SPACE, kLaunch}, {SDLK_RETURN, kLaunch}, {SDLK_UP, kLockbar},  {SDLK_L, kLockbar}};
   bool running = true;
   const uint64_t startedMs = SDL_GetTicks();
   while (running)
@@ -281,7 +278,7 @@ int main(int argc, char** argv)
     {
       SDL_SetRenderDrawColor(renderer, 255, 240, 200, 255);
       SDL_RenderDebugText(renderer, 8, static_cast<float>(h) / 2.0f - 12.0f,
-                          "Shift/arrows: flippers  Space: launch  Up/L: lockbar  T: trigger  Esc: quit");
+                          "Shift/arrows: flippers  Space: launch  Up/L: lockbar  Esc: quit");
     }
     SDL_SetRenderScale(renderer, 1.0f, 1.0f);
     if (!shot.empty() && SDL_GetTicks() - startedMs >= shotAfterMs)
