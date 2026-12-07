@@ -45,6 +45,7 @@ uses it.
 | `0200-kit-video` | a library of small games for video modes (docs/VIDEO_MODES.md), skinned by a game: `kit.video.<game>{name, ...skin}` defines the mode and returns `play{onEnd}`; pictures the skin does not name are drawn as shapes in its colours; without video modes (the simulator) `play` returns false |
 | `0210-kit-video-gallery` | `kit.video.gallery`: a shooting gallery – targets on shelves, a swaying sight, shots and time |
 | `0220-kit-video-crossing` | `kit.video.crossing`: across a road (things that knock you back) and a river (things to stand on), lives, time, bandits on the far bank to shoot |
+| `0230-kit-video-reaction` | `kit.video.reaction`: moves played as clips (sprite sheets over the whole canvas) that each want buttons within a moment after their cue; feints want none; a mistake costs a life; faster as it goes |
 | `0190-kit-game` | owns the `ppuc.on*` handlers; `gameStart`, `ballStart`, `ballEnd`, `bonusCount`, `switchClosed` … events; `kit.canStartGame`, `kit.startChecks`; `kit.bonusDone()` ends a game's bonus count, `kit.beforeNextBall` hooks first |
 
 A mode, complete (from wpc-re's Dirty Harry, `games/dh_lx2/lua/original/modes/car_chase.lua`):

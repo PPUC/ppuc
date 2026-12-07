@@ -356,10 +356,11 @@ may set, with the defaults. So far:
 |---|---|
 | `kit.video.gallery` | a shooting gallery: targets slide by on shelves, a sight sways up and down by itself, left/right move it, a button fires; shots and time |
 | `kit.video.crossing` | across a road whose lanes carry things that knock the runner back, then a river whose lanes carry things to stand on; left/right step, a button hops forward; bandits walk on the far bank, a button shoots straight up at the one in the runner's column; rows, the far bank and bandits score; lives and time |
+| `kit.video.reaction` | moves one after another, by chance or in the skin's order, each a clip (a sprite sheet played over the whole canvas, e.g. cut from film) that wants a set of buttons, in any order, within a moment after its cue frame; a feint wants none; a button too early, a wrong one or none in time is a mistake and costs a life; the clips get faster and the moment shorter; the time won ends it with the win picture, the lives gone with the lose picture. Without clips each move shows its label: a reaction test in colours |
 
 Their tests run them in the real engine: `tests/test_video_library.cpp`.
-Trinity skins both: the Shooting Gallery (Wildcat Hendricks) and the River
-Crossing.
+Trinity skins all three: the Wildcat Duel (Wildcat Hendricks; clips cut from
+a film scene, 768x432 JPEG sheets), the Shooting Gallery and the River Crossing.
 
 ## Phases
 

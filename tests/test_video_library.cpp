@@ -28,7 +28,7 @@ std::string KitFile(const char* name)
 std::string Library()
 {
   return "kit = {}\n" + KitFile("0200-kit-video.lua") + "\n" + KitFile("0210-kit-video-gallery.lua") + "\n" +
-         KitFile("0220-kit-video-crossing.lua") + "\n";
+         KitFile("0220-kit-video-crossing.lua") + "\n" + KitFile("0230-kit-video-reaction.lua") + "\n";
 }
 
 struct LibraryHarness
@@ -171,5 +171,81 @@ TEST_CASE("the library's crossing: hops score rows, the far bank more, water cos
     h.Press(60);
     h.Run(20);
     CHECK(h.rules.speech == std::vector<std::string>{"stopped 5"});
+  }
+}
+
+TEST_CASE("the library's reaction game: the wanted buttons in time score, anything else is a mistake")
+{
+  // Moves without clips: 15 frames at 10 fps, the cue on frame 5 (0.4 s in),
+  // a window of a second. No rest between moves to speak of.
+  const std::string skin = R"LUA(
+    video.buttons{left = 1, right = 2, launch = 3}
+  )LUA";
+  const std::string start = R"LUA(
+    function ppuc.onSwitchChanged(n, s)
+      if n == 50 and s == 1 then play{onEnd = function(r) ppuc.speech(r.reason .. " " .. r.score) end} end
+      if n == 60 and s == 1 then video.stop() end
+    end
+  )LUA";
+  SUBCASE("left, then both, then a feint let pass")
+  {
+    LibraryHarness h(skin + R"LUA(
+      play = kit.video.reaction{name = "x", seconds = 30, window = {1, 1}, pause = {0.05, 0.05},
+        sequence = {"left", "both", "feint"},
+        moves = {{kind = "left", want = {"left"}, points = 1},
+                 {kind = "both", want = {"left", "launch"}, points = 3},
+                 {kind = "feint", want = {}, points = 2}}}
+    )LUA" + start);
+    h.Press(50);
+    h.Run(600);   // the rest, and into the first move past its cue
+    h.Press(1);   // left: 1
+    h.Run(1600);  // the clip plays out, the rest, the next move past its cue
+    h.Press(3);
+    h.Press(1);   // both, in any order: 3
+    h.Run(1600);
+    h.Run(1200);  // the feint passes untouched: 2
+    h.Press(60);
+    h.Run(20);
+    CHECK(h.rules.speech == std::vector<std::string>{"stopped 6"});
+  }
+  SUBCASE("a press during a feint")
+  {
+    LibraryHarness h(skin + R"LUA(
+      play = kit.video.reaction{name = "x", seconds = 30, window = {1, 1}, pause = {0.05, 0.05},
+        sequence = {"feint"}, moves = {{kind = "feint", want = {}}}, ending = {seconds = 0.5}}
+    )LUA" + start);
+    h.Press(50);
+    h.Run(600);
+    h.Press(1);
+    h.Run(1000);
+    CHECK(h.rules.speech == std::vector<std::string>{"finished 0"});
+  }
+  SUBCASE("too early, the wrong button, too late; lives")
+  {
+    LibraryHarness h(skin + R"LUA(
+      play = kit.video.reaction{name = "x", seconds = 30, lives = 3, window = {1, 1}, pause = {0.05, 0.05},
+        sequence = {"left", "left", "left"}, moves = {{kind = "left", want = {"left"}}}, ending = {seconds = 0.5}}
+    )LUA" + start);
+    h.Press(50);
+    h.Run(200);   // the move started, its cue not yet
+    h.Press(1);   // too early: a life
+    h.Run(1300);  // a second's rest, the next move past its cue
+    h.Press(2);   // the wrong button: a life
+    h.Run(1300);
+    h.Run(1200);  // nothing in time: the last life
+    h.Run(800);
+    CHECK(h.rules.speech == std::vector<std::string>{"finished 0"});
+  }
+  SUBCASE("the time ends it, the win")
+  {
+    LibraryHarness h(skin + R"LUA(
+      play = kit.video.reaction{name = "x", seconds = 3, window = {1, 1}, pause = {0.05, 0.05},
+        moves = {{kind = "left", want = {"left"}}}, ending = {seconds = 0.5}}
+    )LUA" + start);
+    h.Press(50);
+    h.Run(600);
+    h.Press(1);
+    h.Run(3500);
+    CHECK(h.rules.speech == std::vector<std::string>{"finished 1"});
   }
 }
