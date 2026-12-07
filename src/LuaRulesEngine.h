@@ -164,6 +164,14 @@ class LuaRulesEngine
   // Video modes (docs/VIDEO_MODES.md, LuaVideoApi.cpp): whether one runs. Its
   // frames go to the scoreboard feed; without a feed a mode does not start.
   bool VideoActive() const;
+  // For tools that play a game's modes without a machine (ppuc-video-play)
+  // and for tests: the modes the rules defined, in definition order; a mode
+  // started as a rule would, with nothing to do at its end; how the last one
+  // so started ended ("finished 12", empty while it runs); the buttons.
+  std::vector<std::string> VideoModeNames();
+  bool StartVideoMode(const std::string& name);
+  std::string LastVideoResult();
+  void SetVideoButtons(const std::unordered_map<int, std::string>& buttons);
   // Where the video modes' messages go (a mode that failed or ran late); stdout
   // without one.
   using LogCallback = std::function<void(const std::string& message)>;

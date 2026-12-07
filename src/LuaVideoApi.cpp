@@ -42,6 +42,7 @@ constexpr uint64_t kBudgetUs = 4000;
 const char* kPrelude = R"LUA(
 local native = ...
 local modes = {}
+local order = {}
 local current = nil
 local held = {}
 
@@ -50,6 +51,7 @@ video = {}
 function video.define(name, mode)
   if type(name) ~= "string" or name == "" then error("video.define: a mode needs a name", 2) end
   if type(mode) ~= "table" then error("video.define: a mode is a table of functions", 2) end
+  if modes[name] == nil then order[#order + 1] = name end
   modes[name] = mode
 end
 
@@ -111,6 +113,16 @@ function video.stop()
 end
 
 local internal = {}
+
+-- For tools (LuaRulesEngine::VideoModeNames, StartVideoMode, LastVideoResult).
+function internal.names() return table.concat(order, "\n") end
+local lastResult = ""
+function internal.play(name)
+  lastResult = ""
+  if modes[name] == nil then return false end
+  return video.start(name, {onEnd = function(r) lastResult = r.reason .. " " .. tostring(r.score) end})
+end
+function internal.result() return lastResult end
 
 function internal.step(dt)
   local c = current
@@ -436,6 +448,55 @@ void LuaRulesEngine::UpdateVideo(uint64_t nowMs)
     VideoLog("video mode " + v.name + ": update and draw took " + std::to_string(tookUs / 1000) + "." +
              std::to_string(tookUs / 100 % 10) + " ms (budget 4 ms)");
   }
+}
+
+std::vector<std::string> LuaRulesEngine::VideoModeNames()
+{
+  std::lock_guard<std::recursive_mutex> lock(m_mutex);
+  std::vector<std::string> names;
+  if (m_lua == nullptr || !m_video || m_video->internalRef == -2 || !CallVideo("names", 0, nullptr)) return names;
+  std::string list = lua_isstring(m_lua, -1) ? lua_tostring(m_lua, -1) : "";
+  lua_pop(m_lua, 1);
+  size_t start = 0;
+  while (start < list.size())
+  {
+    const size_t end = list.find('\n', start);
+    names.push_back(list.substr(start, end == std::string::npos ? std::string::npos : end - start));
+    if (end == std::string::npos) break;
+    start = end + 1;
+  }
+  return names;
+}
+
+bool LuaRulesEngine::StartVideoMode(const std::string& name)
+{
+  std::lock_guard<std::recursive_mutex> lock(m_mutex);
+  if (m_lua == nullptr || m_fatalError || !m_video || m_video->internalRef == -2) return false;
+  lua_pushstring(m_lua, name.c_str());
+  std::string error;
+  if (!CallVideo("play", 1, &error))
+  {
+    VideoLog("video mode " + name + ": " + error);
+    return false;
+  }
+  const bool started = lua_toboolean(m_lua, -1) != 0;
+  lua_pop(m_lua, 1);
+  return started;
+}
+
+std::string LuaRulesEngine::LastVideoResult()
+{
+  std::lock_guard<std::recursive_mutex> lock(m_mutex);
+  if (m_lua == nullptr || !m_video || m_video->internalRef == -2 || !CallVideo("result", 0, nullptr)) return {};
+  std::string result = lua_isstring(m_lua, -1) ? lua_tostring(m_lua, -1) : "";
+  lua_pop(m_lua, 1);
+  return result;
+}
+
+void LuaRulesEngine::SetVideoButtons(const std::unordered_map<int, std::string>& buttons)
+{
+  std::lock_guard<std::recursive_mutex> lock(m_mutex);
+  if (m_video) m_video->buttons = buttons;
 }
 
 bool LuaRulesEngine::VideoTakesSwitch(int number, uint8_t state)

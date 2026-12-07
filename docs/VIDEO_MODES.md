@@ -319,6 +319,20 @@ buttons), `scoreboard::VideoFrame` and the feed's video calls
   rules, at most 8 at once; `draw` once the screen has shown the last frame.
   A call of both over 4 ms is logged, at most every 5 s.
 
+## Playing modes on the desktop
+
+`ppuc-video-play <game folder> [mode]` loads a game as ppuc does - the kit
+when its game.yaml asks for it, then its rules - into the rules engine
+without a game core, and shows its scoreboard with a mode in its window, with
+the mode's sounds. The keyboard is the buttons: Shift or the arrow keys the
+flipper buttons, Space or Return launch, Up or L the lockbar, T the gun's
+trigger; R plays the mode again, M opens the menu of the modes the rules
+defined, Escape quits. `--shot file.png --after ms` saves the window and
+quits. config-tool-qt starts it from a variant's Scoreboard page
+(*Play Video Modes*), on the variant as it is, unsaved changes too. The
+engine's calls for it are `VideoModeNames`, `StartVideoMode`,
+`LastVideoResult` and `SetVideoButtons`.
+
 ## The library
 
 A game need not write a mode: the kit has a library of small games

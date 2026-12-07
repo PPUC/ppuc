@@ -825,6 +825,45 @@ if(PPUC_HAVE_SDL3_TTF AND NOT (PLATFORM STREQUAL "win" OR PLATFORM STREQUAL "win
    )
 endif()
 
+# A game's video modes played on the desktop with the keyboard, its kit and
+# rules loaded as ppuc loads them, on its scoreboard (docs/VIDEO_MODES.md,
+# "Tools"); config-tool-qt starts it from a variant's Scoreboard page.
+if(PPUC_HAVE_SDL3_TTF AND NOT (PLATFORM STREQUAL "win" OR PLATFORM STREQUAL "win-mingw"))
+   add_executable(ppuc-video-play
+      src/Adjustments.cpp
+      src/LuaGameApi.cpp
+      src/LuaRulesEngine.cpp
+      src/LuaVideoApi.cpp
+      src/MachineState.cpp
+      src/SwitchReport.cpp
+      src/dmd/DmdCanvas.cpp
+      src/game/GameCore.cpp
+      src/runtime/RulesScripts.cpp
+      src/scoreboard/BurnEffect.cpp
+      src/scoreboard/Scoreboard.cpp
+      src/scoreboard/ScoreboardModel.cpp
+      src/scoreboard/ScoreboardYaml.cpp
+      src/tools/VideoPlay.cpp
+      ${PPUC_LUA_SOURCES}
+   )
+   target_include_directories(ppuc-video-play PUBLIC ${PPUC_INCLUDE_DIRS} src)
+   target_compile_definitions(ppuc-video-play PRIVATE PPUC_HAS_SDL3_TTF)
+   target_link_directories(ppuc-video-play PUBLIC
+      third-party/build-libs/${PLATFORM}-${ARCH}
+      third-party/runtime-libs/${PLATFORM}-${ARCH}
+   )
+   target_link_libraries(ppuc-video-play LINK_PUBLIC
+      SDL3
+      SDL3_image
+      SDL3_ttf
+      ${PPUC_YAML_CPP_LINK_LIBRARY}
+   )
+   if(PPUC_HAS_SDL3_MIXER_HEADERS AND PPUC_HAS_SDL3_MIXER_LIBS)
+      target_compile_definitions(ppuc-video-play PRIVATE PPUC_HAS_SDL3_MIXER)
+      target_link_libraries(ppuc-video-play LINK_PUBLIC ${PPUC_SDL3_MIXER_LINK_NAME})
+   endif()
+endif()
+
 if(PPUC_BUILD_BACKBOX)
 add_executable(ppuc-backbox
    src/backbox.cpp

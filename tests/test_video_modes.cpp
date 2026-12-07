@@ -359,3 +359,21 @@ TEST_CASE("a video mode draws its pictures and plays its sounds")
   CHECK(sounds == std::vector<std::string>{"scoreboard/video/pics/shot.mp3"});
   CHECK(rules.speech == std::vector<std::string>{"true"});
 }
+
+TEST_CASE("tools list the modes, start one and read how it ended")
+{
+  RulesHarness rules(R"LUA(
+    video.define("b", {load = function(state) state.score = 7 end})
+    video.define("a", {load = function(state) end})
+  )LUA");
+  scoreboard::Feed feed;
+  rules.engine().SetScoreboardFeed(&feed);
+  rules.LoadOrFail();
+  CHECK(rules.engine().VideoModeNames() == std::vector<std::string>{"b", "a"});
+  CHECK_FALSE(rules.engine().StartVideoMode("nope"));
+  rules.engine().SetVideoButtons({{9003, "launch"}});
+  REQUIRE(rules.engine().StartVideoMode("b"));
+  CHECK(rules.engine().LastVideoResult().empty());
+  rules.engine().CallGameHandler("onBallEnd");
+  CHECK(rules.engine().LastVideoResult() == "stopped 7");
+}

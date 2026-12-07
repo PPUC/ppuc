@@ -22,6 +22,7 @@ cp build/ppuc-backbox ppuc/
 # Built only where SDL_ttf is.
 if [ -f build/ppuc-scoreboard-preview ]; then cp build/ppuc-scoreboard-preview ppuc/; fi
 if [ -f build/ppuc-video-bench ]; then cp build/ppuc-video-bench ppuc/; fi
+if [ -f build/ppuc-video-play ]; then cp build/ppuc-video-play ppuc/; fi
 cp -P third-party/runtime-libs/linux-aarch64/*.so* ppuc/
 cp -R third-party/pinmame-nvram-maps ppuc/
 # PPUC's game kit, loaded before a script game's rules (lua/README.md)
