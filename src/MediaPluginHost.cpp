@@ -516,6 +516,7 @@ public:
   void OnGameEnd();
   void QueueEvent(char source, int id, int value);
   void SetOverlayDraw(MediaPluginHost::OverlayDraw draw) { overlayDraw_ = std::move(draw); }
+  void SetSceneHidden(bool hidden) { sceneHidden_.store(hidden, std::memory_order_release); }
   bool HasBackglass() const { return backglassRenderer_ != nullptr; }
   SDL_Window* BackglassWindow() const { return backglassRenderer_ != nullptr ? backglassWindow_ : nullptr; }
   void QueueSegmentDisplay(int digit, int value);
@@ -637,6 +638,7 @@ private:
   SDL_Window* backglassWindow_ = nullptr;
   SDL_Renderer* backglassRenderer_ = nullptr;
   MediaPluginHost::OverlayDraw overlayDraw_;
+  std::atomic<bool> sceneHidden_{false};
   bool backglassFrameDrewImage_ = false;
   bool loggedNoBackglassRenderer_ = false;
   bool loggedNoPluginBackglassRenderer_ = false;
@@ -1337,6 +1339,20 @@ void MediaPluginHost::Impl::Process()
   };
 
   backglassFrameDrewImage_ = false;
+  if (sceneHidden_.load(std::memory_order_acquire))
+  {
+    // A video mode covers the window; the overlay draws everything.
+    SDL_SetRenderDrawColor(backglassRenderer_, 0, 0, 0, 255);
+    SDL_RenderClear(backglassRenderer_);
+    int w = 0;
+    int h = 0;
+    if (overlayDraw_ && SDL_GetCurrentRenderOutputSize(backglassRenderer_, &w, &h) && w > 0 && h > 0)
+    {
+      overlayDraw_(backglassRenderer_, w, h);
+    }
+    SDL_RenderPresent(backglassRenderer_);
+    return;
+  }
   const int rendered = renderer->Render(&ctx, renderer->context);
   const uint64_t nowMs = SDL_GetTicks();
   if ((!rendered || !backglassFrameDrewImage_) &&
@@ -2012,6 +2028,8 @@ void MediaPluginHost::QueueEvent(char source, int id, int value)
 }
 
 void MediaPluginHost::SetOverlayDraw(OverlayDraw draw) { impl_->SetOverlayDraw(std::move(draw)); }
+
+void MediaPluginHost::SetSceneHidden(bool hidden) { impl_->SetSceneHidden(hidden); }
 
 bool MediaPluginHost::HasBackglass() const { return impl_->HasBackglass(); }
 

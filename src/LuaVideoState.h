@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <string>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 #include "LuaRulesEngine.h"
@@ -36,6 +37,13 @@ struct LuaRulesEngine::VideoState
   std::string failure;
   // When a mode last took too long, for not saying it every frame.
   uint64_t slowSaidMs = 0;
+
+  // The mode's pictures (names in its folder) and the cell size of those
+  // that are sprite sheets.
+  std::vector<std::string> images;
+  std::unordered_map<std::string, std::pair<int, int>> sheets;
+  // g.blend("add") for what draw() draws after it.
+  bool additive = false;
 
   // Switch number -> button name ("left", "right", "launch", "lockbar", ...).
   std::unordered_map<int, std::string> buttons;

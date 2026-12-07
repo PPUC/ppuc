@@ -61,6 +61,9 @@ class ScoreboardPainter
   // into `frame` (whose old contents become the painter's next buffer), true.
   // Thread safe.
   bool TakeFrame(std::vector<uint8_t>& frame);
+  // A video mode covers the scene window (docs/VIDEO_MODES.md): PUP need not
+  // be drawn under it. Thread safe.
+  bool VideoActive() const { return m_videoActive.load(std::memory_order_acquire); }
 
  private:
   void ThreadMain(scoreboard::Layout layout, std::string folder, scoreboard::Feed* feed, const tools::PageFeed* tools,
@@ -73,6 +76,7 @@ class ScoreboardPainter
   std::condition_variable m_wake;
   bool m_stop = false;
   std::atomic<bool> m_fillWindow{true};
+  std::atomic<bool> m_videoActive{false};
 
   int m_width = 0;
   int m_height = 0;

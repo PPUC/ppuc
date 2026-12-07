@@ -115,6 +115,8 @@ class Board
   void DrawBoard(int w, int h, const Snapshot& snapshot, bool fillWindow, uint64_t nowMs, const VideoFrame* video);
   // A video mode's frame scaled into `area` keeping its shape, clipped to it.
   void DrawVideo(const VideoFrame& video, const SDL_FRect& area);
+  // The mode whose pictures were loaded last.
+  std::string m_videoMode;
 
   Layout m_layout;
   std::string m_folder;

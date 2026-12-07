@@ -268,6 +268,9 @@ video.buttons{left = 114, right = 112, launch = 3}   -- which switch is which bu
 video.define("gallery", {size = {640, 360}, load = ..., button = ..., update = ..., draw = ...})
 video.start("gallery", {seconds = 20, onEnd = function(result) ... end})  -- false: no screen, or one runs
 video.finish(score)   video.stop()   video.active()   video.held("left")   video.available()
+video.sound("shot.mp3")   -- scoreboard/video/<mode>/shot.mp3
+-- in draw(state, g): g.clear, g.fill, g.rect, g.line, g.circle, g.text, g.image, g.blend,
+--                    g.push, g.pop, g.translate, g.scale
 ```
 
 While a mode runs its buttons go to it, not to `onSwitchChanged`, and a

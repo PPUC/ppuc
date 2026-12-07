@@ -147,6 +147,7 @@ void ScoreboardPainter::ThreadMain(scoreboard::Layout layout, std::string folder
         const uint64_t nowMs = SteadyMs();
         const bool changed = feed->ReadIfNewer(snapshot.version, &snapshot);
         const bool videoChanged = feed->ReadVideoIfNewer(video.version, &video);
+        m_videoActive.store(video.active, std::memory_order_release);
         const bool newCallouts = feed->HasCallouts();
         const bool toolsChanged = tools != nullptr && tools->ReadIfNewer(&toolsVersion, &toolsOpen, &toolsPage);
         const tools::Notice shownNotice = notice != nullptr ? notice->At(nowMs) : tools::Notice();

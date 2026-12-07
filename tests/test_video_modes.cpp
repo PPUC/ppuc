@@ -291,3 +291,71 @@ TEST_CASE("the flippers come back when the hold ends")
   REQUIRE(off != nullptr);
   CHECK(off->value == 0);
 }
+
+TEST_CASE("a video mode draws its pictures and plays its sounds")
+{
+  RulesHarness rules(R"LUA(
+    video.define("pics", {
+      size = {200, 100},
+      images = {"wall.png", {"outlaw.png", frames = {32, 16}}},
+      load = function(state) end,
+      draw = function(state, g)
+        g.image("wall.png", 0, 0)
+        g.scale(2)
+        g.image("outlaw.png", 10, 20, {frame = 2, anchor = "bottom", scale = 1.5, rotation = 90,
+                                         alpha = 0.5, flip = true, tint = "FF0000"})
+        g.blend("add")
+        g.fill(0, 0, 5, 5, "FFFFFF80")
+        g.blend("normal")
+        g.circle(1, 1, 1)
+      end,
+    })
+    function ppuc.onSwitchChanged(number, state)
+      if number == 1 then video.start("pics") end
+      if number == 2 then played = video.sound("shot.mp3") end
+      if number == 3 then ppuc.speech(tostring(played)) end
+    end
+  )LUA");
+  scoreboard::Feed feed;
+  std::vector<std::string> sounds;
+  rules.engine().SetScoreboardFeed(&feed);
+  rules.engine().SetSoundCallback([&](const std::string& file) {
+    sounds.push_back(file);
+    return true;
+  });
+  rules.LoadOrFail();
+  rules.engine().ProcessSwitchState(1, 1);
+  rules.AdvanceAndUpdate(10);
+
+  scoreboard::VideoFrame frame;
+  REQUIRE(feed.ReadVideoIfNewer(0, &frame));
+  CHECK(frame.mode == "pics");
+  CHECK(frame.folder == "video/pics/");
+  CHECK(frame.images == std::vector<std::string>{"wall.png", "outlaw.png"});
+  REQUIRE(frame.commands.size() == 4);
+  const auto& wall = frame.commands[0];
+  CHECK(wall.kind == scoreboard::VideoCommand::Kind::Image);
+  CHECK(wall.text == "wall.png");
+  CHECK(wall.frameW == 0);
+  CHECK(wall.w == 1.0f);
+  const auto& outlaw = frame.commands[1];
+  CHECK(outlaw.text == "outlaw.png");
+  CHECK(outlaw.x == 20.0f);       // scaled by g.scale(2)
+  CHECK(outlaw.w == 3.0f);        // 2 x 1.5
+  CHECK(outlaw.frame == 1);       // the second cell
+  CHECK(outlaw.frameW == 32);
+  CHECK(outlaw.frameH == 16);
+  CHECK(outlaw.anchor == scoreboard::VideoCommand::Anchor::Bottom);
+  CHECK(outlaw.angle == 90.0f);
+  CHECK(outlaw.flip);
+  CHECK(outlaw.rgba == 0xff000080u);
+  CHECK_FALSE(outlaw.additive);
+  CHECK(frame.commands[2].additive);
+  CHECK(frame.commands[2].rgba == 0xffffff80u);
+  CHECK_FALSE(frame.commands[3].additive);
+
+  rules.engine().ProcessSwitchState(2, 1);
+  rules.engine().ProcessSwitchState(3, 1);
+  CHECK(sounds == std::vector<std::string>{"scoreboard/video/pics/shot.mp3"});
+  CHECK(rules.speech == std::vector<std::string>{"true"});
+}

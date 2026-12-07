@@ -989,7 +989,9 @@ static int MSGPIAPI RenderScoreboard(VPXRenderContext2D* ctx, void*)
   const float dh = static_cast<float>(h) * scale;
   // Without PUP (no pack, nothing played yet) the idle picture fills the
   // window; the painter switches on the next picture.
-  if (RenderPupUnder(ctx, (ctx->outWidth - dw) * 0.5f, (ctx->outHeight - dh) * 0.5f, dw, dh) && !pupShown)
+  // Under a video mode PUP is not drawn: the mode covers its window.
+  if (!painter.VideoActive() &&
+      RenderPupUnder(ctx, (ctx->outWidth - dw) * 0.5f, (ctx->outHeight - dh) * 0.5f, dw, dh) && !pupShown)
   {
     pupShown = true;
     LPI_LOGI_CPP("PPUC: PUP's videos show through the scoreboard's window"s);

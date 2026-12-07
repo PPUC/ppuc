@@ -82,6 +82,9 @@ class MediaPluginHost
   // simply the last thing drawn into it.
   using OverlayDraw = std::function<void(SDL_Renderer*, int, int)>;
   void SetOverlayDraw(OverlayDraw draw);
+  // A video mode covers the scene (docs/VIDEO_MODES.md): the backglass is
+  // not drawn under it. PUP goes on playing (and sounding) unseen.
+  void SetSceneHidden(bool hidden);
   // Whether there is a backglass window to draw into at all. A machine with a
   // translite, or with no video, has none and the overlay opens its own.
   bool HasBackglass() const;

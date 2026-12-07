@@ -1,11 +1,12 @@
 # Video modes - concept
 
-Status: phase 1 built (2026-12-07): the `video` API with shapes and texts,
-the clock, the frames on the scoreboard (in ppuc-pinmame and in Visual
-Pinball X), the buttons, the flippers held and every way a mode ends; the
-first mode is Trinity's Shooting Gallery. Pictures, sounds and the tools
-are still to come (Phases). [As built](#as-built-phase-1) lists where phase 1
-differs from the concept below.
+Status: phases 1 and 2 built (2026-12-07): the `video` API with shapes,
+texts, pictures, sprite sheets, additive blending and sounds, the clock, the
+frames on the scoreboard (in ppuc-pinmame and in Visual Pinball X), the
+buttons, the flippers held and every way a mode ends; the first mode is
+Trinity's Shooting Gallery. The lockbar button, the tools and the DMD canvas
+are still to come (Phases). [As built](#as-built-phases-1-and-2) lists where
+the code differs from the concept below.
 
 A *video mode* is a small game that runs on the backbox screen while the ball is held: the
 player plays it with the flipper buttons, the launch button and a lockbar button, and it ends
@@ -264,7 +265,7 @@ GPU there, and the Mac drew 2000 sprites in under 4 ms. Run the bench on the Pi 
 ships a video mode; if it fails, the fallbacks are fewer sprites, a smaller canvas scaled up, or
 a lower frame rate for the mode.
 
-## As built (phase 1)
+## As built (phases 1 and 2)
 
 Code: `src/LuaVideoApi.cpp` (the `video` table, its clock, `g`, the
 buttons), `scoreboard::VideoFrame` and the feed's video calls
@@ -291,13 +292,29 @@ buttons), `scoreboard::VideoFrame` and the feed's video calls
 - **The flippers** are held off through `GameCore::HoldFlippers`, which sets
   the tilt's inhibit switch (`tilt.inhibitSwitch`) apart from a tilt. A ROM
   game's flippers are not held yet.
-- **The scene video** is covered, not paused: the mode's canvas is drawn
-  over the window. Pausing it and its sound comes with phase 2.
+- **The scene video** is not drawn while a mode runs (ppuc-pinmame's
+  backglass, `MediaPluginHost::SetSceneHidden`, and the VPX plugin skip PUP),
+  but PUP goes on playing it, with its sound: ppuc cannot pause a PUP pack.
+  A rule that wants the scene quiet sends the pack a trigger of its own
+  (`ppuc.pupTrigger`) when it starts the mode.
 - **`g`**: `clear`, `rect`, `fill`, `line`, `circle(x, y, r, color, filled)`,
-  `text(text, x, y, {size, style, align})`, `push`, `pop`, `translate`,
-  `scale`. A text's colour is its style's (the layout's `styles`); lines are
-  one pixel wide (draw thick ones as thin `fill`s). At most 20,000 drawings
-  a frame.
+  `text(text, x, y, {size, style, align})`, `image(name, x, y, {scale,
+  rotation, alpha, flip, anchor, frame, tint})`, `blend("add" | "normal")`,
+  `push`, `pop`, `translate`, `scale`. A text's colour is its style's (the
+  layout's `styles`); lines are one pixel wide (draw thick ones as thin
+  `fill`s). At most 20,000 drawings a frame.
+- **Pictures** are the mode's `images`, in the game folder's
+  `scoreboard/video/<mode>/` (in config-tool-qt's project: the variant's
+  media `scoreboard/video/<mode>/`), PNG with alpha; their pixels are canvas
+  units. An entry `{"name.png", frames = {w, h}}` is a sprite sheet of
+  w x h cells, row by row; `frame = n` picks the n-th, from 1. `anchor` is
+  `"topleft"` (default), `"center"` or `"bottom"` (the middle of its bottom
+  edge). They are made into textures when the mode's first frame is drawn.
+- **Sounds**: `video.sound(name)` plays `scoreboard/video/<mode>/<name>`
+  through `ppuc.playSound`: MP3, one at a time, the next replacing it.
+- **In Visual Pinball X** the scoreboard is a software-drawn texture that the
+  plugin updates every third VPX frame, so a mode shows at about 20 frames a
+  second there, though it is stepped and drawn as on the machine.
 - **The clock**: `update` in steps of 1/120 s on the thread that runs the
   rules, at most 8 at once; `draw` once the screen has shown the last frame.
   A call of both over 4 ms is logged, at most every 5 s.

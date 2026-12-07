@@ -304,7 +304,15 @@ struct VideoCommand
     Line,          // from x, y to w, h
     Circle,        // an outline around x, y with radius w
     FilledCircle,  // a filled one
-    Text           // `text` at x, y (its top), `size` high, in `style`
+    Text,          // `text` at x, y (its top), `size` high, in `style`
+    Image          // the picture `text` (of the frame's folder) at x, y, scaled w x h
+  };
+  // Where x, y is on a picture.
+  enum class Anchor : uint8_t
+  {
+    TopLeft,
+    Center,
+    Bottom  // the middle of its bottom edge: something standing on a shelf
   };
   Kind kind = Kind::Clear;
   float x = 0, y = 0, w = 0, h = 0;
@@ -313,6 +321,17 @@ struct VideoCommand
   Align align = Align::Left;
   std::string text;
   std::string style;
+  // Added onto what is under it (light, fire) instead of covering it.
+  bool additive = false;
+  // Pictures: degrees clockwise about the picture's middle, mirrored left to
+  // right, the anchor, and a frame of a sprite sheet (frameW x frameH cells,
+  // row by row; 0: the whole picture). rgba tints it; its alpha fades it.
+  float angle = 0;
+  bool flip = false;
+  Anchor anchor = Anchor::TopLeft;
+  int frame = 0;
+  int frameW = 0;
+  int frameH = 0;
 };
 
 struct VideoFrame
@@ -323,6 +342,12 @@ struct VideoFrame
   bool board = false;
   int width = 640;
   int height = 360;
+  // The mode's name and its pictures' folder, relative to the scoreboard's
+  // ("video/<mode>/"), and the pictures it declared, loaded before its first
+  // frame is drawn.
+  std::string mode;
+  std::string folder;
+  std::vector<std::string> images;
   std::vector<VideoCommand> commands;
   // Changes with every frame published.
   uint64_t version = 0;

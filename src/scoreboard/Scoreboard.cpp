@@ -564,8 +564,16 @@ void Board::DrawVideo(const VideoFrame& video, const SDL_FRect& area)
   SDL_SetRenderClipRect(m_renderer, &clip);
   const auto X = [&](float x) { return ox + x * scale; };
   const auto Y = [&](float y) { return oy + y * scale; };
+  if (video.mode != m_videoMode)
+  {
+    // A mode's pictures are made into textures before its first frame, not
+    // while it plays.
+    m_videoMode = video.mode;
+    for (const std::string& name : video.images) Picture(video.folder + name);
+  }
   for (const VideoCommand& c : video.commands)
   {
+    SDL_SetRenderDrawBlendMode(m_renderer, c.additive ? SDL_BLENDMODE_ADD : SDL_BLENDMODE_BLEND);
     switch (c.kind)
     {
       case VideoCommand::Kind::Clear:
@@ -635,6 +643,47 @@ void Board::DrawVideo(const VideoFrame& video, const SDL_FRect& area)
       {
         const int px = std::max(4, static_cast<int>(std::lround(c.size * scale)));
         DrawText(c.text, c.style, px, X(c.x), Y(c.y), c.align);
+        break;
+      }
+      case VideoCommand::Kind::Image:
+      {
+        SDL_Texture* texture = Picture(video.folder + c.text);
+        if (texture == nullptr) break;
+        float tw = 0, th = 0;
+        SDL_GetTextureSize(texture, &tw, &th);
+        SDL_FRect src{0, 0, tw, th};
+        if (c.frameW > 0 && c.frameH > 0 && c.frameW <= tw && c.frameH <= th)
+        {
+          const int columns = std::max(1, static_cast<int>(tw) / c.frameW);
+          const int rows = std::max(1, static_cast<int>(th) / c.frameH);
+          const int frame = ((c.frame % (columns * rows)) + columns * rows) % (columns * rows);
+          src = {static_cast<float>(frame % columns * c.frameW), static_cast<float>(frame / columns * c.frameH),
+                 static_cast<float>(c.frameW), static_cast<float>(c.frameH)};
+        }
+        // A picture's pixels are the canvas's units.
+        const float w = src.w * c.w * scale;
+        const float h = src.h * c.h * scale;
+        float x = X(c.x), y = Y(c.y);
+        if (c.anchor == VideoCommand::Anchor::Center)
+        {
+          x -= w / 2.0f;
+          y -= h / 2.0f;
+        }
+        else if (c.anchor == VideoCommand::Anchor::Bottom)
+        {
+          x -= w / 2.0f;
+          y -= h;
+        }
+        const SDL_FRect dst{x, y, w, h};
+        SDL_SetTextureColorMod(texture, static_cast<Uint8>(c.rgba >> 24), static_cast<Uint8>(c.rgba >> 16),
+                               static_cast<Uint8>(c.rgba >> 8));
+        SDL_SetTextureAlphaMod(texture, static_cast<Uint8>(c.rgba));
+        SDL_SetTextureBlendMode(texture, c.additive ? SDL_BLENDMODE_ADD : SDL_BLENDMODE_BLEND);
+        SDL_RenderTextureRotated(m_renderer, texture, &src, &dst, c.angle, nullptr,
+                                 c.flip ? SDL_FLIP_HORIZONTAL : SDL_FLIP_NONE);
+        SDL_SetTextureColorMod(texture, 255, 255, 255);
+        SDL_SetTextureAlphaMod(texture, 255);
+        SDL_SetTextureBlendMode(texture, SDL_BLENDMODE_BLEND);
         break;
       }
     }

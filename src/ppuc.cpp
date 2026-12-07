@@ -6312,6 +6312,8 @@ static bool DrawScoreboardInto(SDL_Renderer* renderer, int w, int h, bool fillWi
       // The mode draws its next frame once this one was shown.
       g_scoreboardFeed.VideoFrameShown();
     }
+    // PUP's scene is not drawn under a mode, from the next frame on.
+    if (pMediaPluginHost) pMediaPluginHost->SetSceneHidden(g_scoreboardVideo.active);
     // A screen of another shape than the board (a 21:9 monitor) puts the scene
     // window elsewhere in PUP's terms, so the pack's CustomPos must say so.
     static int reportedW = 0, reportedH = 0;
