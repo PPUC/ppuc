@@ -38,8 +38,9 @@
 --                             and the gun left of it, lit while the move
 --                             wants them, green once pressed
 --   hintSpots = {left = {x, y}, right = {x, y}, launch = {x, y}}
---                             their middles; by default at the canvas's edges
---                             half way down, the gun at 84 % of its width
+--                             their middles; by default along the canvas's
+--                             top, a little in from the edges, the gun at
+--                             82 % of its width
 --   sequence = nil            a list of move kinds to play in this order
 --                             (then by chance), for a scripted start or tests
 --   idle = nil                the clip between moves, played back and forth
@@ -100,8 +101,8 @@ kit.video.register("reaction", defaults, function(S)
     return nil
   end
 
-  S.hintSpots = S.hintSpots or {left = {W * 0.06, H * 0.5}, right = {W * 0.94, H * 0.5},
-                                launch = {W * 0.84, H * 0.5}}
+  S.hintSpots = S.hintSpots or {left = {W * 0.06, H * 0.11}, right = {W * 0.94, H * 0.11},
+                                launch = {W * 0.82, H * 0.11}}
 
   local byKind = {}
   for _, m in ipairs(S.moves) do byKind[m.kind] = m end
