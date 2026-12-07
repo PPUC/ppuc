@@ -166,10 +166,11 @@ class LuaRulesEngine
   bool VideoActive() const;
   // For tools that play a game's modes without a machine (ppuc-video-play)
   // and for tests: the modes the rules defined, in definition order; a mode
-  // started as a rule would, with nothing to do at its end; how the last one
+  // started as a rule would, with nothing to do at its end (or as a demo,
+  // which a library game plays by itself, {demo = true}); how the last one
   // so started ended ("finished 12", empty while it runs); the buttons.
   std::vector<std::string> VideoModeNames();
-  bool StartVideoMode(const std::string& name);
+  bool StartVideoMode(const std::string& name, bool demo = false);
   std::string LastVideoResult();
   void SetVideoButtons(const std::unordered_map<int, std::string>& buttons);
   // Where the video modes' messages go (a mode that failed or ran late); stdout

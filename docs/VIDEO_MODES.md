@@ -327,9 +327,19 @@ without a game core, and shows its scoreboard with a mode in its window, with
 the mode's sounds. The keyboard is the buttons: Shift or the arrow keys the
 flipper buttons, Space or Return launch, Up or L the lockbar; R plays the mode again, M opens the menu of the modes the rules
 defined, Escape quits. `--shot file.png --after ms` saves the window and
-quits. config-tool-qt starts it from a variant's Scoreboard page
+quits. `--demo` starts the mode as a demo, which a library game that knows
+how plays by itself (`kit.video.reaction`: the right buttons a human moment
+after each cue, every kind of move in turn). `--record file.mp4` films the
+window as shown (30 frames a second, H.264) with the sounds the mode played,
+mixed in by ffmpeg, and quits when the mode ends:
+
+```sh
+ppuc-video-play <game folder> wildcat_duel --windowed 1280x720 --demo --record duel.mp4
+```
+
+config-tool-qt starts it from a variant's Scoreboard page
 (*Play Video Modes*), on the variant as it is, unsaved changes too. The
-engine's calls for it are `VideoModeNames`, `StartVideoMode`,
+engine's calls for it are `VideoModeNames`, `StartVideoMode` (and a demo),
 `LastVideoResult` and `SetVideoButtons`.
 
 ## The library

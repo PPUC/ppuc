@@ -41,6 +41,9 @@
 --                             their middles; by default along the canvas's
 --                             top, a little in from the edges, the gun at
 --                             82 % of its width
+--   (started with {demo = true} the game plays itself: the wanted buttons a
+--   human moment after the cue, nothing on a feint, the kinds in turn, the
+--   least played first; the player's buttons do nothing)
 --   sequence = nil            a list of move kinds to play in this order
 --                             (then by chance), for a scripted start or tests
 --   idle = nil                the clip between moves, played back and forth
@@ -113,6 +116,16 @@ kit.video.register("reaction", defaults, function(S)
   local function pickMove(state)
     local kind = S.sequence and S.sequence[state.played + 1]
     if kind and byKind[kind] then return byKind[kind] end
+    if state.demo then
+      local least, fewest = {}, math.huge
+      for _, m in ipairs(S.moves) do
+        local n = state.counts[m] or 0
+        if m.kind ~= state.lastKind then
+          if n < fewest then least, fewest = {m}, n elseif n == fewest then least[#least + 1] = m end
+        end
+      end
+      if #least > 0 then return least[math.random(#least)] end
+    end
     -- a kind with `every = n` comes when the last n moves had none of it
     for _, m in ipairs(S.moves) do
       local last = state.lastPlayed[m.kind]
@@ -141,6 +154,8 @@ kit.video.register("reaction", defaults, function(S)
                   cueAt = ((clip.cue or 1) - 1) / fps, hitAt = ((clip.hit or clip.cue or 1) - 1) / fps,
                   length = (clip.count or 1) / fps,
                   window = lerp(S.window, ramp(state)), pressed = {}, needs = #m.want}
+    state.move.demoDelay = math.min(state.move.window * 0.5, 0.35 + 0.3 * math.random())
+    state.counts[m.kind] = (state.counts[m.kind] or 0) + 1
     state.played = state.played + 1
     state.lastKind = m.kind
     state.lastPlayed[m.kind] = state.played
@@ -205,13 +220,50 @@ kit.video.register("reaction", defaults, function(S)
     end
   end
 
+  -- A button of the skin's `action`: from the player, or the demo's.
+  local function press(state, action)
+    local m = state.move
+    if not m or m.answered then
+      if m and m.answered then return end   -- the clip plays out; extra presses are forgiven
+      return mistake(state, "early")
+    end
+    if m.t < m.cueAt then return mistake(state, "early") end
+    local wanted = false
+    for _, a in ipairs(m.kind.want) do if a == action then wanted = true end end
+    if not wanted or m.pressed[action] then return mistake(state, "wrong") end
+    m.pressed[action] = true
+    m.needs = m.needs - 1
+    if m.needs == 0 then
+      success(state)
+    else
+      -- the next button may come a little later, even past the moment
+      m.deadline = math.max(m.cueAt + m.window, m.t + S.between)
+    end
+  end
+
+  -- The demo plays by itself: each wanted button a human moment after the
+  -- cue, one after the other, nothing on a feint; and it picks the kind
+  -- played least so far, so that a short demo shows them all.
+  local function demoStep(state, m)
+    if m.answered or m.t < m.cueAt then return end
+    local k = 0
+    for _, action in ipairs(m.kind.want) do
+      if not m.pressed[action] then
+        if m.t >= m.cueAt + m.demoDelay + k * 0.3 then press(state, action) end
+        return
+      end
+      k = k + 1
+    end
+  end
+
   video.define(S.name, {
     size = S.size,
     images = V.images(S),
 
-    load = function(state)
+    load = function(state, options)
       state.score, state.done, state.played = 0, 0, 0
-      state.lastPlayed = {}
+      state.lastPlayed, state.counts = {}, {}
+      state.demo = options and options.demo and true or nil
       if type(S.hints) == "function" then state.hints = S.hints() else state.hints = S.hints end
       state.lives = S.lives
       state.left = S.seconds
@@ -220,26 +272,9 @@ kit.video.register("reaction", defaults, function(S)
     end,
 
     button = function(state, name, down)
-      if not down or state.ending then return end
+      if not down or state.ending or state.demo then return end
       local action = actionOf(name)
-      if not action then return end
-      local m = state.move
-      if not m or m.answered then
-        if m and m.answered then return end   -- the clip plays out; extra presses are forgiven
-        return mistake(state, "early")
-      end
-      if m.t < m.cueAt then return mistake(state, "early") end
-      local wanted = false
-      for _, a in ipairs(m.kind.want) do if a == action then wanted = true end end
-      if not wanted or m.pressed[action] then return mistake(state, "wrong") end
-      m.pressed[action] = true
-      m.needs = m.needs - 1
-      if m.needs == 0 then
-        success(state)
-      else
-        -- the next button may come a little later, even past the moment
-        m.deadline = math.max(m.cueAt + m.window, m.t + S.between)
-      end
+      if action then press(state, action) end
     end,
 
     update = function(state, dt)
@@ -258,6 +293,10 @@ kit.video.register("reaction", defaults, function(S)
       if m then
         local before = m.t
         m.t = m.t + dt
+        if state.demo then
+          demoStep(state, m)
+          if not state.move then return end
+        end
         if before < m.hitAt and m.t >= m.hitAt and m.clip.sound then V.sound(S, m.clip.sound) end
         if not m.answered and m.t >= (m.deadline or m.cueAt + m.window) then
           if m.needs > 0 then return mistake(state, "late") end

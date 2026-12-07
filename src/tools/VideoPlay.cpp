@@ -2,6 +2,7 @@
 // machine and without VPX (docs/VIDEO_MODES.md, "Tools").
 //
 //   ppuc-video-play <game folder> [mode] [--windowed WxH] [--shot file.png --after ms]
+//                   [--demo] [--record file.mp4]
 //
 // Loads the game as ppuc does - the kit when its game.yaml asks for it, then
 // its rules - into the rules engine, without a game core: a video mode's rule
@@ -14,6 +15,12 @@
 //       again R, the menu M, quit Escape
 // In the menu: Up and Down choose, Return plays. --shot saves the window --after
 // ms (default 3000) into a PNG and quits, for a look without a screen.
+//
+// --demo starts the mode as a demo: a library game that knows how plays by
+// itself (kit.video.reaction). --record writes the window, as it is shown,
+// into a video (30 frames a second, H.264) with the sounds the mode played,
+// and quits as the mode ends; it needs a mode named and ffmpeg
+// on the PATH. Together they make a film of a mode to show.
 
 #include <SDL3/SDL.h>
 #include <SDL3_image/SDL_image.h>
@@ -49,9 +56,98 @@ enum : int
 
 int Usage()
 {
-  std::fprintf(stderr, "usage: ppuc-video-play <game folder> [mode] [--windowed WxH] [--shot file.png --after ms]\n");
+  std::fprintf(stderr,
+               "usage: ppuc-video-play <game folder> [mode] [--windowed WxH] [--shot file.png --after ms]\n"
+               "                       [--demo] [--record file.mp4]\n");
   return 2;
 }
+
+// A path or text as one shell word.
+std::string Quoted(const std::string& text)
+{
+  std::string out = "'";
+  for (char c : text) out += c == '\'' ? std::string("'\\''") : std::string(1, c);
+  return out + "'";
+}
+
+// The recording: frames piped to ffmpeg at a steady 30 a second, whatever the
+// display's rate (a frame repeated or skipped to keep the time), and the
+// sounds with the moment each was played, mixed in at the end.
+struct Recorder
+{
+  static constexpr int kFps = 30;
+  std::string target, silent;
+  FILE* pipe = nullptr;
+  int width = 0, height = 0;
+  uint64_t startedMs = 0, written = 0;
+  std::vector<std::pair<uint64_t, std::string>> sounds;
+
+  bool Frame(SDL_Renderer* renderer, uint64_t nowMs)
+  {
+    SDL_Surface* shown = SDL_RenderReadPixels(renderer, nullptr);
+    if (shown == nullptr) return false;
+    SDL_Surface* rgba = SDL_ConvertSurface(shown, SDL_PIXELFORMAT_RGBA32);
+    SDL_DestroySurface(shown);
+    if (rgba == nullptr) return false;
+    if (pipe == nullptr)
+    {
+      width = rgba->w;
+      height = rgba->h;
+      startedMs = nowMs;
+      const std::string command = "ffmpeg -v error -y -f rawvideo -pix_fmt rgba -s " + std::to_string(width) + "x" +
+                                  std::to_string(height) + " -r " + std::to_string(kFps) +
+                                  " -i - -vf 'scale=trunc(iw/2)*2:trunc(ih/2)*2' -c:v libx264 -pix_fmt yuv420p "
+                                  "-crf 18 " + Quoted(silent);
+      pipe = popen(command.c_str(), "w");
+      if (pipe == nullptr)
+      {
+        SDL_DestroySurface(rgba);
+        return false;
+      }
+    }
+    if (rgba->w == width && rgba->h == height)
+    {
+      const uint64_t due = (nowMs - startedMs) * kFps / 1000 + 1;
+      for (; written < due; ++written)
+        for (int y = 0; y < height; ++y)
+          std::fwrite(static_cast<const uint8_t*>(rgba->pixels) + static_cast<size_t>(y) * rgba->pitch, 4,
+                      static_cast<size_t>(width), pipe);
+    }
+    SDL_DestroySurface(rgba);
+    return true;
+  }
+
+  // Closes the video and mixes the sounds into the target. True when it is there.
+  bool Finish()
+  {
+    if (pipe == nullptr) return false;
+    if (pclose(pipe) != 0) return false;
+    pipe = nullptr;
+    std::string command = "ffmpeg -v error -y -i " + Quoted(silent);
+    std::string filter;
+    for (size_t i = 0; i < sounds.size(); ++i)
+    {
+      command += " -i " + Quoted(sounds[i].second);
+      const std::string ms = std::to_string(sounds[i].first);
+      filter += "[" + std::to_string(i + 1) + ":a]aformat=sample_rates=44100:channel_layouts=stereo,adelay=" + ms +
+                "|" + ms + "[s" + std::to_string(i) + "];";
+    }
+    if (sounds.empty())
+    {
+      command += " -c copy " + Quoted(target);
+    }
+    else
+    {
+      for (size_t i = 0; i < sounds.size(); ++i) filter += "[s" + std::to_string(i) + "]";
+      filter += "amix=inputs=" + std::to_string(sounds.size()) + ":normalize=0:duration=longest,apad[a]";
+      command += " -filter_complex " + Quoted(filter) + " -map 0:v -map [a] -c:v copy -c:a aac -b:a 160k -shortest " +
+                 Quoted(target);
+    }
+    const bool ok = std::system(command.c_str()) == 0;
+    std::filesystem::remove(silent);
+    return ok;
+  }
+};
 
 }  // namespace
 
@@ -63,6 +159,8 @@ int main(int argc, char** argv)
   int windowW = 1280, windowH = 720;
   std::string shot;
   uint64_t shotAfterMs = 3000;
+  bool demo = false;
+  Recorder recorder;
   for (int i = 2; i < argc; ++i)
   {
     const std::string arg = argv[i];
@@ -74,10 +172,20 @@ int main(int argc, char** argv)
       shot = argv[++i];
     else if (arg == "--after" && i + 1 < argc)
       shotAfterMs = static_cast<uint64_t>(std::max(0, std::atoi(argv[++i])));
+    else if (arg == "--demo")
+      demo = true;
+    else if (arg == "--record" && i + 1 < argc)
+      recorder.target = argv[++i];
     else if (wanted.empty() && arg.rfind("--", 0) != 0)
       wanted = arg;
     else
       return Usage();
+  }
+
+  if (!recorder.target.empty())
+  {
+    if (wanted.empty()) return Usage();
+    recorder.silent = recorder.target + ".video.mp4";
   }
 
   // The game's scripts, as ppuc loads them.
@@ -137,6 +245,8 @@ int main(int argc, char** argv)
   engine.SetSoundCallback([&](const std::string& file) -> bool {
     std::string path;
     if (!ResolveGameFilePath(gameDir, file, &path)) return false;
+    if (recorder.pipe != nullptr && std::filesystem::is_regular_file(path))
+      recorder.sounds.emplace_back(SDL_GetTicks() - recorder.startedMs, path);
 #ifdef PPUC_HAS_SDL3_MIXER
     if (mixer == nullptr) return false;
     MIX_Audio*& audio = sounds[path];
@@ -178,7 +288,7 @@ int main(int argc, char** argv)
   std::string said;
   const auto play = [&] {
     inMenu = false;
-    if (!engine.StartVideoMode(modes[chosen])) std::printf("%s did not start\n", modes[chosen].c_str());
+    if (!engine.StartVideoMode(modes[chosen], demo)) std::printf("%s did not start\n", modes[chosen].c_str());
   };
   if (!inMenu) play();
 
@@ -200,6 +310,7 @@ int main(int argc, char** argv)
       {SDLK_SPACE, kLaunch}, {SDLK_RETURN, kLaunch}, {SDLK_UP, kLockbar},  {SDLK_L, kLockbar}};
   bool running = true;
   const uint64_t startedMs = SDL_GetTicks();
+  uint64_t endedMs = 0;
   while (running)
   {
     SDL_Event event;
@@ -248,6 +359,20 @@ int main(int argc, char** argv)
     board.Draw(w, h, snapshot, true, SDL_GetTicks(), video.active ? &video : nullptr);
     if (video.active) feed.VideoFrameShown();
 
+    // A recording takes the board alone, and stops as the mode ends.
+    if (!recorder.target.empty())
+    {
+      if (!recorder.Frame(renderer, SDL_GetTicks()))
+      {
+        std::fprintf(stderr, "recording: %s\n", SDL_GetError());
+        running = false;
+      }
+      if (!engine.VideoActive() && endedMs == 0) endedMs = SDL_GetTicks();
+      if (endedMs != 0 && SDL_GetTicks() - endedMs >= 300) running = false;
+      SDL_RenderPresent(renderer);
+      continue;
+    }
+
     // The menu, the result, the keys.
     SDL_SetRenderScale(renderer, 2.0f, 2.0f);
     SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
@@ -291,6 +416,14 @@ int main(int argc, char** argv)
       running = false;
     }
     SDL_RenderPresent(renderer);
+  }
+
+  if (!recorder.target.empty())
+  {
+    if (recorder.Finish())
+      std::printf("recorded %s\n", recorder.target.c_str());
+    else
+      std::fprintf(stderr, "%s: the recording failed (is ffmpeg on the PATH?)\n", recorder.target.c_str());
   }
 
 #ifdef PPUC_HAS_SDL3_MIXER

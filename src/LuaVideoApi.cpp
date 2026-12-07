@@ -117,10 +117,11 @@ local internal = {}
 -- For tools (LuaRulesEngine::VideoModeNames, StartVideoMode, LastVideoResult).
 function internal.names() return table.concat(order, "\n") end
 local lastResult = ""
-function internal.play(name)
+function internal.play(name, demo)
   lastResult = ""
   if modes[name] == nil then return false end
-  return video.start(name, {onEnd = function(r) lastResult = r.reason .. " " .. tostring(r.score) end})
+  return video.start(name, {demo = demo or nil,
+                            onEnd = function(r) lastResult = r.reason .. " " .. tostring(r.score) end})
 end
 function internal.result() return lastResult end
 
@@ -468,13 +469,14 @@ std::vector<std::string> LuaRulesEngine::VideoModeNames()
   return names;
 }
 
-bool LuaRulesEngine::StartVideoMode(const std::string& name)
+bool LuaRulesEngine::StartVideoMode(const std::string& name, bool demo)
 {
   std::lock_guard<std::recursive_mutex> lock(m_mutex);
   if (m_lua == nullptr || m_fatalError || !m_video || m_video->internalRef == -2) return false;
   lua_pushstring(m_lua, name.c_str());
+  lua_pushboolean(m_lua, demo ? 1 : 0);
   std::string error;
-  if (!CallVideo("play", 1, &error))
+  if (!CallVideo("play", 2, &error))
   {
     VideoLog("video mode " + name + ": " + error);
     return false;

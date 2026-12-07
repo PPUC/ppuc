@@ -293,6 +293,31 @@ TEST_CASE("the library's reaction game: the wanted buttons in time score, anythi
     CHECK_MESSAGE(lit(), "the gun lit");
     h.Press(60);
   }
+  SUBCASE("a demo plays by itself: every kind, no mistake, the buttons ignored")
+  {
+    LibraryHarness h(skin + R"LUA(
+      play = kit.video.reaction{name = "x", seconds = 12, window = {1, 1}, pause = {0.05, 0.05}, ending = {seconds = 0.2},
+        moves = {{kind = "left", want = {"left"}, chance = 1, points = 1},
+                 {kind = "both", want = {"left", "launch"}, chance = 0, points = 10},
+                 {kind = "feint", want = {}, chance = 0, points = 100}}}
+      function ppuc.onSwitchChanged(n, s)
+        if n == 50 and s == 1 then
+          video.start("x", {demo = true, onEnd = function(r) ppuc.speech(r.reason .. " " .. r.score) end})
+        end
+      end
+    )LUA");
+    h.Press(50);
+    h.Run(300);
+    h.Press(2);   // a wrong button: ignored in a demo
+    h.Run(14000);
+    REQUIRE(h.rules.speech.size() == 1);
+    // The kinds in turn, though two have no chance; each its points.
+    REQUIRE(h.rules.speech[0].rfind("finished ", 0) == 0);
+    const int score = std::stoi(h.rules.speech[0].substr(9));
+    CHECK_MESSAGE(score % 10 >= 1, "left played: " << score);
+    CHECK_MESSAGE(score / 10 % 10 >= 1, "both played: " << score);
+    CHECK_MESSAGE(score >= 100, "a feint let pass: " << score);
+  }
   SUBCASE("the time ends it, the win")
   {
     LibraryHarness h(skin + R"LUA(
