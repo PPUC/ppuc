@@ -70,6 +70,10 @@ function video.buttons(map)
   native.buttons(map)
 end
 
+-- Whether a switch is the button: a machine without a lockbar button has
+-- none for "lockbar", and a game can leave out what wants it.
+function video.hasButton(button) return native.hasbutton(button) end
+
 -- Starts a mode. False when one runs already or there is no screen for it.
 function video.start(name, options)
   local mode = modes[name]
@@ -99,11 +103,13 @@ function video.sound(name)
   return native.sound(name)
 end
 
--- Ends the running mode from inside it, with its score (else its state.score).
-function video.finish(score)
+-- Ends the running mode from inside it, with its score (else its state.score)
+-- and, optionally, more for the result: video.finish(12, {won = true}).
+function video.finish(score, more)
   if current and not current.reason then
     current.reason = "finished"
     current.score = score
+    current.more = type(more) == "table" and more or nil
   end
 end
 
@@ -160,6 +166,9 @@ function internal.settle(errorText)
   if type(score) ~= "number" then score = type(c.state.score) == "number" and c.state.score or 0 end
   if c.reason == "tilt" or c.reason == "error" then score = 0 end
   local result = {mode = c.name, reason = c.reason, score = score, error = errorText}
+  if c.reason == "finished" and c.more then
+    for k, v in pairs(c.more) do if result[k] == nil then result[k] = v end end
+  end
   if c.mode.finish then pcall(c.mode.finish, c.state, result) end
   native.ended()
   if c.options.onEnd then c.options.onEnd(result) end
@@ -176,6 +185,7 @@ enum NativeOp
   kButtons,
   kFail,
   kSound,
+  kHasButton,
 };
 
 enum GraphicsOp
@@ -283,6 +293,7 @@ void LuaRulesEngine::RegisterVideoApi()
   PushOp(m_lua, this, LuaVideoNative, kButtons, "buttons");
   PushOp(m_lua, this, LuaVideoNative, kFail, "fail");
   PushOp(m_lua, this, LuaVideoNative, kSound, "sound");
+  PushOp(m_lua, this, LuaVideoNative, kHasButton, "hasbutton");
   if (lua_pcall(m_lua, 1, 1, 0) != LUA_OK)
   {
     VideoLog(std::string("video modes: ") + lua_tostring(m_lua, -1));
@@ -610,6 +621,14 @@ int LuaRulesEngine::LuaVideoNative(lua_State* L)
     case kFail:
       v.failure = luaL_optstring(L, 1, "error");
       return 0;
+    case kHasButton:
+    {
+      const std::string button = luaL_checkstring(L, 1);
+      bool has = false;
+      for (const auto& [number, name] : v.buttons) has = has || name == button;
+      lua_pushboolean(L, has ? 1 : 0);
+      return 1;
+    }
     case kSound:
     {
       // In the mode's folder beside its pictures; the game's sound callback

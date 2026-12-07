@@ -37,10 +37,15 @@
 --                             the buttons: one at the left, one at the right
 --                             and the gun left of it, lit while the move
 --                             wants them, green once pressed
---   hintSpots = {left = {x, y}, right = {x, y}, launch = {x, y}}
+--   hintSpots = {left = {x, y}, right = {x, y}, launch = {x, y}, lockbar = ...}
 --                             their middles; by default along the canvas's
 --                             top, a little in from the edges, the gun at
---                             82 % of its width
+--                             82 % of its width, the lockbar (when a move
+--                             wants it) in the middle (kit.video.drawHints)
+--                             a move's `without` = {...}: what it wants when
+--                             a button of `want` is not on the machine (a
+--                             feint on a lockbar: without = {}); none: it is
+--                             left out (kit.video.usableMoves)
 --   (started with {demo = true} the game plays itself: the wanted buttons a
 --   human moment after the cue, nothing on a feint, the kinds in turn, the
 --   least played first; the player's buttons do nothing)
@@ -104,21 +109,17 @@ kit.video.register("reaction", defaults, function(S)
     return nil
   end
 
-  S.hintSpots = S.hintSpots or {left = {W * 0.06, H * 0.11}, right = {W * 0.94, H * 0.11},
-                                launch = {W * 0.82, H * 0.11}}
 
-  local byKind = {}
-  for _, m in ipairs(S.moves) do byKind[m.kind] = m end
 
   local function lerp(range, k) return range[1] + (range[2] - range[1]) * k end
   local function ramp(state) return math.min(1, state.done / math.max(1, S.rampMoves)) end
 
   local function pickMove(state)
     local kind = S.sequence and S.sequence[state.played + 1]
-    if kind and byKind[kind] then return byKind[kind] end
+    for _, m in ipairs(state.moves) do if m.kind == kind then return m end end
     if state.demo then
       local least, fewest = {}, math.huge
-      for _, m in ipairs(S.moves) do
+      for _, m in ipairs(state.moves) do
         local n = state.counts[m] or 0
         if m.kind ~= state.lastKind then
           if n < fewest then least, fewest = {m}, n elseif n == fewest then least[#least + 1] = m end
@@ -127,22 +128,22 @@ kit.video.register("reaction", defaults, function(S)
       if #least > 0 then return least[math.random(#least)] end
     end
     -- a kind with `every = n` comes when the last n moves had none of it
-    for _, m in ipairs(S.moves) do
+    for _, m in ipairs(state.moves) do
       local last = state.lastPlayed[m.kind]
       if m.every and state.played - (last or 0) >= m.every then return m end
     end
     local sum = 0
-    for _, m in ipairs(S.moves) do
+    for _, m in ipairs(state.moves) do
       if not (m.kind == state.lastKind and #m.want == 0) then sum = sum + (m.chance or 1) end
     end
     local r = math.random() * sum
-    for _, m in ipairs(S.moves) do
+    for _, m in ipairs(state.moves) do
       if not (m.kind == state.lastKind and #m.want == 0) then
         r = r - (m.chance or 1)
         if r <= 0 then return m end
       end
     end
-    return S.moves[#S.moves]
+    return state.moves[#state.moves]
   end
 
   local function startMove(state)
@@ -186,38 +187,13 @@ kit.video.register("reaction", defaults, function(S)
     feedback(state, true, nil)
   end
 
-  -- The hints: a button at the left, a button at the right and the gun left
-  -- of it, lit while the move wants them, green once pressed. Pictures
-  -- hint_<action> (two cells: off, lit) when the skin has them, else shapes.
-  local function drawHints(g, m)
-    for action, spot in pairs(S.hintSpots) do
-      local state
-      if m and not m.answered and m.t >= m.cueAt then
-        for _, a in ipairs(m.kind.want) do
-          if a == action then state = m.pressed[action] and "done" or "lit" end
-        end
-      end
-      local x, y = spot[1], spot[2]
-      local image = V.image(S, "hint_" .. action)
-      if image then
-        g.image(image, x, y, {anchor = "center", frame = state and 2 or 1,
-                              alpha = state == "done" and 0.5 or 1})
-      else
-        local color = state == "lit" and S.colors.hint or state == "done" and S.colors.good or S.colors.hintOff
-        if action == "launch" then
-          -- a revolver, looking left: barrel, frame, grip
-          local k = H / 360
-          g.fill(x - 40 * k, y - 14 * k, 50 * k, 10 * k, S.colors.hintEdge)
-          g.fill(x - 38 * k, y - 12 * k, 46 * k, 6 * k, color)
-          g.fill(x + 6 * k, y - 18 * k, 22 * k, 18 * k, color)
-          g.fill(x + 14 * k, y, 14 * k, 26 * k, color)
-        else
-          local r = 18 * H / 360
-          g.circle(x, y, r + 3, S.colors.hintEdge, true)
-          g.circle(x, y, r, color, true)
-        end
-      end
+  -- The hints: what the move wants, lit from its cue, green once pressed.
+  local function drawHints(g, state, m)
+    local states = {}
+    if m and not m.answered and m.t >= m.cueAt then
+      for _, a in ipairs(m.kind.want) do states[a] = m.pressed[a] and "done" or "lit" end
     end
+    V.drawHints(S, g, states, state.moves)
   end
 
   -- A button of the skin's `action`: from the player, or the demo's.
@@ -258,11 +234,13 @@ kit.video.register("reaction", defaults, function(S)
 
   video.define(S.name, {
     size = S.size,
+    seconds = S.seconds + (S.grace or 2),
     images = V.images(S),
 
     load = function(state, options)
       state.score, state.done, state.played = 0, 0, 0
       state.lastPlayed, state.counts = {}, {}
+      state.moves = V.usableMoves(S)
       state.demo = options and options.demo and true or nil
       if type(S.hints) == "function" then state.hints = S.hints() else state.hints = S.hints end
       state.lives = S.lives
@@ -285,7 +263,7 @@ kit.video.register("reaction", defaults, function(S)
       end
       if state.ending then
         state.ending.age = state.ending.age + dt
-        if state.ending.age >= (S.ending.seconds or 1.6) then video.finish(state.score) end
+        if state.ending.age >= (S.ending.seconds or 1.6) then video.finish(state.score, {won = state.ending.won}) end
         return
       end
       state.left = math.max(0, state.left - dt)
@@ -358,9 +336,9 @@ kit.video.register("reaction", defaults, function(S)
         g.fill(0, H - 6, W, 6, edge .. alpha)
         g.fill(0, 0, 6, H, edge .. alpha)
         g.fill(W - 6, 0, 6, H, edge .. alpha)
-        if f.text then g.text(f.text, W / 2, H * 0.12, {size = 36, align = "center", style = S.style}) end
+        if f.text then g.text(f.text, W / 2, H * 0.22, {size = 36, align = "center", style = S.style}) end
       end
-      if state.hints then drawHints(g, m) end
+      if state.hints then drawHints(g, state, m) end
       -- lives, time, points
       for i = 1, S.lives do
         g.circle(18 + (i - 1) * 22, H - 22, 7, i <= state.lives and S.colors.good or S.colors.figure, true)

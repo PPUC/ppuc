@@ -46,6 +46,8 @@ uses it.
 | `0210-kit-video-gallery` | `kit.video.gallery`: a shooting gallery – targets on shelves, a swaying sight, shots and time |
 | `0220-kit-video-crossing` | `kit.video.crossing`: across a road (things that knock you back) and a river (things to stand on), lives, time, bandits on the far bank to shoot |
 | `0230-kit-video-reaction` | `kit.video.reaction`: moves played as clips (sprite sheets over the whole canvas) that each want buttons within a moment after their cue; feints want none; a mistake costs a life; faster as it goes |
+| `0240-kit-video-memory` | `kit.video.memory`: the reaction game's moves to watch and repeat in order, rounds of 3, 5, 7, 9, a win |
+| `0250-kit-video-choose` | `kit.video.choose`: a choice of games before a video mode, the chosen one follows |
 | `0190-kit-game` | owns the `ppuc.on*` handlers; `gameStart`, `ballStart`, `ballEnd`, `bonusCount`, `switchClosed` … events; `kit.canStartGame`, `kit.startChecks`; `kit.bonusDone()` ends a game's bonus count, `kit.beforeNextBall` hooks first |
 
 A mode, complete (from wpc-re's Dirty Harry, `games/dh_lx2/lua/original/modes/car_chase.lua`):

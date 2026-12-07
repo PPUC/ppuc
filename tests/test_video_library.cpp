@@ -28,7 +28,8 @@ std::string KitFile(const char* name)
 std::string Library()
 {
   return "kit = {}\n" + KitFile("0200-kit-video.lua") + "\n" + KitFile("0210-kit-video-gallery.lua") + "\n" +
-         KitFile("0220-kit-video-crossing.lua") + "\n" + KitFile("0230-kit-video-reaction.lua") + "\n";
+         KitFile("0220-kit-video-crossing.lua") + "\n" + KitFile("0230-kit-video-reaction.lua") + "\n" +
+         KitFile("0240-kit-video-memory.lua") + "\n" + KitFile("0250-kit-video-choose.lua") + "\n";
 }
 
 struct LibraryHarness
@@ -329,5 +330,149 @@ TEST_CASE("the library's reaction game: the wanted buttons in time score, anythi
     h.Press(1);
     h.Run(3500);
     CHECK(h.rules.speech == std::vector<std::string>{"finished 1"});
+  }
+}
+
+TEST_CASE("the library's memory game: watch, repeat in order, longer rounds, the win")
+{
+  // Moves without clips: a second each (10 frames at 10 fps).
+  const std::string start = R"LUA(
+    video.buttons{left = 1, right = 2, launch = 3, lockbar = 4}
+    function ppuc.onSwitchChanged(n, s)
+      if n == 50 and s == 1 then play{onEnd = function(r) ppuc.speech(r.reason .. " " .. r.score) end} end
+      if n == 51 and s == 1 then
+        video.start("x", {demo = true, onEnd = function(r) ppuc.speech(r.reason .. " " .. r.score) end})
+      end
+    end
+  )LUA";
+  SUBCASE("one kind: two rounds repeated, the win")
+  {
+    LibraryHarness h(R"LUA(
+      play = kit.video.memory{name = "x", rounds = {1, 2}, gap = 0.1, pause = 0.2, replay = false,
+                              ending = {seconds = 0.2}, moves = {{kind = "both", want = {"left", "launch"}, points = 2}}}
+    )LUA" + start);
+    h.Press(50);
+    h.Press(1);   // while it shows: ignored
+    h.Run(1500);  // the pause, one move shown, the player's turn
+    h.Press(3);
+    h.Press(1);   // both, any order: 2
+    h.Run(2700);  // the next round: two moves shown
+    h.Press(1);
+    h.Press(3);
+    h.Press(3);
+    h.Press(1);   // 4 more
+    h.Run(800);
+    CHECK(h.rules.speech == std::vector<std::string>{"finished 6"});
+  }
+  SUBCASE("a wrong button: the round again, then the lives are gone")
+  {
+    LibraryHarness h(R"LUA(
+      play = kit.video.memory{name = "x", rounds = {1}, lives = 2, gap = 0.1, pause = 0.2, replay = false,
+                              ending = {seconds = 0.2}, moves = {{kind = "left", want = {"left"}}}}
+    )LUA" + start);
+    h.Press(50);
+    h.Run(1500);
+    h.Press(2);   // wrong: a life, shown again
+    h.Run(2000);
+    h.Press(2);   // wrong again: over
+    h.Run(500);
+    CHECK(h.rules.speech == std::vector<std::string>{"finished 0"});
+  }
+  SUBCASE("too slow")
+  {
+    LibraryHarness h(R"LUA(
+      play = kit.video.memory{name = "x", rounds = {1}, answer = 1, gap = 0.1, pause = 0.2,
+                              ending = {seconds = 0.2}, moves = {{kind = "left", want = {"left"}}}}
+    )LUA" + start);
+    h.Press(50);
+    h.Run(3000);
+    CHECK(h.rules.speech == std::vector<std::string>{"finished 0"});
+  }
+  SUBCASE("a demo plays all rounds by itself")
+  {
+    LibraryHarness h(R"LUA(
+      play = kit.video.memory{name = "x", rounds = {2, 3}, gap = 0.1, pause = 0.2, ending = {seconds = 0.2},
+                              moves = {{kind = "left", want = {"left"}}, {kind = "bar", want = {"lockbar"}},
+                                       {kind = "both", want = {"right", "launch"}}}}
+    )LUA" + start);
+    h.Press(51);
+    h.Press(2);   // ignored in a demo
+    h.Run(30000);
+    CHECK(h.rules.speech == std::vector<std::string>{"finished 5"});
+  }
+}
+
+TEST_CASE("the library's games without a button: a move plays without it, or is left out")
+{
+  const std::string start = R"LUA(
+    video.buttons{left = 1, right = 2, launch = 3}   -- no lockbar
+    function ppuc.onSwitchChanged(n, s)
+      if n == 50 and s == 1 then play{onEnd = function(r) ppuc.speech(r.reason .. " " .. r.score) end} end
+      if n == 51 and s == 1 then
+        video.start("x", {demo = true, onEnd = function(r) ppuc.speech(r.reason .. " " .. r.score) end})
+      end
+      if n == 60 and s == 1 then video.stop() end
+    end
+  )LUA";
+  SUBCASE("reaction: the feint wants nothing then")
+  {
+    LibraryHarness h(R"LUA(
+      play = kit.video.reaction{name = "x", seconds = 30, window = {1, 1}, pause = {0.05, 0.05},
+        sequence = {"feint"}, moves = {{kind = "feint", want = {"lockbar"}, without = {}, points = 7}}}
+    )LUA" + start);
+    h.Press(50);
+    h.Run(2000);   // let pass: 7
+    h.Press(60);
+    h.Run(20);
+    CHECK(h.rules.speech == std::vector<std::string>{"stopped 7"});
+  }
+  SUBCASE("memory: a move wanting only a missing button is left out")
+  {
+    LibraryHarness h(R"LUA(
+      play = kit.video.memory{name = "x", rounds = {4}, gap = 0.1, pause = 0.2, ending = {seconds = 0.2},
+        moves = {{kind = "left", want = {"left"}, points = 1},
+                 {kind = "bar", want = {"lockbar"}, without = {}, points = 100}}}
+    )LUA" + start);
+    h.Press(51);   // the demo
+    h.Run(20000);
+    CHECK(h.rules.speech == std::vector<std::string>{"finished 4"});
+  }
+}
+
+TEST_CASE("the library's choice: the buttons choose, the game chosen follows, its result is the rule's")
+{
+  const std::string game = R"LUA(
+    video.buttons{left = 1, right = 2, launch = 3}
+    local quick = kit.video.memory{name = "m", rounds = {1}, gap = 0.1, pause = 0.2, ending = {seconds = 0.2},
+                                   moves = {{kind = "left", want = {"left"}, points = 3}}}
+    local slow = kit.video.reaction{name = "r", seconds = 3, window = {1, 1}, pause = {0.05, 0.05},
+                                    ending = {seconds = 0.2}, moves = {{kind = "left", want = {"left"}}}}
+    local play = kit.video.choose{name = "c", seconds = 5,
+                                  choices = {{label = "R", play = slow}, {label = "M", play = quick}}}
+    function ppuc.onSwitchChanged(n, s)
+      if n == 50 and s == 1 then
+        play{onEnd = function(r) ppuc.speech(r.mode .. " " .. r.reason .. " " .. r.score .. " " .. tostring(r.won)) end}
+      end
+    end
+  )LUA";
+  SUBCASE("the right one, the memory game, won")
+  {
+    LibraryHarness h(game);
+    h.Press(50);
+    h.Run(100);
+    h.Press(2);   // to the right: M
+    h.Press(3);   // taken
+    h.Run(1600);  // shown
+    h.Press(1);
+    h.Run(2000);
+    CHECK(h.rules.speech == std::vector<std::string>{"m finished 3 true"});
+  }
+  SUBCASE("the time takes the default, the reaction game, lost")
+  {
+    LibraryHarness h(game);
+    h.Press(50);
+    h.Run(5200);  // the choice's time: R
+    h.Run(3000);  // no button in its moment: lost
+    CHECK(h.rules.speech == std::vector<std::string>{"r finished 0 false"});
   }
 }

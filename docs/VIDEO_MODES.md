@@ -101,7 +101,8 @@ graphics object `g` and the `video` table.
 |---|---|
 | `video.define(name, mode)` | a mode: `size`, `images`, `sounds`, `fonts`, `load`, `button`, `update`, `draw`, `finish` (cleanup) |
 | `video.start(name, options)` | starts it; `options` go to `load`; `onEnd(result)` is called when it ends |
-| `video.finish(score)` | ends it from inside, with its result |
+| `video.finish(score, more)` | ends it from inside, with its result; `more` (a table, optional) adds to the result, as `{won = true}` |
+| `video.hasButton(button)` | whether a switch is that button: a game can leave out what a machine has no button for |
 | `video.stop()` | ends it from outside (a rule, a tilt); reason `stopped` |
 | `video.active()` | the running mode's name, or nil |
 | `video.held(button)` | whether a button is down now |
@@ -367,6 +368,10 @@ may set, with the defaults. So far:
 | `kit.video.gallery` | a shooting gallery: targets slide by on shelves, a sight sways up and down by itself, left/right move it, a button fires; shots and time |
 | `kit.video.crossing` | across a road whose lanes carry things that knock the runner back, then a river whose lanes carry things to stand on; left/right step, a button hops forward; bandits walk on the far bank, a button shoots straight up at the one in the runner's column; rows, the far bank and bandits score; lives and time |
 | `kit.video.reaction` | moves one after another, by chance or in the skin's order, each a clip (a sprite sheet played over the whole canvas, e.g. cut from film) that wants a set of buttons, in any order, within a moment after its cue frame; a feint wants none; a button too early, a wrong one or none in time is a mistake and costs a life; the clips get faster and the moment shorter; the time won ends it with the win picture, the lives gone with the lose picture. Without clips each move shows its label: a reaction test in colours |
+| `kit.video.memory` | the reaction game's moves as a game of watching and repeating: a sequence by chance is shown, the player repeats it with the buttons in order; each round longer (3, 5, 7, 9); repeating the last wins; a wrong button or none in time costs a life and shows the round again |
+| `kit.video.choose` | a choice before a game: the choices side by side, left/right choose, a button takes it (or the time); the chosen game starts at once and its result is the rule's |
+
+A move whose buttons a machine lacks (`video.hasButton`) plays with its `without` buttons or is left out (`kit.video.usableMoves`), and the hints (`kit.video.drawHints`) are the games' common help on the screen.
 
 Their tests run them in the real engine: `tests/test_video_library.cpp`.
 Trinity skins all three: the Wildcat Duel (Wildcat Hendricks; clips cut from
