@@ -9,8 +9,9 @@
 -- Each library game defines a video mode under the skin's `name` (its
 -- pictures and sounds in the game folder's scoreboard/video/<name>/) and
 -- returns a function that starts it, like video.start with the skin's time
--- limit; result.score is the game's points. A picture the skin does not name
--- is drawn as shapes in the skin's colours, so a skin can be colours alone.
+-- limit and `grace` seconds more (2 unless the game says otherwise);
+-- result.score is the game's points. A picture the skin does not name is
+-- drawn as shapes in the skin's colours, so a skin can be colours alone.
 -- Without video modes (an engine without a screen for them, the simulator)
 -- the play function returns false and nothing else happens.
 --
@@ -70,7 +71,7 @@ function V.register(game, defaults, define)
     return function(options)
       options = options or {}
       if not video.available() or video.active() then return false end
-      local start = {seconds = (options.seconds or skin.seconds) + 2, onEnd = options.onEnd}
+      local start = {seconds = (options.seconds or skin.seconds) + (skin.grace or 2), onEnd = options.onEnd}
       for k, v in pairs(options) do if start[k] == nil then start[k] = v end end
       return video.start(skin.name, start)
     end

@@ -33,6 +33,10 @@
 --   idle = nil                the clip between moves, played back and forth
 --   ending = {win = key, lose = key, seconds = 1.6}
 --                             the pictures (keys of `images`) at the end
+--   grace = 4                 seconds past `seconds` before the engine ends
+--                             the mode: the last move's moment and the end
+--                             (a new move starts only while its moment fits
+--                             into the time left; the time up cuts the clip)
 --   texts = {win, lose, early, late, wrong}   shown in the scoreboard style
 --   colors = {back, figure, cue, feint, good, bad, time, timeLow}
 --   images = {<key> = {file, frames = {width, height}}, ...}
@@ -55,6 +59,7 @@ local defaults = {
     {kind = "feint", want = {}, points = 1, chance = 0.5, label = "..."},
   },
   ending = {seconds = 1.6},
+  grace = 4,
   texts = {win = "WELL DONE", lose = "TOO BAD", early = "TOO EARLY", late = "TOO LATE", wrong = "WRONG"},
   colors = {back = "201810", figure = "605040", cue = "F0D060", feint = "807060",
             good = "60E060", bad = "FF3030", time = "E0C040", timeLow = "FF3030"},
@@ -190,7 +195,7 @@ kit.video.register("reaction", defaults, function(S)
           if m.needs > 0 then return mistake(state, "late") end
           success(state)   -- a feint let pass
         end
-        if m.answered and m.t >= m.length then
+        if m.answered and (m.t >= m.length or state.left <= 0) then
           state.move = nil
           state.rest = lerp(S.pause, math.random()) * lerp({1, 0.6}, ramp(state))
         end
@@ -200,7 +205,7 @@ kit.video.register("reaction", defaults, function(S)
       if state.left <= 0 then
         state.ending = {won = true, age = 0}
         V.sound(S, "win")
-      elseif state.rest <= 0 and state.left > 2 then
+      elseif state.rest <= 0 and state.left > lerp(S.window, ramp(state)) + 1 then
         startMove(state)
       end
     end,
