@@ -495,6 +495,10 @@ bool opt_speech = false;
 bool opt_greeting = false;
 const char* opt_music_files = NULL;
 uint32_t opt_music_gap_ms = 2000;
+// The rate ppuc mixes at and opens the audio device with ([Audio] Rate). See
+// AudioOutput::Initialize: 44100 matches AltSound; 48000 for a device that
+// runs at nothing else.
+int opt_audio_rate = AudioOutput::kDefaultFrequency;
 // Per-source levels in percent, master applied on top of the rest.
 //
 // Full up by default, so a machine with none of these in its ppuc.ini sounds
@@ -7559,6 +7563,10 @@ static struct cag_option options[] = {
      .access_name = "music-gap-ms",
      .value_name = "VALUE",
      .description = "Gap between background music tracks in milliseconds (optional, default 2000)"},
+    {.identifier = 'A',
+     .access_name = "audio-rate",
+     .value_name = "VALUE",
+     .description = "Audio output rate in Hz, e.g. 44100 or 48000 (optional, default 44100)"},
     {.identifier = '`',
      .access_name = "switch-monitor",
      .value_name = NULL,
@@ -8940,6 +8948,8 @@ int main(int argc, char** argv)
           opt_music_duck_percent = ParseVolumePercent(value.c_str());
         else if (key == "SongSelect")
           opt_song_select = ParseIniBool(value);
+        else if (key == "Rate")
+          opt_audio_rate = atoi(value.c_str());
       }
       // Slides default to on, so a game folder with a slides directory shows
       // them without a second switch to forget. Slides=false suppresses them.
@@ -9263,6 +9273,9 @@ int main(int argc, char** argv)
         break;
       case 'q':
         opt_music_gap_ms = static_cast<uint32_t>(atoi(cag_option_get_value(&cag_context)));
+        break;
+      case 'A':
+        opt_audio_rate = atoi(cag_option_get_value(&cag_context));
         break;
       case '`':
         opt_switch_monitor = true;
@@ -9881,10 +9894,21 @@ int main(int argc, char** argv)
     }
 
     pAudioOutput = std::make_unique<AudioOutput>();
-    if (!pAudioOutput->Initialize())
+    if (!pAudioOutput->Initialize(opt_audio_rate))
     {
       printf("Audio output init failed: %s\n", SDL_GetError());
       return 1;
+    }
+    // Said once, so a machine's log shows whether its device runs at ppuc's
+    // rate or SDL converts on the way out ([Audio] Rate to match it).
+    {
+      const int output = pAudioOutput->OutputFrequency();
+      const int device = pAudioOutput->DeviceFrequency();
+      if (device != 0 && device != output)
+        printf("Audio: mixing at %d Hz, the device runs at %d Hz (converted; [Audio] Rate = %d avoids it)\n",
+               output, device, device);
+      else
+        printf("Audio: %d Hz\n", output);
     }
     pAudioOutput->SetMusicTrackGapMs(opt_music_gap_ms);
     pAudioOutput->SetVolumes(opt_volume / 100.0f, opt_rom_volume / 100.0f, opt_speech_volume / 100.0f,

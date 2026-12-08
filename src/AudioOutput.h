@@ -24,7 +24,17 @@ class AudioOutput
   AudioOutput() = default;
   ~AudioOutput();
 
-  bool Initialize();
+  // `frequency` is the rate ppuc mixes at and hands the device. 44100 by
+  // default: AltSound and the VPX plugin deliver 44100, so on a device that
+  // runs at 44100 nothing is converted. A device that only runs at 48000 (most
+  // HDMI outputs, many cheap USB sticks) wants 48000 here, or SDL converts
+  // once more on the way out; Initialize says which rate the device took.
+  static constexpr int kDefaultFrequency = 44100;
+  bool Initialize(int frequency = kDefaultFrequency);
+  // The rate ppuc mixes at, and the one the device was opened at (0 if SDL
+  // does not say). They differ when the device would not take ours.
+  int OutputFrequency() const;
+  int DeviceFrequency() const;
   void Shutdown();
 
   void ConfigureGameFormat(int frequency, int channels);
@@ -193,9 +203,9 @@ class AudioOutput
   SDL_AudioSpec deviceSpec_{
       .format = SDL_AUDIO_S16LE,
       .channels = 2,
-      .freq = 48000,
+      .freq = kDefaultFrequency,
   };
-  int gameFrequency_ = 48000;
+  int gameFrequency_ = kDefaultFrequency;
   int gameChannels_ = 2;
   // PPUC's own audio, from GameEngine::OnAudioFrames. Only ScriptEngine feeds
   // it: under PluginEngine the ROM stream arrives over the bus like any other

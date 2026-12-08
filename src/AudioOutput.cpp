@@ -37,10 +37,15 @@ std::string Trim(const std::string& input)
 
 AudioOutput::~AudioOutput() { Shutdown(); }
 
-bool AudioOutput::Initialize()
+bool AudioOutput::Initialize(int frequency)
 {
   std::lock_guard<std::mutex> lock(mutex_);
-  EnsureStreamLocked(deviceSpec_);
+  SDL_AudioSpec spec = deviceSpec_;
+  if (frequency >= 8000 && frequency <= 192000)
+  {
+    spec.freq = frequency;
+  }
+  EnsureStreamLocked(spec);
   if (stream_ == nullptr)
   {
     return false;
@@ -109,6 +114,28 @@ void AudioOutput::Shutdown()
     SDL_DestroyAudioStream(stream_);
     stream_ = nullptr;
   }
+}
+
+int AudioOutput::OutputFrequency() const
+{
+  std::lock_guard<std::mutex> lock(mutex_);
+  return deviceSpec_.freq;
+}
+
+int AudioOutput::DeviceFrequency() const
+{
+  std::lock_guard<std::mutex> lock(mutex_);
+  if (stream_ == nullptr)
+  {
+    return 0;
+  }
+  SDL_AudioSpec spec{};
+  int frames = 0;
+  if (!SDL_GetAudioDeviceFormat(SDL_GetAudioStreamDevice(stream_), &spec, &frames))
+  {
+    return 0;
+  }
+  return spec.freq;
 }
 
 void AudioOutput::ConfigureGameFormat(int frequency, int channels)
