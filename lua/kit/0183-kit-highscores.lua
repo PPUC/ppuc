@@ -38,9 +38,10 @@
 -- At the game end the player with the most (a tie: the higher player
 -- number) takes the record if strictly more than it. That player enters
 -- initials once for everything won (a high score too: one entry, the
--- table's title first). kit.highScores.recordValue(name) -> initials,
--- value; .setRecordValue(name, value) keeps the initials. The records are
--- reset with the table; each has an attract page after it.
+-- table's title first). `points = true`: the value is points, written as
+-- the score is (kit.points), without a unit. kit.highScores.recordValue(name)
+-- -> initials, value; .setRecordValue(name, value) keeps the initials. The
+-- records are reset with the table; each has an attract page after it.
 -- Event "highScore.record" {name, player, initials, value}.
 
 local HS = {}
@@ -302,8 +303,9 @@ kit.tutorials.pages = function()
   end
   for _, r in ipairs(records) do
     local initials, value = HS.recordValue(r.name)
+    local text = r.points and kit.points(value) or (value .. " " .. kit.t(r.unit or ""))
     out[#out + 1] = {name = "record_" .. r.name, durationMs = cfg.pageMs, title = kit.t(r.title),
-                     text = initials .. "  " .. value .. " " .. kit.t(r.unit or "")}
+                     text = initials .. "  " .. text}
   end
   return out
 end
