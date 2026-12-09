@@ -61,9 +61,11 @@ kit.on("ballStart", function() kit.scoreMultiplier = 1 end)
 -- While a mode with `focus = true` runs (kit.modes.focused), only its own
 -- points count (source the mode itself) and the sources in kit.focusAllows
 -- (the ball's bonus by default). kit.scoreFilter(points, source): a game's
--- own hook on top; false drops the score.
+-- own hook on top; false drops the score. opts.total = false: points the
+-- mode gives that are not its own play (a start award, a side target):
+-- they do not count in the mode's points (kit.modes, self.points).
 kit.focusAllows = {bonus = true}
-function kit.score(points, source)
+function kit.score(points, source, opts)
   if points <= 0 or kit.tilted() then return 0 end   -- a tilted ball scores nothing
   local focus = kit.modes and kit.modes.focused and kit.modes.focused()
   if focus and source ~= focus and not (type(source) == "string" and kit.focusAllows[source]) then
@@ -73,7 +75,7 @@ function kit.score(points, source)
   points = points * kit.scoreMultiplier
   if ppuc.game then ppuc.game.addScore(points) end
   local name = type(source) == "table" and source.name or source
-  kit.emit("scored", points, name)
+  kit.emit("scored", points, name, opts)
   return points
 end
 

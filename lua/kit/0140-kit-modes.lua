@@ -73,7 +73,7 @@
 -- base game (consumeShots does that for every handled shot).
 --
 -- Points: everything kit.score credits to a running mode (the mode or its
--- name as the source) adds up in self.points, from 0 at its start (a
+-- name as the source; not with opts.total = false) adds up in self.points, from 0 at its start (a
 -- resumed mode goes on counting). "stopped" carries them: {reason,
 -- points}; so does kit's "modeStopped" (name, reason, points).
 --
@@ -526,7 +526,8 @@ function Modes.stop(name, reason)
 end
 
 -- the points a running mode scored (kit.score's source, the mode or its name)
-kit.on("scored", function(points, source)
+kit.on("scored", function(points, source, opts)
+  if opts and opts.total == false then return end
   local m = source and registry[source]
   if m and m.running then m.points = (m.points or 0) + points end
 end)
