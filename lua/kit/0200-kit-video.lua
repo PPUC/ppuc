@@ -94,12 +94,67 @@ function V.hud(skin, g, state)
   g.text(tostring(state.score or 0), W - 10, H - 30, {size = 26, align = "right", style = skin.style})
 end
 
+-- A skin's text: a string, {en = ..., de = ...} (kit.t) or a function.
+function V.text(value)
+  if type(value) == "function" then return value() end
+  if type(value) == "table" then return kit.t(value) end
+  return value
+end
+
+-- The end of a game (reaction, memory): skin.ending = {win = key or scene,
+-- lose = key or scene, seconds = 1.6, loseLine = text, loseStyle = style}.
+-- A key is a picture of `images`, shown `seconds`; a scene is {image, count,
+-- fps, sound, scale}: a sprite sheet played once with its sound, the end as
+-- long as it is. loseLine (a text, see V.text): shown in loseStyle instead
+-- of the points when lost (what the loss costs).
+local function endScene(skin, won)
+  local e = (skin.ending or {})[won and "win" or "lose"]
+  return type(e) == "table" and e or nil
+end
+function V.startEnding(skin, won)
+  local scene = endScene(skin, won)
+  if scene and scene.sound then V.sound(skin, scene.sound) else V.sound(skin, won and "win" or "lose") end
+  return {won = won, age = 0}
+end
+function V.endingSeconds(skin, won)
+  local scene = endScene(skin, won)
+  if scene then return (scene.count or 1) / (scene.fps or 12.5) end
+  return (skin.ending or {}).seconds or 1.6
+end
+-- Draws the end's picture or scene frame; false when the skin has neither.
+function V.drawEndingPicture(skin, g, ending)
+  local scene = endScene(skin, ending.won)
+  if scene and V.image(skin, scene.image) then
+    g.clear("000000")
+    g.image(V.image(skin, scene.image), 0, 0, {scale = scene.scale or 1,
+            frame = math.min(scene.count or 1, 1 + math.floor(ending.age * (scene.fps or 12.5)))})
+    return true
+  end
+  local key = (skin.ending or {})[ending.won and "win" or "lose"]
+  local image = type(key) == "string" and V.image(skin, key)
+  if image then g.image(image, 0, 0) return true end
+  return false
+end
+-- The end's band and the points (or the loss's line).
+function V.drawEndingText(skin, g, ending, score)
+  local W, H = skin.size[1], skin.size[2]
+  local e = skin.ending or {}
+  g.fill(0, H * 0.78, W, H * 0.16, "000000A0")
+  g.text(V.text(ending.won and skin.texts.win or skin.texts.lose), W / 2, H * 0.8,
+         {size = 40, align = "center", style = skin.style})
+  if not ending.won and e.loseLine then
+    g.text(V.text(e.loseLine), W / 2, H * 0.4, {size = 64, align = "center", style = e.loseStyle or skin.style})
+  else
+    g.text(tostring(score), W / 2, H * 0.4, {size = 64, align = "center", style = skin.style})
+  end
+end
+
 -- The games' end: a band with the skin's texts.win or texts.lose, the points
 -- above it.
 function V.drawEnd(skin, g, won, score)
   local W, H = skin.size[1], skin.size[2]
   g.fill(0, H * 0.4, W, H * 0.2, "000000B0")
-  g.text((skin.texts or {})[won and "win" or "lose"] or (won and "WELL DONE" or "TOO BAD"), W / 2, H * 0.41,
+  g.text(V.text((skin.texts or {})[won and "win" or "lose"]) or (won and "WELL DONE" or "TOO BAD"), W / 2, H * 0.41,
          {size = 36, align = "center", style = skin.style})
   g.text(tostring(score or 0), W / 2, H * 0.27, {size = 48, align = "center", style = skin.style})
 end

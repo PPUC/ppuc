@@ -452,6 +452,20 @@ TEST_CASE("the library's memory game: watch, repeat in order, longer rounds, the
     h.Run(3000);
     CHECK(h.rules.speech == std::vector<std::string>{"finished 0"});
   }
+  SUBCASE("a lost game ends with its scene, as long as the scene")
+  {
+    LibraryHarness h(R"LUA(
+      play = kit.video.memory{name = "x", rounds = {1}, answer = 1, gap = 0.1, pause = 0.2,
+                              moves = {{kind = "left", want = {"left"}}},
+                              images = {gone = {"gone.png", frames = {32, 18}}},
+                              ending = {lose = {image = "gone", count = 30, fps = 10}, loseLine = "-5"}}
+    )LUA" + start);
+    h.Press(50);
+    h.Run(3500);  // too slow, then the scene (3 s) plays
+    CHECK(h.rules.speech.empty());
+    h.Run(2500);
+    CHECK(h.rules.speech == std::vector<std::string>{"finished 0"});
+  }
   SUBCASE("a demo plays all rounds by itself")
   {
     LibraryHarness h(R"LUA(

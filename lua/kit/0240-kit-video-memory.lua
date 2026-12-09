@@ -129,9 +129,8 @@ kit.video.register("memory", defaults, function(S)
   end
 
   local function finish(state, won)
-    state.ending = {won = won, age = 0}
+    state.ending = V.startEnding(S, won)
     state.clip = nil
-    V.sound(S, won and "win" or "lose")
   end
 
   local function mistake(state, why)
@@ -217,7 +216,7 @@ kit.video.register("memory", defaults, function(S)
       end
       if state.ending then
         state.ending.age = state.ending.age + dt
-        if state.ending.age >= (S.ending.seconds or 1.6) then video.finish(state.score, {won = state.ending.won}) end
+        if state.ending.age >= V.endingSeconds(S, state.ending.won) then video.finish(state.score, {won = state.ending.won}) end
         return
       end
       local c = state.clip
@@ -265,8 +264,6 @@ kit.video.register("memory", defaults, function(S)
 
     draw = function(state, g)
       local ending = state.ending
-      local endKey = ending and S.ending[ending.won and "win" or "lose"]
-      local endImage = endKey and V.image(S, endKey)
       local c = state.clip
       local it = state.interlude
       if it then
@@ -275,8 +272,8 @@ kit.video.register("memory", defaults, function(S)
                 frame = math.min(it.scene.count or 1, 1 + math.floor(it.t * it.fps))})
         return
       end
-      if endImage then
-        g.image(endImage, 0, 0)
+      if ending and V.drawEndingPicture(S, g, ending) then
+        -- the end's picture or scene
       elseif c and c.clip.image and V.image(S, c.clip.image) then
         g.image(V.image(S, c.clip.image), 0, 0, {frame = math.min(c.clip.count or 1, 1 + math.floor(c.t * c.fps))})
       elseif S.idle and V.image(S, S.idle.image) then
@@ -293,9 +290,7 @@ kit.video.register("memory", defaults, function(S)
         end
       end
       if ending then
-        g.fill(0, H * 0.78, W, H * 0.16, "000000A0")
-        g.text(ending.won and S.texts.win or S.texts.lose, W / 2, H * 0.8, {size = 40, align = "center", style = S.style})
-        g.text(tostring(state.score), W / 2, H * 0.4, {size = 64, align = "center", style = S.style})
+        V.drawEndingText(S, g, ending, state.score)
         return
       end
       if state.hints then

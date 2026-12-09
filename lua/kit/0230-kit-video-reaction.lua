@@ -53,7 +53,12 @@
 --                             (then by chance), for a scripted start or tests
 --   idle = nil                the clip between moves, played back and forth
 --   ending = {win = key, lose = key, seconds = 1.6}
---                             the pictures (keys of `images`) at the end
+--                             the pictures (keys of `images`) at the end, or
+--                             scenes {image, count, fps, sound, scale}
+--                             played once; loseLine, loseStyle: a line
+--                             instead of the points when lost
+--                             (kit.video.startEnding); texts may be
+--                             {en = ..., de = ...}
 --   grace = 4                 seconds past `seconds` before the engine ends
 --                             the mode: the last move's moment and the end
 --                             (a new move starts only while its moment fits
@@ -172,8 +177,7 @@ kit.video.register("reaction", defaults, function(S)
     state.move = nil
     feedback(state, false, S.texts[why])
     if state.lives <= 0 then
-      state.ending = {won = false, age = 0}
-      V.sound(S, "lose")
+      state.ending = V.startEnding(S, false)
     else
       state.rest = 1.0
     end
@@ -264,7 +268,7 @@ kit.video.register("reaction", defaults, function(S)
       end
       if state.ending then
         state.ending.age = state.ending.age + dt
-        if state.ending.age >= (S.ending.seconds or 1.6) then video.finish(state.score, {won = state.ending.won}) end
+        if state.ending.age >= V.endingSeconds(S, state.ending.won) then video.finish(state.score, {won = state.ending.won}) end
         return
       end
       state.left = math.max(0, state.left - dt)
@@ -289,8 +293,7 @@ kit.video.register("reaction", defaults, function(S)
       end
       state.rest = (state.rest or 0) - dt
       if state.left <= 0 then
-        state.ending = {won = true, age = 0}
-        V.sound(S, "win")
+        state.ending = V.startEnding(S, true)
       elseif state.rest <= 0 and state.left > lerp(S.window, ramp(state)) + 1 then
         startMove(state)
       end
@@ -299,10 +302,8 @@ kit.video.register("reaction", defaults, function(S)
     draw = function(state, g)
       local m = state.move
       local ending = state.ending
-      local endKey = ending and S.ending[ending.won and "win" or "lose"]
-      local endImage = endKey and V.image(S, endKey)
-      if endImage then
-        g.image(endImage, 0, 0)
+      if ending and V.drawEndingPicture(S, g, ending) then
+        -- the end's picture or scene
       elseif m and m.clip.image and V.image(S, m.clip.image) then
         local frame = math.min(m.clip.count or 1, 1 + math.floor(m.t * m.fps))
         g.image(V.image(S, m.clip.image), 0, 0, {frame = frame})
@@ -323,9 +324,7 @@ kit.video.register("reaction", defaults, function(S)
         end
       end
       if ending then
-        g.fill(0, H * 0.78, W, H * 0.16, "000000A0")
-        g.text(ending.won and S.texts.win or S.texts.lose, W / 2, H * 0.8, {size = 40, align = "center", style = S.style})
-        g.text(tostring(state.score), W / 2, H * 0.4, {size = 64, align = "center", style = S.style})
+        V.drawEndingText(S, g, ending, state.score)
         return
       end
       local f = state.flash
