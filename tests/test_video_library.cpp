@@ -408,6 +408,26 @@ TEST_CASE("the library's memory game: watch, repeat in order, longer rounds, the
     h.Run(800);
     CHECK(h.rules.speech == std::vector<std::string>{"finished 6"});
   }
+  SUBCASE("a scene before the second round: no buttons meanwhile, then the round")
+  {
+    LibraryHarness h(R"LUA(
+      play = kit.video.memory{name = "x", rounds = {1, 1}, gap = 0.1, pause = 0.2, replay = false,
+                              ending = {seconds = 0.2}, moves = {{kind = "left", want = {"left"}}},
+                              images = {scene = {"scene.png", frames = {32, 18}}},
+                              interludes = {[2] = {image = "scene", count = 20, fps = 10, scale = 2}}}
+    )LUA" + start);
+    h.Press(50);
+    h.Run(1500);  // the pause, one move shown, the player's turn
+    h.Press(1);   // round 1 repeated
+    h.Run(500);   // the pause after it: the scene (2 s) begins
+    h.Press(2);   // during the scene: ignored, no mistake
+    h.Run(1000);
+    h.Press(2);
+    h.Run(2600);  // the scene over, the round shown, the player's turn
+    h.Press(1);
+    h.Run(800);
+    CHECK(h.rules.speech == std::vector<std::string>{"finished 2"});
+  }
   SUBCASE("a wrong button: the round again, then the lives are gone")
   {
     LibraryHarness h(R"LUA(

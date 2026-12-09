@@ -43,6 +43,9 @@
 --   effect = "x" a named effect from kit.media.effects (see below)
 --   fn = f       anything else: f(event data, mode)
 --
+-- kit.media.mute(true) / mute(false): no sound command reaches the pack
+-- meanwhile (counted, cleared at a game's start), but kit.media.command(n).
+--
 -- And when it runs:
 --   after = ms           this long after the event
 --   when = {shot = "left_ramp"}       only when the event's data says so (a
@@ -84,7 +87,20 @@ end
 --   kit.media.sounds.call_014 = false      -- silences it
 Media.sounds = {}
 
-local function send(cmd)
+-- Muted (kit.media.mute(true), e.g. a video mode with its own music): no
+-- sound command reaches the pack but those sent with kit.media.command.
+local muted = 0
+function Media.mute(on)
+  if on then muted = muted + 1 elseif muted > 0 then muted = muted - 1 end
+end
+function Media.muted() return muted > 0 end
+for _, event in ipairs({"gameStart", "attractStart"}) do kit.on(event, function() muted = 0 end) end
+
+local function send(cmd, always)
+  if muted > 0 and not always then
+    kit.trace("sound_muted", {cmd = string.format("%04x", cmd)})
+    return
+  end
   kit.trace("sound_command", {cmd = string.format("%04x", cmd)})
   if ppuc.soundCommand then
     ppuc.soundCommand(cmd)
@@ -146,6 +162,9 @@ function Media.sound(s)
   end
   return true
 end
+
+-- a sound command that plays while muted too (a video mode's music)
+function Media.command(cmd) send(cmd, true) end
 
 function Media.file(path)
   if ppuc.playSound then ppuc.playSound(path) end

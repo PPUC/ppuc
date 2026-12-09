@@ -29,6 +29,12 @@
 --   replaySpeed = 1.5
 --   pause = 1.2               seconds between the show and the player's
 --                             turn, and after a round
+--   interludes = {}           a scene played before a round, by the round's
+--                             number: {[2] = {image, count, fps, sound,
+--                             scale}}: a sprite sheet's frames over the
+--                             whole canvas (scale: cells smaller than it),
+--                             its sound (dialogue: whole) with its first
+--                             frame; no buttons meanwhile
 --   seconds = 240             the engine's limit, should anything hang
 --   idle, ending, hints, hintSpots, controls, colors, images, sounds, style
 --                             as kit.video.reaction's; texts adds watch,
@@ -46,6 +52,7 @@ local defaults = {
     {kind = "launch", want = {"launch"}, points = 1, chance = 1, label = "FIRE"},
   },
   speed = 1.0, gap = 0.4, answer = 4, between = 0.6, replay = true, replaySpeed = 1.5, pause = 1.2,
+  interludes = {},
   seconds = 240, grace = 2,
   ending = {seconds = 1.6},
   texts = {watch = "WATCH", yours = "YOUR TURN", round = "ROUND", win = "WELL DONE", lose = "TOO BAD",
@@ -237,6 +244,20 @@ kit.video.register("memory", defaults, function(S)
         state.wait = state.wait - dt
         if state.wait > 0 then return end
         if state.phase == "won" then return finish(state, true) end
+        local scene = S.interludes[state.round]
+        if scene and scene.image and V.image(S, scene.image) then
+          state.phase, state.flash = "interlude", nil
+          state.interlude = {scene = scene, t = 0, fps = scene.fps or 12.5}
+          if scene.sound then V.sound(S, scene.sound) end
+          return
+        end
+        show(state)
+        say(state, S.texts.round .. " " .. state.round, true)
+      elseif state.phase == "interlude" then
+        local it = state.interlude
+        it.t = it.t + dt
+        if it.t < (it.scene.count or 1) / it.fps then return end
+        state.interlude = nil
         show(state)
         say(state, S.texts.round .. " " .. state.round, true)
       end
@@ -247,6 +268,13 @@ kit.video.register("memory", defaults, function(S)
       local endKey = ending and S.ending[ending.won and "win" or "lose"]
       local endImage = endKey and V.image(S, endKey)
       local c = state.clip
+      local it = state.interlude
+      if it then
+        g.clear("000000")
+        g.image(V.image(S, it.scene.image), 0, 0, {scale = it.scene.scale or 1,
+                frame = math.min(it.scene.count or 1, 1 + math.floor(it.t * it.fps))})
+        return
+      end
       if endImage then
         g.image(endImage, 0, 0)
       elseif c and c.clip.image and V.image(S, c.clip.image) then
