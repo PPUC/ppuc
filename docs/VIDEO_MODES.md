@@ -312,7 +312,10 @@ buttons), `scoreboard::VideoFrame` and the feed's video calls
   `"topleft"` (default), `"center"` or `"bottom"` (the middle of its bottom
   edge). They are made into textures when the mode's first frame is drawn.
 - **Sounds**: `video.sound(name)` plays `scoreboard/video/<mode>/<name>`
-  through `ppuc.playSound`: MP3, one at a time, the next replacing it.
+  through `ppuc.playSound`: MP3 (or WAV), one at a time, the next replacing
+  it. In Visual Pinball X the plugin plays them on an audio stream of its own
+  on VPX's sound device (decoded with dr_mp3 from SDL3_mixer's sources, WAV
+  with SDL), beside the AltSound pack's and PUP's.
 - **In Visual Pinball X** the scoreboard is a software-drawn texture that the
   plugin updates every third VPX frame, so a mode shows at about 20 frames a
   second there, though it is stepped and drawn as on the machine.

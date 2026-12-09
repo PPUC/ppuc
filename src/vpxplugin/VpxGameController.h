@@ -144,6 +144,9 @@ class VpxGameController final : public ScriptRuntimeHost
     std::function<void(int direction)> volume;
     // The coin door notice's warning tone (tools/WarningTone.h) is due.
     std::function<void()> warningTone;
+    // ppuc.playSound (a video mode's sounds): an audio file by its full path,
+    // one at a time, the next replacing it. False: not played.
+    std::function<bool(const std::string& path)> playFile;
   };
   void SetMedia(Media media) { m_media = std::move(media); }
   // The sound board generation the AltSound pack was recorded from

@@ -979,6 +979,17 @@ if(PPUC_BUILD_VPX_PLUGIN)
       )
       target_compile_definitions(PpucVpxPlugin PRIVATE PPUC_HAS_SDL3_TTF PPUC_VPX_SCOREBOARD)
       target_link_libraries(PpucVpxPlugin PRIVATE SDL3 SDL3_image SDL3_ttf)
+      # ppuc.playSound's MP3 (a video mode's sounds): dr_mp3, the decoder in
+      # SDL3_mixer's sources, which external.sh fetches for ppuc-pinmame.
+      # Without it the plugin plays WAV only.
+      find_path(PPUC_DR_MP3_INCLUDE_DIR NAMES dr_mp3.h
+         PATHS "${CMAKE_CURRENT_SOURCE_DIR}/external/SDL3_mixer/SDL_mixer/src/dr_libs" NO_DEFAULT_PATH)
+      if(PPUC_DR_MP3_INCLUDE_DIR)
+         target_include_directories(PpucVpxPlugin PRIVATE "${PPUC_DR_MP3_INCLUDE_DIR}")
+         target_compile_definitions(PpucVpxPlugin PRIVATE PPUC_HAS_DR_MP3)
+      else()
+         message(STATUS "plugin-ppuc: playSound plays WAV only (no dr_mp3.h in external/SDL3_mixer)")
+      endif()
    else()
       message(STATUS "plugin-ppuc: no scoreboard (needs SDL3_ttf)")
    endif()

@@ -37,6 +37,14 @@ using namespace std::string_literals;
 #ifdef PPUC_VPX_SCOREBOARD
 #include "SDL3/SDL.h"
 #endif
+#ifdef PPUC_HAS_DR_MP3
+// MP3 for ppuc.playSound: the single-file decoder SDL3_mixer carries
+// (external/SDL3_mixer, fetched for ppuc-pinmame anyway).
+#define DR_MP3_IMPLEMENTATION
+#include "dr_mp3.h"
+#endif
+#include <cctype>
+#include <map>
 
 namespace PPUCPlugin
 {
@@ -353,9 +361,113 @@ static void CloseWarningTone()
   }
   toneFailed = false;
 }
+
+// ppuc.playSound: a video mode's sounds (scoreboard/video/<mode>/), MP3 or
+// WAV, one at a time on a stream of its own, the next replacing it - as
+// ppuc-pinmame's effect lane plays them. Decoded once and kept.
+static std::mutex fileMutex;
+static SDL_AudioStream* fileStream = nullptr;
+static SDL_AudioSpec fileSpec{};
+static std::map<std::string, std::pair<SDL_AudioSpec, std::vector<uint8_t>>> fileCache;
+
+static bool DecodeFile(const std::string& path, SDL_AudioSpec* spec, std::vector<uint8_t>* pcm)
+{
+  std::string lower = path;
+  std::transform(lower.begin(), lower.end(), lower.begin(), [](unsigned char c) { return std::tolower(c); });
+  if (lower.size() > 4 && lower.compare(lower.size() - 4, 4, ".wav") == 0)
+  {
+    Uint8* data = nullptr;
+    Uint32 length = 0;
+    if (!SDL_LoadWAV(path.c_str(), spec, &data, &length))
+    {
+      return false;
+    }
+    pcm->assign(data, data + length);
+    SDL_free(data);
+    return true;
+  }
+#ifdef PPUC_HAS_DR_MP3
+  if (lower.size() > 4 && lower.compare(lower.size() - 4, 4, ".mp3") == 0)
+  {
+    drmp3_config config{};
+    drmp3_uint64 frames = 0;
+    drmp3_int16* data = drmp3_open_file_and_read_pcm_frames_s16(path.c_str(), &config, &frames, nullptr);
+    if (data == nullptr)
+    {
+      return false;
+    }
+    *spec = SDL_AudioSpec{SDL_AUDIO_S16, static_cast<int>(config.channels), static_cast<int>(config.sampleRate)};
+    const auto* bytes = reinterpret_cast<const uint8_t*>(data);
+    pcm->assign(bytes, bytes + frames * config.channels * sizeof(drmp3_int16));
+    drmp3_free(data, nullptr);
+    return true;
+  }
+#endif
+  return false;
+}
+
+static bool PlayFile(const std::string& path)
+{
+  std::lock_guard<std::mutex> lock(fileMutex);
+  auto it = fileCache.find(path);
+  if (it == fileCache.end())
+  {
+    SDL_AudioSpec spec{};
+    std::vector<uint8_t> pcm;
+    if (!DecodeFile(path, &spec, &pcm))
+    {
+      LogMessage(true, "playSound: cannot decode " + path + " (MP3 or WAV)");
+      return false;
+    }
+    it = fileCache.emplace(path, std::make_pair(spec, std::move(pcm))).first;
+  }
+  const SDL_AudioSpec& spec = it->second.first;
+  if (fileStream != nullptr && (spec.format != fileSpec.format || spec.channels != fileSpec.channels ||
+                                spec.freq != fileSpec.freq))
+  {
+    SDL_DestroyAudioStream(fileStream);
+    fileStream = nullptr;
+    SDL_QuitSubSystem(SDL_INIT_AUDIO);
+  }
+  if (fileStream == nullptr)
+  {
+    if (!SDL_InitSubSystem(SDL_INIT_AUDIO))
+    {
+      LogMessage(true, std::string("playSound: no audio: ") + SDL_GetError());
+      return false;
+    }
+    fileStream = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, nullptr, nullptr);
+    if (fileStream == nullptr)
+    {
+      LogMessage(true, std::string("playSound: no audio stream: ") + SDL_GetError());
+      SDL_QuitSubSystem(SDL_INIT_AUDIO);
+      return false;
+    }
+    fileSpec = spec;
+    SDL_ResumeAudioStreamDevice(fileStream);
+  }
+  SDL_ClearAudioStream(fileStream);
+  const auto& pcm = it->second.second;
+  SDL_PutAudioStreamData(fileStream, pcm.data(), static_cast<int>(pcm.size()));
+  return true;
+}
+
+static void CloseFiles()
+{
+  std::lock_guard<std::mutex> lock(fileMutex);
+  if (fileStream != nullptr)
+  {
+    SDL_DestroyAudioStream(fileStream);
+    fileStream = nullptr;
+    SDL_QuitSubSystem(SDL_INIT_AUDIO);
+  }
+  fileCache.clear();
+}
 #else
 static void PlayWarningTone() {}
 static void CloseWarningTone() {}
+static bool PlayFile(const std::string&) { return false; }
+static void CloseFiles() {}
 #endif
 
 static void QueueSoundBytes(int board, const std::vector<uint32_t>& bytes);
@@ -502,7 +614,7 @@ Controller::Controller()
       m_scoreboard(LogMessage)
 #endif
 {
-  m_game.SetMedia({QueueSoundBytes, QueueTrigger, QueueVolume, PlayWarningTone});
+  m_game.SetMedia({QueueSoundBytes, QueueTrigger, QueueVolume, PlayWarningTone, PlayFile});
 }
 
 Controller::~Controller()
@@ -597,6 +709,7 @@ void Controller::Stop()
 #endif
   m_game.Stop();
   CloseWarningTone();
+  CloseFiles();
   AnnounceRenderers();
 }
 
@@ -1227,6 +1340,7 @@ MSGPI_EXPORT void MSGPIAPI PPUCPluginUnload()
   msgApi->FlushPendingCallbacks(endpointId);
   pendingVolumeSteps = 0;
   CloseWarningTone();
+  CloseFiles();
   msgApi->UnsubscribeMsg(getMachineStateMsgId, OnGetMachineState, nullptr);
 #ifdef PPUC_VPX_SCOREBOARD
   msgApi->UnsubscribeMsg(auxRendererChangedMsgId, OnAuxRendererChanged, nullptr);

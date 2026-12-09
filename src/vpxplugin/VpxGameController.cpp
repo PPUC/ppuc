@@ -693,8 +693,12 @@ unsigned int VpxGameController::CopyDmdFrame(std::vector<float>& out) const
 
 bool VpxGameController::PlaySound(const std::string& path)
 {
-  // Phase 4: an audio source on the plugin bus.
-  Log(false, "playSound (not yet played in VPX): " + path);
+  // On a stream of the plugin's own on VPX's sound device (PpucPlugin.cpp).
+  if (m_media.playFile && m_media.playFile(path))
+  {
+    return true;
+  }
+  Log(false, "playSound not played in VPX: " + path);
   return false;
 }
 
