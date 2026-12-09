@@ -13,6 +13,12 @@
 --     stops = {"shell"},        -- (e.g. a wizard mode) ends these when it starts
 --     persistent = true,        -- runs the whole game (progress, selection, ...)
 --     keepOverBallEnd = true,   -- survives a ball end (not the game end)
+--     holdBalls = false,        -- a ball in a hole does not stop its clock
+--                               -- (kit.modes.pause leaves its countdowns
+--                               -- running), and kit.modes.holdBalls() is
+--                               -- false while it runs: the game's holes kick
+--                               -- the ball out at once and offer no choices
+--                               -- (a mode timed to a film, say)
 --     consumeShots = true,      -- lower modes and the base game never see its shots
 --     mustComplete = true,      -- ends only when completed: no timeout, waits
 --                               -- over a drain for the player's next ball
@@ -72,7 +78,8 @@
 -- points}; so does kit's "modeStopped" (name, reason, points).
 --
 -- kit.modes.start(name), .stop(name, reason), .running(name), .list(),
--- .pause() / .resume() (all countdowns, e.g. while the ball is held),
+-- .pause() / .resume() (all countdowns, e.g. while the ball is held; not a
+-- mode's with holdBalls = false), .holdBalls(),
 -- .isPaused(mode), .pending(name, player), .pendingList(player),
 -- .blockedBy(name), .abandon(name).
 --
@@ -200,7 +207,7 @@ end
 -- Paused: everything during a global pause; otherwise when a running mode
 -- declares `pauses` for this mode or its group.
 function Modes.isPaused(m)
-  if pauseCount > 0 then return true end
+  if pauseCount > 0 and m.holdBalls ~= false then return true end
   for _, other in ipairs(active) do
     if other ~= m and matches(m, other.pauses) then return true end
   end
@@ -584,6 +591,14 @@ function Modes.list()
 end
 
 function Modes.pause() pauseCount = pauseCount + 1 end
+-- false while a running mode says holdBalls = false: the holes kick a ball
+-- out at once, no awards held, no choices
+function Modes.holdBalls()
+  for _, m in ipairs(active) do
+    if m.holdBalls == false then return false end
+  end
+  return true
+end
 function Modes.resume() if pauseCount > 0 then pauseCount = pauseCount - 1 end end
 function Modes.paused() return pauseCount > 0 end
 
