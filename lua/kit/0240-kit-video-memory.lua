@@ -36,7 +36,7 @@
 --                             its sound (dialogue: whole) with its first
 --                             frame; no buttons meanwhile
 --   seconds = 240             the engine's limit, should anything hang
---   idle, ending, hints, hintSpots, controls, colors, images, sounds, style
+--   idle, ending, hints, hintSpots, controls, colors, images, sounds, style, mark
 --                             as kit.video.reaction's; texts adds watch,
 --                             yours, round
 --   (started with {demo = true} the game plays itself)
@@ -137,6 +137,7 @@ kit.video.register("memory", defaults, function(S)
     state.lives = state.lives - 1
     say(state, S.texts[why], false)
     V.sound(S, "bad")
+    V.mark(S, false)
     if state.lives <= 0 then return finish(state, false) end
     show(state)          -- the same sequence again
     state.wait = S.pause + 0.6
@@ -146,6 +147,7 @@ kit.video.register("memory", defaults, function(S)
     local move = state.sequence[state.i]
     state.score = state.score + (move.points or 1)
     V.sound(S, "good")
+    V.mark(S, true)
     if S.replay then state.clip = playing(move, S.replaySpeed) end
     state.i, state.pressed, state.timer = state.i + 1, {}, S.answer
     state.demoAt = nil
@@ -215,7 +217,7 @@ kit.video.register("memory", defaults, function(S)
         if state.flash.age > 1.2 then state.flash = nil end
       end
       if state.ending then
-        state.ending.age = state.ending.age + dt
+        V.tickEnding(S, state.ending, dt)
         if state.ending.age >= V.endingSeconds(S, state.ending.won) then video.finish(state.score, {won = state.ending.won}) end
         return
       end
@@ -289,7 +291,7 @@ kit.video.register("memory", defaults, function(S)
           g.text(c.move.label or c.move.kind, W / 2, H * 0.38, {size = 44, align = "center", style = S.style})
         end
       end
-      if ending then
+      if ending and ending.age >= 0 then   -- in its pause the game stays on screen
         V.drawEndingText(S, g, ending, state.score)
         return
       end

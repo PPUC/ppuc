@@ -1775,7 +1775,8 @@ int LuaRulesEngine::LuaGameVersion(lua_State* L)
 // ppuc.scoreboardCallout(text) or ppuc.scoreboardCallout{text = ..., spot =
 // "center", style = "ember", size = 120, ms = 1500, effect = "pop" | "fade" |
 // "slide" | "shake", priority = 0}: a few words or a number over the scene for
-// a moment. A number gets its thousands separators. Queued for the drawing
+// a moment. image = "file.png" (the scoreboard folder's) instead of the text:
+// a picture `size` pixels of the layout high, over everything. A number gets its thousands separators. Queued for the drawing
 // thread like scoreboardSet; nothing is drawn here.
 int LuaRulesEngine::LuaScoreboardCallout(lua_State* L)
 {
@@ -1797,9 +1798,12 @@ int LuaRulesEngine::LuaScoreboardCallout(lua_State* L)
   };
   if (lua_istable(L, 1))
   {
+    lua_getfield(L, 1, "image");
+    if (lua_isstring(L, -1)) callout.image = lua_tostring(L, -1);
+    lua_pop(L, 1);
     lua_getfield(L, 1, "text");
-    if (lua_isnil(L, -1)) return luaL_error(L, "scoreboardCallout: no text");
-    callout.text = textOf(lua_gettop(L));
+    if (lua_isnil(L, -1) && callout.image.empty()) return luaL_error(L, "scoreboardCallout: no text");
+    if (!lua_isnil(L, -1)) callout.text = textOf(lua_gettop(L));
     lua_pop(L, 1);
     lua_getfield(L, 1, "spot");
     if (lua_isstring(L, -1)) callout.spot = lua_tostring(L, -1);
@@ -1827,7 +1831,7 @@ int LuaRulesEngine::LuaScoreboardCallout(lua_State* L)
   {
     callout.text = textOf(1);
   }
-  if (engine->m_pScoreboardFeed != nullptr && !callout.text.empty())
+  if (engine->m_pScoreboardFeed != nullptr && (!callout.text.empty() || !callout.image.empty()))
   {
     engine->m_pScoreboardFeed->PushCallout(callout);
   }

@@ -1012,6 +1012,11 @@ scoreboard:
   Without `spots`, `center` is the window's middle. A callout in the window
   is shrunk to fit it and never drawn over the frame. A word not in `words`
   still shows; it is burnt the first time, which takes a few milliseconds.
+  A callout can be a picture of the scoreboard folder instead of words
+  (`kit.scoreboard.callout{image = "mark_good.png", spot = "mark"}`): `size`
+  is its height, its middle on the spot, drawn over everything, a video mode
+  too. A spot only for pictures says `image: true`, and no words are burnt
+  for it: `mark: {x: 1667, y: 872, size: 400, image: true}`.
 - `x` of a text is where `align` puts it; `y` is the top of the letters.
 
 A mistake in the file is reported when the game starts, with the line, and

@@ -279,6 +279,7 @@ std::string FormatTimelineCallout(const Callout& callout)
                     "|priority=" + std::to_string(callout.priority) + "|ms=" + std::to_string(callout.durationMs);
   if (!callout.style.empty()) out += "|style=" + callout.style;
   if (callout.size > 0) out += "|size=" + std::to_string(callout.size);
+  if (!callout.image.empty()) out += "|image=" + callout.image;
   return out;
 }
 
@@ -301,6 +302,8 @@ bool ParseTimelineCallout(const std::string& spec, Callout* out)
       callout.spot = value;
     else if (key == "style")
       callout.style = value;
+    else if (key == "image")
+      callout.image = value;
     else if (key == "size")
       callout.size = std::atoi(value.c_str());
     else if (key == "ms")
@@ -315,7 +318,7 @@ bool ParseTimelineCallout(const std::string& spec, Callout* out)
       return false;
   }
   *out = callout;
-  return !callout.text.empty();
+  return !callout.text.empty() || !callout.image.empty();
 }
 
 std::vector<std::pair<std::string, std::string>> DiffFacts(const Facts& before, const Facts& after,

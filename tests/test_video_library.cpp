@@ -466,6 +466,25 @@ TEST_CASE("the library's memory game: watch, repeat in order, longer rounds, the
     h.Run(2500);
     CHECK(h.rules.speech == std::vector<std::string>{"finished 0"});
   }
+  SUBCASE("a lost game's pause: its scene only after it; every answer marked")
+  {
+    LibraryHarness h(R"LUA(
+      play = kit.video.memory{name = "x", rounds = {2}, answer = 1, gap = 0.1, pause = 0.2, replay = false,
+                              moves = {{kind = "left", want = {"left"}}},
+                              mark = function(good) ppuc.speech(good and "tick" or "cross") end,
+                              images = {gone = {"gone.png", frames = {32, 18}}},
+                              ending = {lose = {image = "gone", count = 10, fps = 10}, pause = 1.5}}
+    )LUA" + start);
+    h.Press(50);
+    h.Run(2800);  // the pause, two moves shown, the player's turn
+    h.Press(1);   // right
+    h.Press(2);   // wrong: lost
+    CHECK(h.rules.speech == std::vector<std::string>{"tick", "cross"});
+    h.Run(2000);  // the pause (1.5 s), the scene begun (1 s)
+    CHECK(h.rules.speech.size() == 2);
+    h.Run(800);
+    CHECK(h.rules.speech == std::vector<std::string>{"tick", "cross", "finished 1"});
+  }
   SUBCASE("a demo plays all rounds by itself")
   {
     LibraryHarness h(R"LUA(
@@ -500,6 +519,21 @@ TEST_CASE("the library's games without a button: a move plays without it, or is 
     )LUA" + start);
     h.Press(50);
     h.Run(2000);   // let pass: 7
+    h.Press(60);
+    h.Run(20);
+    CHECK(h.rules.speech == std::vector<std::string>{"stopped 7"});
+  }
+  SUBCASE("reaction: the feint wants the flipper buttons then, when it says so")
+  {
+    LibraryHarness h(R"LUA(
+      play = kit.video.reaction{name = "x", seconds = 30, window = {1, 1}, pause = {0.05, 0.05}, between = 0.6,
+        sequence = {"feint"}, moves = {{kind = "feint", want = {"lockbar"}, without = {"left", "right"}, points = 7}}}
+    )LUA" + start);
+    h.Press(50);
+    h.Run(600);   // past the cue
+    h.Press(1);
+    h.Press(2);   // both flipper buttons: 7
+    h.Run(1500);
     h.Press(60);
     h.Run(20);
     CHECK(h.rules.speech == std::vector<std::string>{"stopped 7"});

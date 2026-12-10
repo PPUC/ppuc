@@ -73,6 +73,8 @@
 --                             good, bad, win, lose
 --   controls = {left = {"left"}, right = {"right"}, launch = {"launch"}}
 --   style = "notice"          the scoreboard style of the points and texts
+--   mark = function(good)     called with every right and wrong answer (a
+--                             tick or a cross the game shows, kit.video.mark)
 --
 -- A move without clips shows its label from the cue on, in `cue` (`feint`
 -- for a feint) colour: a skin of colours alone is a reaction test.
@@ -170,6 +172,7 @@ kit.video.register("reaction", defaults, function(S)
   local function feedback(state, good, text)
     state.flash = {good = good, text = text, age = 0}
     V.sound(S, good and "good" or "bad")
+    V.mark(S, good)
   end
 
   local function mistake(state, why)
@@ -267,7 +270,7 @@ kit.video.register("reaction", defaults, function(S)
         if state.flash.age > 0.7 then state.flash = nil end
       end
       if state.ending then
-        state.ending.age = state.ending.age + dt
+        V.tickEnding(S, state.ending, dt)
         if state.ending.age >= V.endingSeconds(S, state.ending.won) then video.finish(state.score, {won = state.ending.won}) end
         return
       end
@@ -323,7 +326,7 @@ kit.video.register("reaction", defaults, function(S)
           g.text(m.kind.label or m.kind.kind, W / 2, H * 0.38, {size = 44, align = "center", style = S.style})
         end
       end
-      if ending then
+      if ending and ending.age >= 0 then   -- in its pause the game stays on screen
         V.drawEndingText(S, g, ending, state.score)
         return
       end

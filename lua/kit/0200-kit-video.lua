@@ -62,6 +62,13 @@ function V.sound(skin, key)
   if file and video then video.sound(file) end
 end
 
+-- A right or a wrong answer, for a skin with `mark = function(good) end`:
+-- the game shows its own sign for it (a tick, a cross on the scoreboard,
+-- kit.scoreboard.callout{image = ...}) beside the skin's good and bad sounds.
+function V.mark(skin, good)
+  if type(skin.mark) == "function" then skin.mark(good) end
+end
+
 -- Which of the skin's actions a button is (controls = {action = {buttons}}),
 -- and whether an action's button is held.
 function V.action(skin, button)
@@ -106,15 +113,27 @@ end
 -- A key is a picture of `images`, shown `seconds`; a scene is {image, count,
 -- fps, sound, scale}: a sprite sheet played once with its sound, the end as
 -- long as it is. loseLine (a text, see V.text): shown in loseStyle instead
--- of the points when lost (what the loss costs).
+-- of the points when lost (what the loss costs). pause = seconds: a lost
+-- game's last picture stays that long before its end begins (the bad
+-- sound and the game's mark heard and seen first, not over the scene).
 local function endScene(skin, won)
   local e = (skin.ending or {})[won and "win" or "lose"]
   return type(e) == "table" and e or nil
 end
-function V.startEnding(skin, won)
+local function beginEnding(skin, won)
   local scene = endScene(skin, won)
   if scene and scene.sound then V.sound(skin, scene.sound) else V.sound(skin, won and "win" or "lose") end
-  return {won = won, age = 0}
+end
+function V.startEnding(skin, won)
+  local pause = not won and (skin.ending or {}).pause or 0
+  if pause <= 0 then beginEnding(skin, won) end
+  return {won = won, age = -pause}
+end
+-- The end's clock: its picture and sound begin when its pause is over.
+function V.tickEnding(skin, ending, dt)
+  local before = ending.age
+  ending.age = ending.age + dt
+  if before < 0 and ending.age >= 0 then beginEnding(skin, ending.won) end
 end
 function V.endingSeconds(skin, won)
   local scene = endScene(skin, won)
@@ -123,6 +142,7 @@ function V.endingSeconds(skin, won)
 end
 -- Draws the end's picture or scene frame; false when the skin has neither.
 function V.drawEndingPicture(skin, g, ending)
+  if ending.age < 0 then return false end   -- its pause: the game's picture stays
   local scene = endScene(skin, ending.won)
   if scene and V.image(skin, scene.image) then
     g.clear("000000")
@@ -137,6 +157,7 @@ function V.drawEndingPicture(skin, g, ending)
 end
 -- The end's band and the points (or the loss's line).
 function V.drawEndingText(skin, g, ending, score)
+  if ending.age < 0 then return end
   local W, H = skin.size[1], skin.size[2]
   local e = skin.ending or {}
   g.fill(0, H * 0.78, W, H * 0.16, "000000A0")
@@ -238,6 +259,10 @@ function V.register(game, defaults, define)
     skin = V.skin(defaults, skin)
     assert(type(skin.name) == "string" and skin.name ~= "", "kit.video." .. game .. ": a skin needs a name")
     if video == nil then return function() return false end end
+    -- time enough for the longest end, its pause and a second
+    local e = skin.ending or {}
+    skin.grace = math.max(skin.grace or 2, math.max(V.endingSeconds(skin, true), V.endingSeconds(skin, false))
+                          + (e.pause or 0) + 1)
     define(skin)
     return function(options)
       options = options or {}

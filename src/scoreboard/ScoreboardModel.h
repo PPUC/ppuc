@@ -168,11 +168,17 @@ struct Spot
   int y = 0;  // the middle of the text, unlike a text field's top
   int size = 120;
   std::string style = "ember";
+  // A spot for pictures only (a mark): no glyphs are made for it.
+  bool image = false;
 };
 
 struct Callout
 {
   std::string text;
+  // A picture of the layout's folder instead of the text (a mark: a tick, a
+  // cross), `size` (or the spot's) pixels of the layout high, drawn over
+  // everything, a video mode on the whole board too.
+  std::string image;
   std::string spot = "center";
   std::string style;  // empty: the spot's
   int size = 0;       // 0: the spot's

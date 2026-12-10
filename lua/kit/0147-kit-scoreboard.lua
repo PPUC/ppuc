@@ -144,7 +144,9 @@ end)
 
 -- Callouts: a few words or a number over the scene for a moment. `spec` is
 -- what ppuc.scoreboardCallout takes: a text or number, or
--- {text, spot, style, size, ms, effect, priority}.
+-- {text, spot, style, size, ms, effect, priority}, or {image = "file.png",
+-- spot, size, ms, effect, priority}: a picture of the scoreboard folder,
+-- `size` pixels of the layout high, over everything (a mark: a tick, a cross).
 function kit.scoreboard.callout(spec)
   if ppuc and ppuc.scoreboardCallout then ppuc.scoreboardCallout(spec) end
 end

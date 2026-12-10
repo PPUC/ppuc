@@ -333,6 +333,14 @@ TEST_CASE("scoreboard: a recorded game reads back")
   CHECK(back.priority == 2);
   CHECK(back.durationMs == 2000);
   CHECK_FALSE(ParseTimelineCallout("text=X|colour=red", &back));
+  // a picture instead of a text: a mark
+  Callout mark;
+  mark.image = "mark_good.png";
+  mark.spot = "mark";
+  REQUIRE(ParseTimelineCallout(FormatTimelineCallout(mark), &back));
+  CHECK(back.text.empty());
+  CHECK(back.image == "mark_good.png");
+  CHECK(back.spot == "mark");
 
   Layout layout;
   layout.playerVarNames = {"rank"};

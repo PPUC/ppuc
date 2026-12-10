@@ -474,6 +474,25 @@ void Board::DrawCallout(const ActiveCallout& active, const Snapshot& snapshot, f
   const auto spotIt = m_layout.spots.find(callout.spot);
   if (spotIt == m_layout.spots.end()) return;
   const Spot& spot = spotIt->second;
+  if (!callout.image.empty())
+  {
+    // A picture: its height the size, its middle on the spot, posed like a
+    // text (pop, fade, slide, shake).
+    SDL_Texture* texture = Picture(callout.image);
+    if (texture == nullptr) return;
+    float tw = 0, th = 0;
+    SDL_GetTextureSize(texture, &tw, &th);
+    if (tw <= 0 || th <= 0) return;
+    const float h = (callout.size > 0 ? callout.size : spot.size) * sy * pose.scale;
+    const float w = h * tw / th;
+    const float cx = spot.x * sx + pose.dx * h;
+    const float cy = spot.y * sy + pose.dy * h;
+    const SDL_FRect dst{cx - w / 2.0f, cy - h / 2.0f, w, h};
+    SDL_SetTextureAlphaModFloat(texture, std::clamp(pose.alpha, 0.0f, 1.0f));
+    SDL_RenderTexture(m_renderer, texture, nullptr, &dst);
+    SDL_SetTextureAlphaModFloat(texture, 1.0f);
+    return;
+  }
   const std::string& style = callout.style.empty() ? spot.style : callout.style;
   const int px = PixelSize(callout.size > 0 ? callout.size : spot.size);
   const std::string text = LocalizeNumber(m_layout, snapshot, callout.text);
@@ -779,6 +798,7 @@ void Board::DrawBoard(int w, int h, const Snapshot& snapshot, bool fillWindow, u
     // Callouts: digits and the layout's words, at every spot's size.
     for (const auto& [name, spot] : m_layout.spots)
     {
+      if (spot.image) continue;
       const int px = PixelSize(spot.size);
       Prepare("0123456789,", spot.style, px);
       for (const std::string& word : m_layout.calloutWords) Prepare(word, spot.style, px);
@@ -867,7 +887,7 @@ void Board::DrawBoard(int w, int h, const Snapshot& snapshot, bool fillWindow, u
       it = m_callouts.erase(it);
       continue;
     }
-    DrawCallout(it->second, snapshot, sx, sy, nowMs);
+    if (it->second.callout.image.empty()) DrawCallout(it->second, snapshot, sx, sy, nowMs);
     ++it;
   }
 
@@ -875,6 +895,12 @@ void Board::DrawBoard(int w, int h, const Snapshot& snapshot, bool fillWindow, u
   if (video != nullptr && video->active && video->board)
   {
     DrawVideo(*video, SDL_FRect{0, 0, static_cast<float>(w), static_cast<float>(h)});
+  }
+
+  // Pictures (a mark) over everything, the video mode's too.
+  for (const auto& [spot, active] : m_callouts)
+  {
+    if (!active.callout.image.empty()) DrawCallout(active, snapshot, sx, sy, nowMs);
   }
 
   // The brand last, so nothing can cover it.

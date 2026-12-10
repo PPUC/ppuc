@@ -270,6 +270,7 @@ bool LoadLayout(const std::string& path, Layout* pLayout, std::string* pError)
           spot.y = ReadInt(entry.second, "y", spot.y);
           spot.size = ReadInt(entry.second, "size", spot.size);
           spot.style = ReadString(entry.second, "style", spot.style);
+          if (const YAML::Node image = entry.second["image"]) spot.image = image.as<bool>();
           layout.spots[name] = spot;
         }
       }
