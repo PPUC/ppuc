@@ -499,7 +499,9 @@ void GameCore::BeginGame()
 
 void GameCore::EnterAttract()
 {
-  m_playerCount = 0;
+  // The last game's players and scores stay until the next game begins
+  // (BeginGame): the backbox shows them through attract, as a tournament
+  // needs, however long a high-score entry took. Nobody is up.
   m_currentPlayer = 0;
   m_ballsInPlay = 0;
   m_matchDigits = -1;

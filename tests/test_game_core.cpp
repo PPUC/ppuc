@@ -438,6 +438,30 @@ TEST_CASE("the machine returns to attract after the game-over hold")
   CHECK(h.Saw(GameEventType::AttractStart));
 }
 
+TEST_CASE("the last game's scores stay through attract until the next game")
+{
+  GameHarness h;
+  h.config().freePlay = true;
+  h.config().ballsPerGame = 1;
+  h.Start();
+  h.StartGameAndServe();
+  h.core().AddScore(4200);
+
+  h.Drain();
+  h.AdvanceAndUpdate(h.config().bonusTimeoutMs + 10);
+  h.Update();
+  h.AdvanceAndUpdate(h.config().gameOverHoldMs + 10);
+  REQUIRE(h.core().GetState() == GameState::Attract);
+  CHECK(h.core().GetPlayerCount() == 1);
+  CHECK(h.core().GetCurrentPlayer() == 0);
+  CHECK(h.core().GetScore(1) == 4200);
+  h.AdvanceAndUpdate(60000);
+  CHECK(h.core().GetScore(1) == 4200);
+
+  h.StartGameAndServe();
+  CHECK(h.core().GetScore(1) == 0);
+}
+
 TEST_CASE("a script veto blocks the start and says why")
 {
   GameHarness h;
