@@ -142,6 +142,7 @@ end
 
 local queue = {}                 -- {player, score} still to enter, best first
 local entry                      -- {player, score, rank, letters, at, idle}
+local quietUntil = 0             -- no start before (the press that ended the entry)
 local wasNovice = false
 kit.on("ballEnd", function() wasNovice = kit.novice and kit.novice.active or false end)
 
@@ -203,6 +204,7 @@ function HS.finish()
     kit.emit("highScore.record", {name = r.name, player = entry.player, initials = name, value = value})
   end
   entry = nil
+  quietUntil = kit.hw.now() + 1000
   nextEntry()
 end
 
@@ -259,8 +261,12 @@ kit.on("switchClosed", function(sw)
   draw()
 end)
 
--- no game while initials are entered
-table.insert(kit.startChecks, 1, function() if entry then return false end end)
+-- no game while initials are entered, nor from the press that ends them:
+-- the rules see a switch before the game does, so start taking the last
+-- letter would otherwise start the next game (and wipe the last scores)
+table.insert(kit.startChecks, 1, function()
+  if entry or kit.hw.now() < quietUntil then return false end
+end)
 
 kit.on("gameEnd", function()
   queue = {}

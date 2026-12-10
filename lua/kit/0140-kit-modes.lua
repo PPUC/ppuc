@@ -531,6 +531,11 @@ kit.on("scored", function(points, source, opts)
   local m = source and registry[source]
   if m and m.running then m.points = (m.points or 0) + points end
 end)
+-- a penalty it gives (kit.penalty with the mode as its source) comes off them
+kit.on("penalty", function(points, source)
+  local m = source and registry[source]
+  if m and m.running then m.points = (m.points or 0) - points end
+end)
 
 -- Ends a must-complete mode without completing it (running or pending for
 -- any player), e.g. a rule that drops it. Emits "stopped" {reason = "abandoned"}.

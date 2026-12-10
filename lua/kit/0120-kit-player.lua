@@ -80,9 +80,16 @@ function kit.score(points, source, opts)
 end
 
 -- Takes points off (a wrong guess): the score never goes below 0 (ppuc).
+-- A running mode as the source: they come off its points too (kit.modes,
+-- self.points). Returns, and emits "penalty" with, what was taken.
 function kit.penalty(points, source)
   if points <= 0 or kit.tilted() then return 0 end
-  if ppuc.game then ppuc.game.addScore(-points) end
+  if ppuc.game then
+    local before = ppuc.game.score and ppuc.game.score()
+    if before then points = math.min(points, before) end
+    if points <= 0 then return 0 end
+    ppuc.game.addScore(-points)
+  end
   local name = type(source) == "table" and source.name or source
   kit.emit("penalty", points, name)
   return points

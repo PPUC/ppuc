@@ -53,8 +53,9 @@ end
 -- 1.000.000 otherwise (for texts; the scoreboard formats its own numbers).
 function kit.points(n)
   local sep = kit.language() == "en" and "," or "."
-  local out = tostring(math.floor(n)):reverse():gsub("(%d%d%d)", "%1" .. sep):reverse()
-  return (out:gsub("^%" .. sep, ""))
+  local sign = n < 0 and "-" or ""
+  local out = tostring(math.floor(math.abs(n))):reverse():gsub("(%d%d%d)", "%1" .. sep):reverse()
+  return sign .. (out:gsub("^%" .. sep, ""))
 end
 
 function kit.t(text)

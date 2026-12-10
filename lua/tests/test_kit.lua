@@ -97,6 +97,22 @@ test("player and ball state live in GameCore per player", function()
   eq(k.ball.is("hq_lit"), true, "ball value")
 end)
 
+test("a mode's penalty comes off its points; never more than the score", function()
+  local s = kitSim([[
+    kit.mode{name = "guess"}]])
+  local k = s.env.kit
+  s:startGame()
+  k.score(5000000, "base")
+  k.modes.start("guess")
+  k.score(30000000, "guess")
+  eq(k.penalty(25000000, "guess"), 25000000, "taken")
+  eq(k.modes.get("guess").points, 5000000, "the mode's points: scored less taken")
+  eq(k.penalty(50000000, "guess"), 10000000, "no more than the score holds")
+  eq(k.modes.get("guess").points, -5000000, "the mode cost points")
+  eq(k.points(-5000000), "-5,000,000", "a minus in front")
+  eq(k.points(-123456), "-123,456", "no separator after the minus")
+end)
+
 test("shots: loop group lock makes one orbit one shot", function()
   local s = kitSim([[
     kit.shots.define("left_loop", {switches = {71}, group = "loops", lockMs = 3000})
