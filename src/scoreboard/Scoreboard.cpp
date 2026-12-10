@@ -452,11 +452,15 @@ void Board::StartCallout(const Callout& callout, uint64_t nowMs)
   m_callouts[spot] = active;
 }
 
+// A callout showing, or one over and not yet taken off: the next draw
+// removes it (DrawBoard), so a picture drawn only when something moves (VPX's
+// painter) does not keep its last, faded frame - a pale shadow over a bright
+// scene.
 bool Board::Animating(uint64_t nowMs) const
 {
   for (const auto& [spot, active] : m_callouts)
   {
-    if (nowMs >= active.startMs && PoseAt(active.callout, nowMs - active.startMs).visible) return true;
+    if (nowMs >= active.startMs) return true;
   }
   return false;
 }
