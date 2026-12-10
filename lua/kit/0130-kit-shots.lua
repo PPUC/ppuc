@@ -14,6 +14,13 @@
 -- lock: the first switch decides the shot and the whole group is ignored
 -- for lockMs (an orbit passes several loop switches but is one shot).
 --
+-- `after` (optional): the shot counts only when one of these switches
+-- closed within `afterMs` before (a ramp: its entrance, then its make), so a
+-- ball that reaches the make some other way – kicked onto the ramp's back
+-- from a hole – is no shot:
+--   kit.shots.define("left_ramp", {switches = {43}, after = {41}, afterMs = 3000})
+-- The entrance is taken by the make: a second make needs a new entrance.
+--
 -- Delivery order: running modes by priority (kit.modes), then base
 -- handlers registered with kit.onShot(name, fn). A handler that returns
 -- true keeps the shot from everything below it.
@@ -25,6 +32,7 @@ local bySwitch = {}   -- switch -> list of shot names
 local defs = {}
 local locks = {}      -- group -> until (ms)
 local base = {}       -- shot -> list of handlers
+local closedAt = {}   -- a switch some shot's `after` names -> when it last closed (ms)
 
 function Shots.define(name, def)
   def.name = name
@@ -33,6 +41,21 @@ function Shots.define(name, def)
     bySwitch[sw] = bySwitch[sw] or {}
     table.insert(bySwitch[sw], name)
   end
+  for _, sw in ipairs(def.after or {}) do closedAt[sw] = closedAt[sw] or false end
+end
+
+-- whether one of the shot's `after` switches closed in time (and takes it)
+local function cameThrough(def, now)
+  if not def.after then return true end
+  for _, sw in ipairs(def.after) do
+    local t = closedAt[sw]
+    if t and now - t <= (def.afterMs or 3000) then
+      closedAt[sw] = false
+      return true
+    end
+  end
+  kit.trace("game", {name = "shot.skipped", shot = def.name, reason = "after"})
+  return false
 end
 
 function Shots.get(name) return defs[name] end
@@ -71,13 +94,16 @@ end
 function Shots.clearLocks() locks = {} end
 
 kit.on("switchClosed", function(sw)
+  local now = kit.hw.now()
+  if closedAt[sw] ~= nil then closedAt[sw] = now end
   local names = bySwitch[sw]
   if not names then return end
-  local now = kit.hw.now()
   for _, name in ipairs(names) do
     local def = defs[name]
     if def.group and locks[def.group] and now < locks[def.group] then
       -- same orbit / still locked
+    elseif not cameThrough(def, now) then
+      -- not through its entrance
     else
       if def.group and def.lockMs then locks[def.group] = now + def.lockMs end
       Shots.fire(name, {switch = sw})
@@ -85,4 +111,7 @@ kit.on("switchClosed", function(sw)
   end
 end)
 
-kit.on("ballStart", Shots.clearLocks)
+kit.on("ballStart", function()
+  Shots.clearLocks()
+  for sw in pairs(closedAt) do closedAt[sw] = false end
+end)

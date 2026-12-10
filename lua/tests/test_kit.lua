@@ -113,6 +113,22 @@ test("a mode's penalty comes off its points; never more than the score", functio
   eq(k.points(-123456), "-123,456", "no separator after the minus")
 end)
 
+test("shots: `after` – a make counts only after its entrance, in time, once", function()
+  local s = kitSim([[
+    kit.shots.define("ramp", {switches = {43}, after = {41}, afterMs = 3000})
+    got = 0
+    kit.onShot("ramp", function() got = got + 1 end)]])
+  s:startGame()
+  s:switch(43)
+  eq(s.env.got, 0, "a make alone")
+  s:switch(41); s:advance(500); s:switch(43)
+  eq(s.env.got, 1, "entrance, then make")
+  s:switch(43)
+  eq(s.env.got, 1, "the entrance taken by the first make")
+  s:switch(41); s:advance(3200); s:switch(43)
+  eq(s.env.got, 1, "too late after the entrance")
+end)
+
 test("shots: loop group lock makes one orbit one shot", function()
   local s = kitSim([[
     kit.shots.define("left_loop", {switches = {71}, group = "loops", lockMs = 3000})
