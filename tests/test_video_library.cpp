@@ -554,7 +554,7 @@ TEST_CASE("the library's games without a button: a move plays without it, or is 
 TEST_CASE("the library's choice: the buttons choose, the game chosen follows, its result is the rule's")
 {
   const std::string game = R"LUA(
-    video.buttons{left = 1, right = 2, launch = 3}
+    video.buttons{left = 1, right = 2, launch = 3, lockbar = 4}
     local quick = kit.video.memory{name = "m", rounds = {1}, gap = 0.1, pause = 0.2, ending = {seconds = 0.2},
                                    moves = {{kind = "left", want = {"left"}, points = 3}}}
     local slow = kit.video.reaction{name = "r", seconds = 3, window = {1, 1}, pause = {0.05, 0.05},
@@ -565,6 +565,9 @@ TEST_CASE("the library's choice: the buttons choose, the game chosen follows, it
       if n == 50 and s == 1 then
         play{onEnd = function(r) ppuc.speech(r.mode .. " " .. r.reason .. " " .. r.score .. " " .. tostring(r.won)) end}
       end
+    end
+    kit.emit = function(event, d)   -- the library alone: no events of the kit
+      if event == "video.choose" then ppuc.speech("choose " .. d.name .. " " .. tostring(d.open)) end
     end
   )LUA";
   SUBCASE("the right one, the memory game, won")
@@ -577,7 +580,19 @@ TEST_CASE("the library's choice: the buttons choose, the game chosen follows, it
     h.Run(1600);  // shown
     h.Press(1);
     h.Run(2000);
-    CHECK(h.rules.speech == std::vector<std::string>{"m finished 3 true"});
+    CHECK(h.rules.speech == std::vector<std::string>{"choose c true", "choose c false", "m finished 3 true"});
+  }
+  SUBCASE("the lockbar takes it too")
+  {
+    LibraryHarness h(game);
+    h.Press(50);
+    h.Run(100);
+    h.Press(2);   // to the right: M
+    h.Press(4);   // the lockbar takes it
+    h.Run(1600);  // shown
+    h.Press(1);
+    h.Run(2000);
+    CHECK(h.rules.speech == std::vector<std::string>{"choose c true", "choose c false", "m finished 3 true"});
   }
   SUBCASE("the time takes the default, the reaction game, lost")
   {
@@ -585,7 +600,7 @@ TEST_CASE("the library's choice: the buttons choose, the game chosen follows, it
     h.Press(50);
     h.Run(5200);  // the choice's time: R
     h.Run(3000);  // no button in its moment: lost
-    CHECK(h.rules.speech == std::vector<std::string>{"r finished 0 false"});
+    CHECK(h.rules.speech == std::vector<std::string>{"choose c true", "choose c false", "r finished 0 false"});
   }
 }
 

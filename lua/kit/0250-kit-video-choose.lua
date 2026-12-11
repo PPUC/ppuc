@@ -21,15 +21,21 @@
 --   seconds = 8               the time to choose
 --   title = "CHOOSE"          (text, or a function giving it)
 --   backdrop = nil            a key of images behind it all
---   controls = {left = {"left"}, right = {"right"}, pick = {"launch"}}
+--   controls = {left = {"left"}, right = {"right"}, pick = {"launch", "lockbar"}}
+--                             (the lockbar takes it too: closer to the hands
+--                             than the launch button, where there is one)
 --   colors = {back, dim (over the backdrop), panel, chosen, time}
 --   images, sounds = {move, pick}, style = "notice"
 --   (started with {demo = true} it takes the default after a moment, or
 --   options.choice, an index)
+--
+-- Event "video.choose" {name, open}: open = true when the choice is shown,
+-- false once one is taken or the choice ends without one (a game lights the
+-- buttons that take it, e.g. a lockbar lamp).
 
 local defaults = {
   size = {640, 360}, choices = {}, default = 1, seconds = 8, title = "CHOOSE",
-  controls = {left = {"left"}, right = {"right"}, pick = {"launch"}},
+  controls = {left = {"left"}, right = {"right"}, pick = {"launch", "lockbar"}},
   colors = {back = "201810", dim = "00000099", panel = "00000090", chosen = "F0D060", time = "E0C040"},
   images = {}, sounds = {}, style = "notice",
 }
@@ -46,9 +52,17 @@ kit.video.register("choose", defaults, function(S)
   end
   local function text(t) if type(t) == "function" then return t() end return t end
 
+  local function closed(state)
+    if state.open then
+      state.open = nil
+      if kit.emit then kit.emit("video.choose", {name = S.name, open = false}) end
+    end
+  end
+
   local function pick(state)
     if state.picked then return end
     state.picked = S.choices[state.choice]
+    closed(state)
     V.sound(S, "pick")
     video.finish(0)
   end
@@ -65,7 +79,10 @@ kit.video.register("choose", defaults, function(S)
       -- The chosen game follows with the same options: the rule's onEnd is
       -- the game's.
       local onEnd = options.onEnd
+      state.open = true
+      if kit.emit then kit.emit("video.choose", {name = S.name, open = true}) end
       options.onEnd = function(result)
+        closed(state)
         local chosen = state.picked
         if result.reason == "finished" and chosen and chosen.play then
           local follow = {onEnd = onEnd, demo = options.demo}
