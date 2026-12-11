@@ -65,8 +65,15 @@ end
 -- A right or a wrong answer, for a skin with `mark = function(good) end`:
 -- the game shows its own sign for it (a tick, a cross on the scoreboard,
 -- kit.scoreboard.callout{image = ...}) beside the skin's good and bad sounds.
+-- The sign is decoration: one that fails (a ppuc too old for picture
+-- callouts) is said once, and the game plays on without it.
 function V.mark(skin, good)
-  if type(skin.mark) == "function" then skin.mark(good) end
+  if type(skin.mark) ~= "function" or skin.markFailed then return end
+  local ok, err = pcall(skin.mark, good)
+  if not ok then
+    skin.markFailed = true
+    print("[kit] video " .. tostring(skin.name) .. ": its mark failed, the game goes on without: " .. tostring(err))
+  end
 end
 
 -- Which of the skin's actions a button is (controls = {action = {buttons}}),

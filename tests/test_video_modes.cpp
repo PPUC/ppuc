@@ -377,3 +377,17 @@ TEST_CASE("tools list the modes, start one and read how it ended")
   rules.engine().CallGameHandler("onBallEnd");
   CHECK(rules.engine().LastVideoResult() == "stopped 7");
 }
+
+TEST_CASE("tools read why a mode ended by an error")
+{
+  RulesHarness rules(R"LUA(
+    video.define("e", {load = function(state) end,
+                       update = function(state, dt) error("broken here", 0) end})
+  )LUA");
+  scoreboard::Feed feed;
+  rules.engine().SetScoreboardFeed(&feed);
+  rules.LoadOrFail();
+  REQUIRE(rules.engine().StartVideoMode("e"));
+  for (int i = 0; i < 5; ++i) rules.AdvanceAndUpdate(20);
+  CHECK(rules.engine().LastVideoResult() == "error 0 - broken here");
+}

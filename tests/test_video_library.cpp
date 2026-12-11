@@ -499,6 +499,51 @@ TEST_CASE("the library's memory game: watch, repeat in order, longer rounds, the
   }
 }
 
+// A game's mark is decoration: one that fails (a ppuc too old for the
+// picture callouts a game's tick and cross are) does not end the game.
+TEST_CASE("the library's games: a failing mark is said once, the demo plays on to its end")
+{
+  const std::string start = R"LUA(
+    video.buttons{left = 1, right = 2, launch = 3, lockbar = 4}
+    function ppuc.onSwitchChanged(n, s)
+      if n == 51 and s == 1 then
+        video.start("x", {demo = true, onEnd = function(r) ppuc.speech(r.reason .. " " .. r.score .. " " .. marks) end})
+      end
+    end
+  )LUA";
+  const std::string broken = R"LUA(
+    marks = 0
+    function broken() marks = marks + 1; error("scoreboardCallout: no text") end
+  )LUA";
+  SUBCASE("reaction: the whole time")
+  {
+    LibraryHarness h(broken + R"LUA(
+      play = kit.video.reaction{name = "x", seconds = 8, window = {1, 1}, pause = {0.05, 0.05},
+        ending = {seconds = 0.2}, mark = function(good) broken() end,
+        moves = {{kind = "left", want = {"left"}}, {kind = "gun", want = {"launch"}}}}
+    )LUA" + start);
+    h.Press(51);
+    h.Run(6000);
+    CHECK_MESSAGE(h.rules.speech.empty(), "still playing after the first answers");
+    h.Run(6000);
+    REQUIRE(h.rules.speech.size() == 1);
+    CHECK_MESSAGE(h.rules.speech[0].rfind("finished ", 0) == 0, h.rules.speech[0]);
+    CHECK_MESSAGE(h.rules.speech[0].substr(h.rules.speech[0].size() - 2) == " 1", "tried once: " << h.rules.speech[0]);
+    CHECK_MESSAGE(std::stoi(h.rules.speech[0].substr(9)) >= 3, h.rules.speech[0]);
+  }
+  SUBCASE("memory: all rounds")
+  {
+    LibraryHarness h(broken + R"LUA(
+      play = kit.video.memory{name = "x", rounds = {2, 3}, gap = 0.1, pause = 0.2, ending = {seconds = 0.2},
+                              mark = function(good) broken() end,
+                              moves = {{kind = "left", want = {"left"}}, {kind = "gun", want = {"launch"}}}}
+    )LUA" + start);
+    h.Press(51);
+    h.Run(30000);
+    CHECK(h.rules.speech == std::vector<std::string>{"finished 5 1"});
+  }
+}
+
 TEST_CASE("the library's games without a button: a move plays without it, or is left out")
 {
   const std::string start = R"LUA(

@@ -127,7 +127,10 @@ function internal.play(name, demo)
   lastResult = ""
   if modes[name] == nil then return false end
   return video.start(name, {demo = demo or nil,
-                            onEnd = function(r) lastResult = r.reason .. " " .. tostring(r.score) end})
+                            onEnd = function(r)
+                              lastResult = r.reason .. " " .. tostring(r.score)
+                              if r.error then lastResult = lastResult .. " - " .. tostring(r.error) end
+                            end})
 end
 function internal.result() return lastResult end
 
