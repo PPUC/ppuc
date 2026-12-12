@@ -1012,7 +1012,8 @@ if(PPUC_BUILD_VPX_PLUGIN)
       message(STATUS "plugin-ppuc: no scoreboard (needs SDL3_ttf)")
    endif()
    set(PPUC_VPX_PLUGIN_OUTPUT_NAME "plugin-ppuc")
-   if(PLATFORM STREQUAL "win" AND ARCH STREQUAL "x64")
+   # plugin.cfg names plugin-ppuc64.dll for windows.x64, MinGW builds included.
+   if((PLATFORM STREQUAL "win" OR PLATFORM STREQUAL "win-mingw") AND ARCH STREQUAL "x64")
       set(PPUC_VPX_PLUGIN_OUTPUT_NAME "plugin-ppuc64")
    endif()
    set_target_properties(PpucVpxPlugin PROPERTIES
@@ -1034,9 +1035,12 @@ if(PPUC_BUILD_VPX_PLUGIN)
       set_target_properties(PpucVpxPlugin PROPERTIES INSTALL_RPATH "$ORIGIN;$ORIGIN/../..")
    endif()
    set(PPUC_VPX_PLUGIN_DIR "${CMAKE_BINARY_DIR}/plugins/ppuc")
+   # The plugin's version is ppuc's (src/ppuc_version.h), so VPX's plugin list
+   # names the release a plugin came from.
+   configure_file(src/vpxplugin/plugin.cfg.in "${CMAKE_BINARY_DIR}/vpxplugin/plugin.cfg" @ONLY)
    add_custom_command(TARGET PpucVpxPlugin POST_BUILD
       COMMAND "${CMAKE_COMMAND}" -E make_directory "${PPUC_VPX_PLUGIN_DIR}"
-      COMMAND "${CMAKE_COMMAND}" -E copy "${CMAKE_CURRENT_SOURCE_DIR}/src/vpxplugin/plugin.cfg" "${PPUC_VPX_PLUGIN_DIR}/plugin.cfg"
+      COMMAND "${CMAKE_COMMAND}" -E copy "${CMAKE_BINARY_DIR}/vpxplugin/plugin.cfg" "${PPUC_VPX_PLUGIN_DIR}/plugin.cfg"
       COMMAND "${CMAKE_COMMAND}" -E copy "$<TARGET_FILE:PpucVpxPlugin>" "${PPUC_VPX_PLUGIN_DIR}"
       # PPUC's game kit beside the plugin (lua/kit), for script games
       COMMAND "${CMAKE_COMMAND}" -E rm -rf "${PPUC_VPX_PLUGIN_DIR}/lua"

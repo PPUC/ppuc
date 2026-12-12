@@ -3,7 +3,7 @@ id = "PPUC"
 name = "PPUC"
 description = "Runs ROM-less PPUC games (GameCore and Lua rules) for tables that create PPUC.Controller"
 author = "PPUC"
-version = "0.1"
+version = "@PROJECT_VERSION@"
 link = "https://github.com/PPUC/ppuc"
 
 [libraries]

@@ -28,5 +28,6 @@ cp -R third-party/pinmame-nvram-maps ppuc/
 # PPUC's game kit, loaded before a script game's rules (lua/README.md)
 rm -rf ppuc/lua && mkdir -p ppuc/lua && cp -R lua/kit ppuc/lua/
 ppuc_stage_license_notices
+ppuc_stage_vpx_plugin
 
 ppuc_run_host_tests win x86

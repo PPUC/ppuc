@@ -630,6 +630,20 @@ ppuc-scoreboard-preview <game folder> door.png --set language=de --notice door
 
 ### In Visual Pinball X
 
+PPUC's plugin comes with every ppuc release: in the package as
+`vpx-plugins/ppuc/`, and on its own as `ppuc-vpx-plugin-<version>-<platform>.zip`.
+Put its `ppuc` folder into VPX's `plugins` folder (beside VPX's own plugins, or
+in the `plugins` folder of the settings folder VPX is started with, its
+`-PrefPath`), and switch it on in `VPinballX.ini`:
+
+```
+[Plugin.PPUC]
+Enable = 1
+```
+
+PUP and AltSound are VPX's own plugins; switch them on as well for a game that
+uses them.
+
 A game played in VPX through PPUC's plugin (`plugin-ppuc`) has the same tools,
 drawn over its scoreboard, with the same coin door. On a WPC table the coin door
 is VPX's usual keys:

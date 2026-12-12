@@ -36,6 +36,7 @@ cp -R third-party/pinmame-nvram-maps ppuc/
 rm -rf ppuc/lua && mkdir -p ppuc/lua && cp -R lua/kit ppuc/lua/
 ppuc_stage_espeak_data macos-x64
 ppuc_stage_license_notices
+ppuc_stage_vpx_plugin
 
 ppuc_build_vpinball_media_plugins macos x64
 

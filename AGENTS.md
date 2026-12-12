@@ -108,7 +108,8 @@ cmake --build build                                            # incremental C++
 ```
 
 `build.sh` packages the result into `ppuc/`: the three executables, the runtime
-libraries, `pinmame-nvram-maps`, the VPX media plugins into `plugins/`, plus the
+libraries, `pinmame-nvram-maps`, the VPX media plugins into `plugins/`, PPUC's
+own VPX plugin into `vpx-plugins/ppuc/` (for VPX, not loaded by ppuc), plus the
 board firmware of the pinned io-boards into `firmware/`, with `LICENSE` and
 `THIRD-PARTY-NOTICES.md` beside them.
 A change that ships a new library, plugin or data set, or moves a pinned

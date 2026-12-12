@@ -1,6 +1,16 @@
 # PPUC as a Visual Pinball X plugin
 
-Status: **phase 2 done, the scoreboard shown in VPX; AltSound and PUP wired, checking in VPX**, branch `vpx-plugin`.
+Status: **phase 2 done, the scoreboard shown in VPX; AltSound and PUP wired; Trinity plays in VPX**, on `main`.
+
+**Releases.** `build.sh` stages the plugin into `ppuc/vpx-plugins/ppuc/`
+(`ppuc_stage_vpx_plugin`): the plugin, `plugin.cfg`, yaml-cpp beside it, the
+game kit in `lua/kit` and the license texts. A tagged CI run also releases it
+as `ppuc-vpx-plugin-<tag>-<platform>-<arch>.zip`, which unzips to `ppuc/` for
+VPX's `plugins` folder. `plugin.cfg`'s version is ppuc's
+(`src/ppuc_version.h`). SDL3, SDL3_image and SDL3_ttf are VPX's, so the plugin
+needs a VPX at least as new as the `VPINBALL_SHA` ppuc builds against. On
+Windows the plugin is a MinGW build that has not been loaded in the MSVC-built
+VPX yet.
 
 **Goal of the first milestone:** Trinity playable in VPX on the Dirty Harry
 table as it looks today, with Trinity's Full HD scoreboard on a VPX window.
@@ -54,7 +64,8 @@ used by `ppuc-pinmame`:
       runs without an `io-boards.yaml`; older game folders still load
 - [x] Trinity (`config/game.yaml`, assembled rules) starts and plays a ball
       in `ScriptGameRuntime` without any board file
-- [ ] Bench check of `ppuc-pinmame` on a ROM-less game (Trinity) and a ROM game
+- [ ] Bench check of `ppuc-pinmame` on a ROM-less game (Trinity: done,
+      2026-12-12, with its PUP videos) and a ROM game
 - [ ] config-tool exports `game.yaml` instead of the blocks in `io-boards.yaml`
 
 `ppuc-pinmame` does **not** run `ScriptGameRuntime` itself, deliberately. Its
@@ -142,7 +153,7 @@ before the plugin depends on it. The PinMAME engine path stays in `ppuc.cpp`.
 
 ### 2. Plugin skeleton and controller surface
 
-- `src/vpxplugin/plugin.cfg` (id `PPUC`) and a CMake `MODULE` target
+- `src/vpxplugin/plugin.cfg.in` (id `PPUC`, version from `src/ppuc_version.h`) and a CMake `MODULE` target
   `plugin-ppuc`, built like `tests/fakectl`, against the vpinball SDK at
   `VPINBALL_SHA`. Lua is compiled in; yaml-cpp is copied beside the plugin
   (`@loader_path` / `$ORIGIN`). CMake option `PPUC_BUILD_VPX_PLUGIN`.

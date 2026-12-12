@@ -301,6 +301,15 @@ jobs:
         with:
           name: ppuc-${{ needs.version.outputs.tag }}-${{ matrix.platform }}-${{ matrix.arch }}
           path: ppuc
+      # The VPX plugin on its own as well (ppuc_stage_vpx_plugin), for VPX
+      # users who do not run ppuc. Its folder is vpx-plugins/ppuc, so the
+      # artifact unpacks to ppuc/, the folder VPX's plugins folder wants.
+      - name: Upload the VPX plugin
+        uses: actions/upload-artifact@v7
+        with:
+          name: ppuc-vpx-plugin-${{ needs.version.outputs.tag }}-${{ matrix.platform }}-${{ matrix.arch }}
+          path: ppuc/vpx-plugins
+          if-no-files-found: error
 
   firmware:
     name: Build board firmware
@@ -409,6 +418,14 @@ jobs:
               exit 1
             fi
             zip -r "release/${artifact}.zip" "${artifact}"
+          done
+          # The VPX plugin: unzips to ppuc/, to put into VPX's plugins folder.
+          for artifact in ppuc-vpx-plugin-${{ needs.version.outputs.tag }}-*; do
+            if [ ! -f "${artifact}/ppuc/plugin.cfg" ]; then
+              echo "::error::${artifact} has no ppuc/plugin.cfg"
+              exit 1
+            fi
+            (cd "${artifact}" && zip -r "../release/${artifact}.zip" ppuc)
           done
           # Loose as well, for flashing over USB without unpacking a platform
           # build.

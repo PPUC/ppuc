@@ -1124,6 +1124,25 @@ ppuc_stage_espeak_data() {
    fi
 }
 
+ppuc_stage_vpx_plugin() {
+   # The PPUC plugin for Visual Pinball X (docs/VPX_PLUGIN.md), as a folder to
+   # drop into VPX's plugins folder: ppuc/vpx-plugins/ppuc. Not in
+   # ppuc/plugins, which holds the plugins ppuc-pinmame loads into itself.
+   # CI also releases it as a zip of its own, for VPX users without ppuc, so it
+   # carries the license texts as the package does.
+   local source_dir="${PPUC_SOURCE_ROOT}/build/plugins/ppuc"
+   local target_dir="${PPUC_SOURCE_ROOT}/ppuc/vpx-plugins/ppuc"
+
+   rm -rf "${PPUC_SOURCE_ROOT}/ppuc/vpx-plugins"
+   if [ ! -f "${source_dir}/plugin.cfg" ]; then
+      echo "No VPX plugin to stage: ${source_dir} has no plugin.cfg (PPUC_BUILD_VPX_PLUGIN=OFF?)" >&2
+      return 0
+   fi
+   mkdir -p "${PPUC_SOURCE_ROOT}/ppuc/vpx-plugins"
+   cp -RP "${source_dir}" "${target_dir}"
+   cp "${PPUC_SOURCE_ROOT}/LICENSE" "${PPUC_SOURCE_ROOT}/THIRD-PARTY-NOTICES.md" "${target_dir}/"
+}
+
 ppuc_stage_license_notices() {
    # Every package carries PPUC's license and the notices of everything else it
    # ships: the GPL and the licenses of the bundled libraries require their
