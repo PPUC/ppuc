@@ -17,7 +17,7 @@ PINMAME_NVRAM_MAPS_SHA=eba90209c329acaaa129ad8077ef63d8d0c43958
 LIBPPUC_SHA=65f055396ab207aa14f675a3d5af11b9aacaad7b
 DOCTEST_VERSION=2.4.11
 LIBSDLDMD_SHA=33c1f469c438cccdf8e8b96868caa9b695292409
-LIBVPXHOST_SHA=1cddb84b7585e196de06a749a859e42a09ce94f1
+LIBVPXHOST_SHA=efac0808929c913bbbbb0c3d9907b19ff6e1a4c6
 VPINBALL_SHA=01908a0fbcfed59c40bb37f69bade2c36c857fe0
 VPINBALL_SDL_IMAGE_SHA="${VPINBALL_SDL_IMAGE_SHA:-${SDL_IMAGE_SHA}}"
 # libaltsound and ffmpeg are not pinned here. Nothing in PPUC links them --
@@ -765,11 +765,16 @@ ppuc_prepare_vpinball_media_dependencies() {
       )
    fi
 
+   # Since vpinball bc03310 PUP and FlexDMD no longer link FFmpeg: the host
+   # decodes for them (libvpxhost's vpxhost::media, linked into ppuc-pinmame).
+   # So FFmpeg goes into PPUC's runtime libraries too, next to the executables.
    for lib in libavcodec libavformat libavutil libswresample libswscale; do
       if [ "${platform}" = "macos" ]; then
          ppuc_copy_dylib_link_chain "${deps_root}/ffmpeg/ffmpeg/${lib}" "${lib}.dylib" "${runtime_dir}"
+         ppuc_copy_dylib_link_chain "${deps_root}/ffmpeg/ffmpeg/${lib}" "${lib}.dylib" "${ppuc_runtime_dir}"
       else
          ppuc_vpinball_media_glob_copy "${deps_root}/ffmpeg/ffmpeg/${lib}/${lib}.so*" "${runtime_dir}"
+         ppuc_vpinball_media_glob_copy "${deps_root}/ffmpeg/ffmpeg/${lib}/${lib}.so*" "${ppuc_runtime_dir}"
       fi
       mkdir -p "${include_dir}/${lib}"
       cp -a "${deps_root}/ffmpeg/ffmpeg/${lib}"/*.h "${include_dir}/${lib}/"

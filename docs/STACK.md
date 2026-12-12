@@ -204,6 +204,13 @@ plugin folder lookup in `src/PluginDir.cpp`). Only its source is staged
 (`ppuc_stage_libvpxhost_source`); `ppuc`'s CMake builds it as a static
 subproject against the same plugin SDK as everything else.
 
+Its optional `vpxhost::media` answers the `MediaAPI` that PUP and FlexDMD ask
+the host for since vpinball bc03310, on VPX's own decoder and the FFmpeg that
+`external.sh` builds for the plugins (staged into PPUC's runtime libraries too,
+next to the executables). `MediaPluginHost` serves it and fills
+`VPXPluginAPI::UpdateTextureFromFrame`; without both, PUP crashes on its first
+video. The CMake switches it on when FFmpeg is staged.
+
 ### `config-tool`
 
 Drupal 11 site (install profile `web/profiles/custom/ppuc`, module

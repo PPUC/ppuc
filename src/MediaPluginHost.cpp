@@ -4,6 +4,9 @@
 
 #include "PluginDir.h"
 #include "vpxhost/PluginBus.h"
+#ifdef PPUC_HAS_VPXHOST_MEDIA
+#include "vpxhost/MediaService.h"
+#endif
 #include "ScriptObject.h"
 
 #include <algorithm>
@@ -564,6 +567,7 @@ private:
                                      const void* image);
   static VPXTextureInfo* MSGPIAPI GetTextureInfo(VPXTexture texture);
   static void MSGPIAPI DeleteTexture(VPXTexture texture);
+  static void MSGPIAPI UpdateTextureFromFrame(Media media, MediaFrame frame, VPXTexture* texture);
 
   static int MSGPIAPI RenderBackglass(VPXRenderContext2D* renderCtx,
                                       void* context);
@@ -659,6 +663,11 @@ private:
   unsigned int getMachineStateId_ = 0;
   bool answersMachineState_ = false;
   std::unique_ptr<PinballPlugin::Controller::CtrlItemProvider<ControllerDef>> controllerProvider_;
+#ifdef PPUC_HAS_VPXHOST_MEDIA
+  // Decodes the videos of PUP (and FlexDMD): since vpinball bc03310 they ask
+  // the host for a MediaAPI instead of decoding themselves.
+  std::unique_ptr<vpxhost::MediaService> media_;
+#endif
   std::unique_ptr<PinballPlugin::Controller::CtrlItemConsumer<AudioSrcId>> audioSources_;
   std::string controllerGameId_;
   unsigned int b2sStateChangeId_ = 0;
@@ -673,15 +682,12 @@ private:
 
 MediaPluginHost::Impl* MediaPluginHost::Impl::instance_ = nullptr;
 
-
-
 VPXPluginAPI MediaPluginHost::Impl::vpxApi_ = {
     .GetVpxInfo = &MediaPluginHost::Impl::GetVpxInfo,
     .GetTableInfo = &MediaPluginHost::Impl::GetTableInfo,
     .PushNotification = &MediaPluginHost::Impl::PushNotification,
     .UpdateNotification = &MediaPluginHost::Impl::UpdateNotification,
-    .DisableStaticPrerendering =
-        &MediaPluginHost::Impl::DisableStaticPrerendering,
+    .DisableStaticPrerendering = &MediaPluginHost::Impl::DisableStaticPrerendering,
     .GetActiveViewSetup = &MediaPluginHost::Impl::GetActiveViewSetup,
     .SetActiveViewSetup = &MediaPluginHost::Impl::SetActiveViewSetup,
     .GetInputState = &MediaPluginHost::Impl::GetInputState,
@@ -691,6 +697,7 @@ VPXPluginAPI MediaPluginHost::Impl::vpxApi_ = {
     .UpdateTexture = &MediaPluginHost::Impl::UpdateTexture,
     .GetTextureInfo = &MediaPluginHost::Impl::GetTextureInfo,
     .DeleteTexture = &MediaPluginHost::Impl::DeleteTexture,
+    .UpdateTextureFromFrame = &MediaPluginHost::Impl::UpdateTextureFromFrame,
 };
 
 bool MediaPluginHost::Impl::Initialize(const Options& options,
@@ -778,6 +785,11 @@ bool MediaPluginHost::Impl::Initialize(const Options& options,
   api.SubscribeMsg(bus_.HostEndpointId(), audioUpdateId_, OnAudioUpdate, this);
   api.SubscribeMsg(bus_.HostEndpointId(), getAuxRendererId_, OnGetBackglassRenderer,
                    this);
+#ifdef PPUC_HAS_VPXHOST_MEDIA
+  // Before PUP loads: it asks for the MediaAPI once, when it loads.
+  media_ = std::make_unique<vpxhost::MediaService>(
+      bus_, [](unsigned int, const std::string& message) { std::printf("Media: %s\n", message.c_str()); });
+#endif
 
   if (options.enablePup)
   {
@@ -857,6 +869,11 @@ void MediaPluginHost::Impl::Shutdown()
     api.ReleaseMsgID(getVpxApiId_);
     getVpxApiId_ = 0;
   }
+#ifdef PPUC_HAS_VPXHOST_MEDIA
+  // Only stops the answers: PUP closes its sessions when the bus unloads it,
+  // later, through the MediaAPI table it got at load, which stays valid.
+  media_.reset();
+#endif
   if (getAudioSrcId_ != 0)
   {
     api.UnsubscribeMsg(getAudioSrcId_, OnGetAudioSrc, this);
@@ -1608,6 +1625,24 @@ void MediaPluginHost::Impl::UpdateTexture(VPXTexture* texture, int width,
     std::memcpy(hostTexture->pixels.data(), image, size);
   }
   hostTexture->dirty = true;
+}
+
+void MediaPluginHost::Impl::UpdateTextureFromFrame(Media media, MediaFrame frame, VPXTexture* texture)
+{
+#ifdef PPUC_HAS_VPXHOST_MEDIA
+  const uint8_t* pixels = nullptr;
+  unsigned int width = 0;
+  unsigned int height = 0;
+  if (texture != nullptr && vpxhost::MediaService::FramePixels(media, frame, &pixels, &width, &height))
+  {
+    UpdateTexture(texture, static_cast<int>(width), static_cast<int>(height), VPXTextureFormat::VPXTEXFMT_sRGBA8,
+                  pixels);
+  }
+#else
+  (void)media;
+  (void)frame;
+  (void)texture;
+#endif
 }
 
 VPXTextureInfo* MediaPluginHost::Impl::GetTextureInfo(VPXTexture texture)

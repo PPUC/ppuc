@@ -21,6 +21,7 @@
 #include "AudioLanes.h"
 #include "AudioOutput.h"
 #include "MediaPluginHost.h"
+#include "plugins/VPXPlugin.h"
 #include "vpxhost/PluginBus.h"
 
 namespace
@@ -87,6 +88,29 @@ int main(int argc, char** argv)
   {
     std::fprintf(stderr, "media host init failed: %s\n", error.c_str());
     return 2;
+  }
+
+  // PUP and FlexDMD ask the host for these two when they load and call them for
+  // every video frame (vpinball bc03310). A host without them crashes PUP on
+  // its first video, so the answers are checked here, not left to a playtest.
+  {
+    const MsgPluginAPI& api = bus.Api();
+    const unsigned int getVpxApi = api.GetMsgID(VPXPI_NAMESPACE, VPXPI_MSG_GET_API);
+    VPXPluginAPI* vpxApi = nullptr;
+    api.BroadcastMsg(bus.HostEndpointId(), getVpxApi, &vpxApi);
+    api.ReleaseMsgID(getVpxApi);
+    const unsigned int getMediaApi = api.GetMsgID(MEDIAPI_NAMESPACE, MEDIAPI_MSG_GET_API);
+    MediaAPI* mediaApi = nullptr;
+    api.BroadcastMsg(bus.HostEndpointId(), getMediaApi, &mediaApi);
+    api.ReleaseMsgID(getMediaApi);
+#ifdef PPUC_HAS_VPXHOST_MEDIA
+    Check(vpxApi != nullptr && vpxApi->UpdateTextureFromFrame != nullptr,
+          "the VPX API turns decoded frames into textures for PUP");
+    Check(mediaApi != nullptr && mediaApi->version == 1 && mediaApi->Open != nullptr,
+          "the host answers PUP's MediaAPI request");
+#else
+    Check(vpxApi != nullptr, "the VPX API answers (no FFmpeg staged: no MediaAPI)");
+#endif
   }
 
   host.SetGameInfo("emdemo", 0x20);

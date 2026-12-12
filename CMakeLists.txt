@@ -221,6 +221,24 @@ if(NOT EXISTS "${PPUC_LIBVPXHOST_DIR}/CMakeLists.txt")
 endif()
 set(VPXHOST_VPINBALL_DIR "${PPUC_VPINBALL_DIR}" CACHE PATH "vpinball checkout providing the plugin SDK" FORCE)
 set(VPXHOST_BUILD_TESTS OFF CACHE BOOL "Build the libvpxhost tests" FORCE)
+# Since vpinball bc03310 PUP and FlexDMD ask the host to decode their videos
+# (MediaPlugin.h). libvpxhost's vpxhost::media does it on the FFmpeg external.sh
+# builds for the VPX plugins and stages into PPUC's runtime libraries; without
+# that FFmpeg (or with an older vpinball) the host has no MediaAPI.
+set(PPUC_VPXHOST_TARGET vpxhost::vpxhost)
+if(EXISTS "${PPUC_VPINBALL_DIR}/src/media/MediaPlayer.cpp"
+   AND EXISTS "${PPUC_VPINBALL_DIR}/plugins/plugins/MediaPlugin.h"
+   AND EXISTS "${PPUC_VPINBALL_DIR}/third-party/include/libavcodec/avcodec.h")
+   set(VPXHOST_BUILD_MEDIA ON CACHE BOOL "Build vpxhost::media" FORCE)
+   set(VPXHOST_FFMPEG_INCLUDE_DIR "${PPUC_VPINBALL_DIR}/third-party/include" CACHE PATH "FFmpeg headers" FORCE)
+   set(VPXHOST_FFMPEG_LIBRARY_DIR "${PPUC_STAGED_RUNTIME_LIB_DIR}" CACHE PATH "FFmpeg libraries" FORCE)
+   set(PPUC_VPXHOST_TARGET vpxhost::media)
+   add_compile_definitions(PPUC_HAS_VPXHOST_MEDIA=1)
+   message(STATUS "Media decoding for plugins: enabled (FFmpeg from ${PPUC_VPINBALL_DIR}/third-party)")
+else()
+   set(VPXHOST_BUILD_MEDIA OFF CACHE BOOL "Build vpxhost::media" FORCE)
+   message(STATUS "Media decoding for plugins: disabled (no FFmpeg staged, or vpinball without MediaPlugin.h)")
+endif()
 add_subdirectory("${PPUC_LIBVPXHOST_DIR}" "${CMAKE_BINARY_DIR}/libvpxhost" EXCLUDE_FROM_ALL)
 
 # miniz, for game packages (src/GamePackage.cpp): staged by the platform scripts
@@ -421,7 +439,7 @@ target_include_directories(ppuc-pinmame PUBLIC
 target_compile_definitions(ppuc-pinmame PRIVATE
    PPUC_RUNTIME_LIB_SUBDIR="${PLATFORM}-${ARCH}"
 )
-target_link_libraries(ppuc-pinmame PRIVATE vpxhost::vpxhost ppuc_miniz)
+target_link_libraries(ppuc-pinmame PRIVATE ${PPUC_VPXHOST_TARGET} ppuc_miniz)
 
 if(PPUC_USE_KMSDMD)
    target_compile_definitions(ppuc-pinmame PRIVATE PPUC_USE_KMSDMD=1)
@@ -1069,7 +1087,7 @@ if(PPUC_BUILD_TESTS)
       third-party/build-libs/${PLATFORM}-${ARCH}
       third-party/runtime-libs/${PLATFORM}-${ARCH}
    )
-   target_link_libraries(ppuc_plugin_smoke PRIVATE SDL3 SDL3_image vpxhost::vpxhost)
+   target_link_libraries(ppuc_plugin_smoke PRIVATE SDL3 SDL3_image ${PPUC_VPXHOST_TARGET})
    set_target_properties(ppuc_plugin_smoke PROPERTIES
       BUILD_WITH_INSTALL_RPATH TRUE
       INSTALL_RPATH "${CMAKE_CURRENT_SOURCE_DIR}/third-party/runtime-libs/${PLATFORM}-${ARCH}"
