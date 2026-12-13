@@ -1,4 +1,4 @@
-// Tests for the kit's library of video mode games (lua/kit/02xx-kit-video-*.lua):
+// Tests for the kit's add-on of video mode games (lua/kit/addons/video/02xx-kit-video-*.lua):
 // skinned, run in the real rules engine, played with buttons, ending with
 // their points.
 
@@ -17,7 +17,7 @@ namespace
 
 std::string KitFile(const char* name)
 {
-  std::ifstream in(std::string(PPUC_LUA_KIT_DIR) + "/" + name);
+  std::ifstream in(std::string(PPUC_LUA_KIT_DIR) + "/addons/video/" + name);
   REQUIRE_MESSAGE(in.is_open(), "kit file " << name);
   std::stringstream text;
   text << in.rdbuf();

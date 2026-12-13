@@ -10686,10 +10686,12 @@ int main(int argc, char** argv)
     std::vector<std::string> ruleScripts;
     std::string error;
     std::string kitDir;
-    // PPUC's game kit first when the game's game.yaml asks for it (kit: true).
+    std::vector<std::string> kitAddonDirs;
+    // PPUC's game kit first when the game's game.yaml asks for it (kit: true),
+    // then the kit add-ons it names (kitAddons).
     if (!CollectGameScripts(HasOptionValue(opt_rules) ? opt_rules : "",
                             config_file != nullptr ? GameYamlBeside(config_file) : std::string(), ruleScripts, kitDir,
-                            error))
+                            error, &kitAddonDirs))
     {
       printf("%s: %s\n", error.c_str(), opt_rules);
       return 1;
@@ -10697,6 +10699,10 @@ int main(int argc, char** argv)
     if (!kitDir.empty())
     {
       printf("PPUC: game kit from %s\n", kitDir.c_str());
+    }
+    for (const std::string& addon : kitAddonDirs)
+    {
+      printf("PPUC: kit add-on from %s\n", addon.c_str());
     }
 
     // Deliberately not loaded yet. `ppuc.game` and `ppuc.dmd` are registered

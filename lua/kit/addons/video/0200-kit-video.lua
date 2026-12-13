@@ -1,6 +1,10 @@
 -- kit.video: a library of small games for video modes (docs/VIDEO_MODES.md),
 -- which a game skins instead of writing them: its pictures, colours, sounds
--- and numbers.
+-- and numbers. It is the kit's add-on `video` (lua/kit/addons/video/), not
+-- part of the kit itself: a game asks for it in its game.yaml,
+--
+--   kit: true
+--   kitAddons: [video]
 --
 --   local play = kit.video.gallery{name = "shooting_gallery", seconds = 20, ...}
 --   local play = kit.video.crossing{name = "river_crossing", lives = 3, ...}
@@ -17,8 +21,8 @@
 -- Without video modes (an engine without a screen for them, the simulator)
 -- the play function returns false and nothing else happens.
 --
--- The games are in 02xx-kit-video-<game>.lua; each says what its skin may
--- set, with its defaults.
+-- The games are in this folder's 02xx-kit-video-<game>.lua; each says what
+-- its skin may set, with its defaults.
 
 kit.video = kit.video or {}
 local V = kit.video

@@ -4,8 +4,9 @@ Status: **phase 2 done, the scoreboard shown in VPX; AltSound and PUP wired; Tri
 
 **Releases.** `build.sh` stages the plugin into `ppuc/vpx-plugins/ppuc/`
 (`ppuc_stage_vpx_plugin`): the plugin, `plugin.cfg`, yaml-cpp beside it, the
-game kit in `lua/kit` and the license texts. A tagged CI run also releases it
-as `ppuc-vpx-plugin-<tag>-<platform>-<arch>.zip`, which unzips to `ppuc/` and
+game kit in `lua/kit` (with its add-ons, `lua/kit/addons/`) and the license
+texts. A tagged CI run also releases it as
+`ppuc-vpx-plugin-<tag>-<platform>-<arch>.zip`, which unzips to `ppuc/` and
 the installer for its platform (`src/vpxplugin/install/`: `install.command`,
 `install.sh`, or `install.bat` with `install.ps1`). The installer, like
 config-tool-qt's `Run -> Install PPUC Plugin Into Visual Pinball X...`, copies

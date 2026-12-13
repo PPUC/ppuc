@@ -4,7 +4,7 @@
 //   ppuc-video-play <game folder> [mode] [--windowed WxH] [--shot file.png --after ms]
 //                   [--demo] [--record file.mp4]
 //
-// Loads the game as ppuc does - the kit when its game.yaml asks for it, then
+// Loads the game as ppuc does - the kit and its add-ons when its game.yaml asks for them, then
 // its rules - into the rules engine, without a game core: a video mode's rule
 // defines it there as on the machine. The window shows the game's scoreboard
 // with made-up scores and the mode in its window; sounds play. Without a mode

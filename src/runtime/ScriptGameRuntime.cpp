@@ -206,7 +206,8 @@ bool ScriptGameRuntime::Start(const Options& options, ScriptRuntimeHost& host, s
   if (!options.rulesPath.empty())
   {
     std::string kitDir;
-    if (!CollectGameScripts(options.rulesPath, options.gameYaml, scripts, kitDir, error))
+    std::vector<std::string> addonDirs;
+    if (!CollectGameScripts(options.rulesPath, options.gameYaml, scripts, kitDir, error, &addonDirs))
     {
       error += ": " + options.rulesPath;
       return false;
@@ -215,6 +216,7 @@ bool ScriptGameRuntime::Start(const Options& options, ScriptRuntimeHost& host, s
     if (!kitDir.empty() && m_host != nullptr)
     {
       m_host->Log(false, "game kit from " + kitDir);
+      for (const std::string& addon : addonDirs) m_host->Log(false, "kit add-on from " + addon);
     }
     m_rules = std::make_unique<LuaRulesEngine>();
     ConfigureRules();

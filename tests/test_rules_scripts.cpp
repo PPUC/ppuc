@@ -150,4 +150,56 @@ TEST_CASE("a game with kit: true gets PPUC's game kit before its rules, once")
   CHECK(!kitDir.empty());
   unsetenv("PPUC_KIT");
 }
+
+TEST_CASE("kitAddons: the add-ons after the kit, the game folder's before the kit's")
+{
+  TempDir kit;
+  kit.Touch("0100-kit-core.lua");
+  fs::create_directories(kit.path() / "addons" / "video");
+  std::ofstream(kit.path() / "addons" / "video" / "0200-kit-video.lua") << "-- video\n";
+  std::ofstream(kit.path() / "addons" / "video" / "0210-kit-video-gallery.lua") << "-- gallery\n";
+  fs::create_directories(kit.path() / "addons" / "extra");
+  std::ofstream(kit.path() / "addons" / "extra" / "0500-extra.lua") << "-- the kit's extra\n";
+  TempDir game;
+  fs::create_directories(game.path() / "rules");
+  fs::create_directories(game.path() / "addons" / "extra");
+  std::ofstream(game.path() / "addons" / "extra" / "0500-extra.lua") << "-- the game's extra\n";
+  std::ofstream(game.path() / "rules" / "0400-machine.lua") << "-- machine\n";
+  std::ofstream(game.path() / "rules" / "0200-kit-video.lua") << "-- an old copy\n";
+  std::ofstream(game.path() / "game.yaml") << "kit: true\nkitAddons: [video, extra]\n";
+  setenv("PPUC_KIT", kit.path().string().c_str(), 1);
+
+  std::vector<std::string> scripts, addonDirs;
+  std::string kitDir, error;
+  REQUIRE(CollectGameScripts((game.path() / "rules").string(), (game.path() / "game.yaml").string(), scripts, kitDir,
+                             error, &addonDirs));
+  CHECK(error.empty());
+  CHECK(Names(scripts) == std::vector<std::string>{"0100-kit-core.lua", "0200-kit-video.lua",
+                                                   "0210-kit-video-gallery.lua", "0500-extra.lua", "0400-machine.lua"});
+  CHECK(fs::path(scripts[1]).parent_path() == kit.path() / "addons" / "video");
+  CHECK(fs::path(scripts[3]).parent_path() == game.path() / "addons" / "extra");
+  REQUIRE(addonDirs.size() == 2);
+
+  // without kitAddons the kit's top level alone: addons/ is not loaded (the
+  // rules' own copy then is)
+  std::ofstream(game.path() / "game.yaml") << "kit: true\n";
+  REQUIRE(CollectGameScripts((game.path() / "rules").string(), (game.path() / "game.yaml").string(), scripts, kitDir,
+                             error, &addonDirs));
+  CHECK(Names(scripts) == std::vector<std::string>{"0100-kit-core.lua", "0200-kit-video.lua", "0400-machine.lua"});
+  CHECK(fs::path(scripts[1]).parent_path() == game.path() / "rules");
+  CHECK(addonDirs.empty());
+
+  // an add-on nobody has, one without the kit, a name that is a path
+  std::ofstream(game.path() / "game.yaml") << "kit: true\nkitAddons: [nowhere]\n";
+  CHECK_FALSE(CollectGameScripts((game.path() / "rules").string(), (game.path() / "game.yaml").string(), scripts,
+                                 kitDir, error));
+  CHECK(error.find("'nowhere'") != std::string::npos);
+  std::ofstream(game.path() / "game.yaml") << "kitAddons: [video]\n";
+  CHECK_FALSE(CollectGameScripts((game.path() / "rules").string(), (game.path() / "game.yaml").string(), scripts,
+                                 kitDir, error));
+  std::ofstream(game.path() / "game.yaml") << "kit: true\nkitAddons: [../video]\n";
+  CHECK_FALSE(CollectGameScripts((game.path() / "rules").string(), (game.path() / "game.yaml").string(), scripts,
+                                 kitDir, error));
+  unsetenv("PPUC_KIT");
+}
 #endif

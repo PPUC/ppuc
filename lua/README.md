@@ -10,14 +10,16 @@ it runs on always fit. Why it looks like this: wpc-re's `ARCHITECTURE.md`
 
 | Path | What |
 |---|---|
-| `kit/` | the kit, loaded in filename order before a game's own rules |
+| `kit/` | the kit, its top-level files loaded in filename order before a game's own rules |
+| `kit/addons/<name>/` | the kit's add-ons: parts not every game needs, loaded after the kit when a game names them (below) |
 | `sim.lua` | an offline stand-in for ppuc's Lua state: the same sandbox, a mocked `ppuc` with virtual time and a small GameCore, for tests of the kit and of games |
 | `tests/test_kit.lua` | the kit's own tests |
 | `test.sh` | runs them, with a Lua built from `third-party/lua-src` (the version ppuc embeds) into `lua/build` |
 
 Generic game behaviour belongs here, not in a game: if two games would need
-it, it is the kit's. Each kit file starts with what it offers and how a game
-uses it.
+it, it is the kit's. What one game is about stays in that game's rules, and
+concrete games played inside a mode (the video mode library) are add-ons, not
+the kit. Each kit file starts with what it offers and how a game uses it.
 
 ## The files
 
@@ -42,18 +44,34 @@ uses it.
 | `0184-kit-buyin` | the buy-in extra ball: `kit.buyIn.config{button, enabledSetting, countSetting, offerS, saveS, armBallSave, texts = {price}}`; offered after a player's last ball (`kit.bonusDone`) |
 | `0185-kit-tilt` | a tilt gives every ball back: `kit.tilt.devices{[switch] = kick}`, `kit.tilt.eject(switch)` |
 | `0187-kit-lines` | what a mode is about on the scoreboard's lines: tutorials in attract, a running mode's instructions kept up (pages, the player and ball line beside), the score for a moment when it changes: `kit.lines.config{partChars, row1Chars, pageMs, scoreMs, values}` |
-| `0200-kit-video` | a library of small games for video modes (docs/VIDEO_MODES.md), skinned by a game: `kit.video.<game>{name, ...skin}` defines the mode and returns `play{onEnd}`; pictures the skin does not name are drawn as shapes in its colours; without video modes (the simulator) `play` returns false |
-| `0210-kit-video-gallery` | `kit.video.gallery`: a shooting gallery – targets on shelves, a swaying sight, shots and time |
-| `0220-kit-video-crossing` | `kit.video.crossing`: across a road (things that knock you back) and a river (things to stand on), lives, time, bandits on the far bank to shoot |
-| `0230-kit-video-reaction` | `kit.video.reaction`: moves played as clips (sprite sheets over the whole canvas) that each want buttons within a moment after their cue; feints want none; a mistake costs a life; faster as it goes; its end a picture or a scene (`ending = {win, lose, loseLine, loseStyle, pause}`: `pause` seconds after a lost game before its end, `kit.video.startEnding`); `mark = function(good)` called with every answer (the game's tick or cross, `kit.video.mark`) |
-| `0240-kit-video-memory` | `kit.video.memory`: the reaction game's moves to watch and repeat in order, rounds of 3, 5, 7, 9 (`rounds`), a scene before a round (`interludes`), a win; the end as the reaction game's |
-| `0250-kit-video-choose` | `kit.video.choose`: a choice of games before a video mode, the chosen one follows |
-| `0260-kit-video-stack` | `kit.video.stack`: Western pieces falling into a well, rows to fill |
-| `0270-kit-video-ride` | `kit.video.ride`: a horse down a canyon trail, things to dodge or jump, bandits to shoot |
-| `0280-kit-video-bricks` | `kit.video.bricks`: a ball, a wagon for a paddle, a wall of bottles and crates |
-| `0290-kit-video-snake` | `kit.video.snake`: a rattlesnake turned left and right, eggs to eat |
-| `0300-kit-video-maze` | `kit.video.maze`: gold in a maze made by chance, coyotes, dynamite |
 | `0190-kit-game` | owns the `ppuc.on*` handlers; `gameStart`, `ballStart`, `ballEnd`, `bonusCount`, `switchClosed` … events; `kit.canStartGame`, `kit.startChecks`; `kit.bonusDone()` ends a game's bonus count, `kit.beforeNextBall` hooks first |
+
+## Add-ons
+
+An add-on is a folder of Lua files a game loads after the kit, on the kit's
+API. A game names its add-ons in its `game.yaml` (config-tool-qt: the
+variant's *Kit add-ons*), in the order they load:
+
+```yaml
+kit: true
+kitAddons: [video]
+```
+
+| Add-on | Gives the game |
+|---|---|
+| `video` | a library of small games for video modes (docs/VIDEO_MODES.md), skinned by a game: `kit.video.<game>{name, ...skin}` defines the mode and returns `play{onEnd}`; pictures the skin does not name are drawn as shapes in its colours; without video modes (the simulator) `play` returns false. The games: `gallery` (a shooting gallery), `crossing` (a road and a river), `reaction` (moves played as clips that want buttons in a moment after their cue; `ending`, `mark`), `memory` (the reaction game's moves to watch and repeat), `choose` (a choice of games before a video mode), `stack` (falling pieces), `ride` (a canyon trail), `bricks` (a ball against a wall), `snake`, `maze`. Their defaults are Western; a skin changes them |
+
+ppuc looks for an add-on `<name>` first in the game folder
+(`<game>/addons/<name>/`), then in the kit it took (`kit/addons/<name>/`).
+An add-on not found, or `kitAddons` without `kit: true`, stops the game from
+loading with a message naming it; ppuc logs where each add-on came from
+(`kit add-on from ...`). The add-ons in `kit/addons/` travel with the kit:
+the platform builds and the VPX plugin copy `lua/kit` whole, and ppuc loads
+only the kit's top-level files, so an add-on loads only for a game that
+names it. An add-on of one's own (a pack for several games) goes into
+`kit/addons/` beside the kit or into a game folder's `addons/`.
+
+The video add-on's tests run in the real engine: `tests/test_video_library.cpp`.
 
 A mode, complete (from wpc-re's Dirty Harry, `games/dh_lx2/lua/original/modes/car_chase.lua`):
 
@@ -102,12 +120,13 @@ file with a kit file's name is left out, so a folder assembled the old way
 3. `../share/ppuc/lua/kit` from there (an installed ppuc);
 4. the source tree ppuc was built from (`lua/kit`), for a build run in place.
 
-Without `kit: true` ppuc loads the rules folder alone, as before.
+Without `kit: true` ppuc loads the rules folder alone, as before. The
+add-ons a game names (`kitAddons`) load between the kit and the rules.
 
 A game's offline tests assemble the kit in front of its rules and use
 `sim.lua`: Trinity's `tools/assemble.sh` (`--no-kit` for game folders ppuc
-loads), wpc-re's `tools/lua/assemble.sh`; both take `PPUC_KIT` for another
-kit.
+loads; it adds the add-ons the variant names), wpc-re's
+`tools/lua/assemble.sh`; both take `PPUC_KIT` for another kit.
 
 ## Constraints from ppuc
 

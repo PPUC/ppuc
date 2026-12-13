@@ -348,9 +348,16 @@ engine's calls for it are `VideoModeNames`, `StartVideoMode` (and a demo),
 
 ## The library
 
-A game need not write a mode: the kit has a library of small games
-(`lua/kit/02xx-kit-video-*.lua`), and a game skins one – its pictures,
-colours, sounds, numbers and which button does what:
+A game need not write a mode: the kit's add-on `video` is a library of
+small games (`lua/kit/addons/video/02xx-kit-video-*.lua`), and a game skins
+one – its pictures, colours, sounds, numbers and which button does what. It
+is not part of the kit itself; a game asks for it in its `game.yaml`
+(config-tool-qt: the variant's *Kit add-ons*):
+
+```yaml
+kit: true
+kitAddons: [video]
+```
 
 ```lua
 local play = kit.video.crossing{
@@ -382,8 +389,10 @@ may set, with the defaults. So far:
 Each has a demo that plays it (`{demo = true}`), its time limit for tools, and shapes in the skin's colours for every picture a skin does not give. The shared parts are `kit.video.action`, `held`, `hud` and `drawEnd`. A move whose buttons a machine lacks (`video.hasButton`) plays with its `without` buttons or is left out (`kit.video.usableMoves`), and the hints (`kit.video.drawHints`) are the games' common help on the screen.
 
 Their tests run them in the real engine: `tests/test_video_library.cpp`.
-Trinity skins all three: the Wildcat Duel (Wildcat Hendricks; clips cut from
-a film scene, 768x432 JPEG sheets), the Shooting Gallery and the River Crossing.
+Trinity skins all of them: the Wildcat Duel (Wildcat Hendricks; reaction and
+memory behind a choice, clips cut from a film scene, 768x432 JPEG sheets),
+the Shooting Gallery, the River Crossing and five arcade games (stack, ride,
+bricks, snake, maze).
 
 ## Phases
 
