@@ -24,7 +24,7 @@ through PPUC's VPX plugin. You need no ROM and nothing of PPUC's hardware.
 - The plugin, from the [releases](https://github.com/PPUC/ppuc/releases): the zip whose name
   starts with `ppuc-vpx-plugin`, for your computer:
   - `…-macos-arm64.zip`: a Mac with Apple silicon (M1 and later)
-  - `…-win-mingw-x64.zip`: Windows, 64 bit
+  - `…-win-x64.zip`: Windows, 64 bit (`…-win-x86.zip` for a 32 bit Visual Pinball X)
   - `…-linux-x64.zip`: Linux on a PC
 
   The `ppuc-<version>-…` zips are for running a real machine; a player does not need them.

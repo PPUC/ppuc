@@ -158,7 +158,8 @@ only by plugins, so vpinball decides. Copies of either kind kept here by hand
 drifted in practice. Changes in `../libppuc` or
 `../io-boards` do not reach a normal build until those pins are bumped.
 
-CI is `.github/workflows/ppuc.yml`: win-mingw x64, macOS arm64, linux x64.
+CI is `.github/workflows/ppuc.yml`: win-mingw x64, macOS arm64, linux x64,
+and VPX's plugin alone for win x64 and x86 with MSVC (`platforms/vpx-plugin.sh`).
 macOS x64 and linux aarch64 are currently commented out. CI proves that the
 applications compile; it does not yet run the tests below.
 

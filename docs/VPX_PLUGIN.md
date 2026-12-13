@@ -15,9 +15,21 @@ the quarantine off. Checked 2026-12-13 with VPX 10.9.0's nightly
 `VPinballX_BGFX.app`: the plugin loads from
 `~/Library/Application Support/VPinballX/10.9/plugins/ppuc`. `plugin.cfg`'s version is ppuc's
 (`src/ppuc_version.h`). SDL3, SDL3_image and SDL3_ttf are VPX's, so the plugin
-needs a VPX at least as new as the `VPINBALL_SHA` ppuc builds against. On
-Windows the plugin is a MinGW build that has not been loaded in the MSVC-built
-VPX yet.
+needs a VPX at least as new as the `VPINBALL_SHA` ppuc builds against.
+
+**Windows** has no ppuc build with MSVC, VPX's own toolchain there, so the
+plugin is built on its own: `platforms/vpx-plugin.sh win x64|x86` stages only
+Lua, yaml-cpp (libppuc's `YAML_CPP_SHA`) and vpinball's plugin headers and
+builds CMake's `PPUC_ONLY_VPX_PLUGIN`, which defines the plugin and nothing
+else. CI's `vpx-plugin` job releases `ppuc-vpx-plugin-<tag>-win-x64.zip` and
+`-win-x86.zip`; the MinGW build no longer releases a plugin. VPX has no
+yaml-cpp, so it is linked into the Windows plugin statically: one DLL, nothing
+to clash with another plugin's yaml-cpp. (A DLL beside the plugin would be
+found too: VPX loads a plugin with its folder as the DLL directory,
+`SetDllDirectoryW` in `player.cpp`.) The Windows plugin has no scoreboard yet:
+it would link VPX's `SDL364.dll`, `SDL3_image64.dll` and `SDL3_ttf64.dll`
+(`SDL3.dll` and so on for x86), for which this build has no import libraries.
+Not yet loaded in VPX on Windows.
 
 **Goal of the first milestone:** Trinity playable in VPX on the Dirty Harry
 table as it looks today, with Trinity's Full HD scoreboard on a VPX window.

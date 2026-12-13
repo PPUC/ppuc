@@ -515,7 +515,7 @@ build), `MACOSX_DEPLOYMENT_TARGET`.
 ### CI
 
 - `ppuc/.github/workflows/ppuc.yml` — matrix build (win-mingw x64, macOS arm64,
-  linux x64), patches the git SHA into `src/ppuc_version.h`, produces release
+  linux x64), VPX's plugin alone for win x64 and x86 with MSVC, patches the git SHA into `src/ppuc_version.h`, produces release
   artifacts. macOS x64 and linux aarch64 are currently commented out.
 - `libppuc/.github/workflows/libppuc.yml`, `libsdldmd/.github/workflows/…` —
   library builds.

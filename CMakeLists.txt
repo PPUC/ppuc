@@ -7,6 +7,13 @@ option(PPUC_USE_KMSDMD "Use libkmsdmd instead of SDL/libsdldmd for graphics" OFF
 option(PPUC_BUILD_MENU "Build ppuc-menu" ON)
 option(PPUC_BUILD_BACKBOX "Build ppuc-backbox" ON)
 option(PPUC_BUILD_TESTS "Build unit tests" OFF)
+# Only VPX's PPUC plugin (platforms/vpx-plugin.sh): for the platforms VPX runs
+# on and ppuc-pinmame is not built for, MSVC Windows among them. Needs Lua,
+# yaml-cpp and vpinball's plugin headers staged, nothing else.
+option(PPUC_ONLY_VPX_PLUGIN "Build only the PPUC plugin for Visual Pinball X" OFF)
+if(PPUC_ONLY_VPX_PLUGIN AND PPUC_BUILD_TESTS)
+   message(FATAL_ERROR "PPUC_ONLY_VPX_PLUGIN builds no tests; turn PPUC_BUILD_TESTS off")
+endif()
 
 message(STATUS "PLATFORM: ${PLATFORM}")
 message(STATUS "ARCH: ${ARCH}")
@@ -208,6 +215,7 @@ list(APPEND PPUC_INCLUDE_DIRS
 )
 message(STATUS "Media plugin host: enabled (${PPUC_VPINBALL_DIR})")
 
+if(NOT PPUC_ONLY_VPX_PLUGIN)
 # The VPX plugin bus (MsgPluginManager and the host side of the plugin APIs),
 # shared with the ColorizingDMD editor: github.com/PPUC/libvpxhost, staged by
 # external.sh at LIBVPXHOST_SHA. Built against the same plugin SDK as
@@ -261,6 +269,7 @@ if(MSVC)
 else()
    target_compile_options(ppuc_miniz PRIVATE -w)
 endif()
+endif() # NOT PPUC_ONLY_VPX_PLUGIN: libvpxhost and miniz are the executables'
 
 set(PPUC_LUA_SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/third-party/lua-src")
 set(PPUC_LUA_INCLUDE_DIR "" CACHE PATH "Lua include directory")
@@ -374,6 +383,7 @@ if(NOT (PLATFORM STREQUAL "win" OR PLATFORM STREQUAL "win-mingw"))
    endif()
 endif()
 
+if(NOT PPUC_ONLY_VPX_PLUGIN)
 add_executable(ppuc-pinmame
    src/Adjustments.cpp
    src/scoreboard/BurnEffect.cpp
@@ -933,6 +943,8 @@ else()
 endif()
 endif()
 
+endif() # NOT PPUC_ONLY_VPX_PLUGIN: the executables
+
 # The PPUC plugin for Visual Pinball X: a ROM-less game (GameCore and its Lua
 # rules) behind the script class PPUC.Controller. See docs/VPX_PLUGIN.md.
 option(PPUC_BUILD_VPX_PLUGIN "Build the PPUC plugin for Visual Pinball X" ON)
@@ -983,6 +995,10 @@ if(PPUC_BUILD_VPX_PLUGIN)
       target_link_libraries(PpucVpxPlugin PRIVATE ${PPUC_LUA_LIBRARY})
    endif()
    target_link_libraries(PpucVpxPlugin PRIVATE ${PPUC_YAML_CPP_LINK_LIBRARY})
+   if(PPUC_ONLY_VPX_PLUGIN AND MSVC)
+      # platforms/vpx-plugin.sh links yaml-cpp in statically: VPX has none.
+      target_compile_definitions(PpucVpxPlugin PRIVATE YAML_CPP_STATIC_DEFINE)
+   endif()
    # The scoreboard on VPX's Backglass window, drawn with SDL3, SDL3_image and
    # SDL3_ttf. Those are VPX's own: the plugin is linked against the staged
    # headers and libraries, but finds the ones in VPX at run time (rpath below)
