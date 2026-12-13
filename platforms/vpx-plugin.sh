@@ -42,11 +42,17 @@ case "${ARCH}" in
 esac
 
 BUILD_TYPE="${BUILD_TYPE:-Release}"
-GENERATOR="${PPUC_CMAKE_GENERATOR:-Visual Studio 17 2022}"
+# CMake's own choice on Windows is the newest Visual Studio it finds; GitHub's
+# windows-2025 has Visual Studio 2026 and no 2022. PPUC_CMAKE_GENERATOR picks
+# one by name.
+GENERATOR_ARGS=()
+if [ -n "${PPUC_CMAKE_GENERATOR:-}" ]; then
+   GENERATOR_ARGS=(-G "${PPUC_CMAKE_GENERATOR}")
+fi
 BUILD_LIBS="${PPUC_SOURCE_ROOT}/third-party/build-libs/${PLATFORM}-${ARCH}"
 RUNTIME_LIBS="${PPUC_SOURCE_ROOT}/third-party/runtime-libs/${PLATFORM}-${ARCH}"
 
-echo "Building VPX's PPUC plugin for ${PLATFORM} ${ARCH} (${GENERATOR}, ${BUILD_TYPE})"
+echo "Building VPX's PPUC plugin for ${PLATFORM} ${ARCH} (${PPUC_CMAKE_GENERATOR:-newest Visual Studio}, ${BUILD_TYPE})"
 echo "  LUA_VERSION: ${LUA_VERSION}"
 echo "  VPINBALL_SHA: ${VPINBALL_SHA}"
 
@@ -141,7 +147,7 @@ if [ "$(cat yaml-cpp/cache.txt 2>/dev/null)" != "${YAML_CPP_KEY}" ] ||
       prepare_dependency_source yaml-cpp "${YAML_CPP_SHA}" \
          "https://github.com/jbeder/yaml-cpp/archive/${YAML_CPP_SHA}.tar.gz" YAML_CPP_SOURCE_DIR
       cd yaml-cpp
-      cmake -G "${GENERATOR}" -A "${GENERATOR_ARCH}" \
+      cmake "${GENERATOR_ARGS[@]}" -A "${GENERATOR_ARCH}" \
          -DYAML_BUILD_SHARED_LIBS=OFF \
          -DYAML_CPP_BUILD_CONTRIB=OFF \
          -DYAML_CPP_BUILD_TOOLS=OFF \
@@ -160,7 +166,7 @@ rm -f "${RUNTIME_LIBS}"/*yaml-cpp*
 
 cd ..
 
-cmake -G "${GENERATOR}" -A "${GENERATOR_ARCH}" \
+cmake "${GENERATOR_ARGS[@]}" -A "${GENERATOR_ARCH}" \
    -DPLATFORM="${PLATFORM}" -DARCH="${ARCH}" \
    -DPPUC_ONLY_VPX_PLUGIN=ON \
    -DPPUC_BUILD_MENU=OFF -DPPUC_BUILD_BACKBOX=OFF -DPPUC_BUILD_TESTS=OFF \
