@@ -633,8 +633,8 @@ ppuc-scoreboard-preview <game folder> door.png --set language=de --notice door
 PPUC's plugin comes with every ppuc release: in the package as
 `vpx-plugins/ppuc/`, and on its own as `ppuc-vpx-plugin-<version>-<platform>.zip`.
 
-**Installing it.** Start Visual Pinball X once and quit it, so it has its
-settings folder. Then either:
+**Installing it.** The plugin needs Visual Pinball X 10.9 or newer. Start it
+once and quit it, so it has its settings folder. Then either:
 
 - run the installer beside the `ppuc` folder: `install.command` on macOS
   (double-click it; the first time, right-click it and choose Open),

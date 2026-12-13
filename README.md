@@ -13,6 +13,54 @@ establish an open and affordable platform for that. Ideally people will publish 
 leverage and potentially improve them. We want to see a growing library of so-called *Pinball Power-Ups* (PPUs) and a
 vital homebrew pinball community.
 
+## Play a PPUC table in Visual Pinball X
+
+A PPUC game written for a table plays in [Visual Pinball X](https://github.com/vpinball/vpinball)
+through PPUC's VPX plugin. You need no ROM and nothing of PPUC's hardware.
+
+**What you need**
+
+- Visual Pinball X 10.9 or newer, started once and quit, so it has made its settings folder.
+- The plugin, from the [releases](https://github.com/PPUC/ppuc/releases): the zip whose name
+  starts with `ppuc-vpx-plugin`, for your computer:
+  - `…-macos-arm64.zip`: a Mac with Apple silicon (M1 and later)
+  - `…-win-mingw-x64.zip`: Windows, 64 bit
+  - `…-linux-x64.zip`: Linux on a PC
+
+  The `ppuc-<version>-…` zips are for running a real machine; a player does not need them.
+- The table: its `.vpx` with the PPUC game beside it (a `ppuc` folder), as the game's author
+  publishes it.
+
+**Installing the plugin**
+
+Unzip the plugin and run the installer beside its `ppuc` folder:
+
+- **macOS:** double-click `install.command`. The first time, macOS refuses a file from the
+  internet that is not from the App Store: right-click it, choose **Open**, and **Open** again.
+- **Windows:** double-click `install.bat`. If Windows warns about it, choose **More info**, then
+  **Run anyway**.
+- **Linux:** `sh install.sh` in a terminal.
+
+The installer puts the plugin into the `plugins` folder of VPX's settings folder and switches it
+on in that folder's `VPinballX.ini`, together with VPX's own PUP and AltSound plugins, which PPUC
+games use. Quit Visual Pinball X before. The previous settings are kept as `VPinballX.ini.bak`.
+VPX itself is not changed.
+
+The PPUC Config Tool does the same: `Run -> Install PPUC Plugin Into Visual Pinball X...`.
+
+**Playing**
+
+Unzip the table where you keep your tables, open its `.vpx` in Visual Pinball X and play. The
+game runs inside VPX: its rules, its sounds and videos, and its scoreboard.
+
+**Updating and removing.** A new plugin is installed the same way and replaces the old one. To
+remove it, delete the `ppuc` folder in the settings folder's `plugins`
+(`~/Library/Application Support/VPinballX/10.9/plugins` on macOS,
+`%APPDATA%\VPinballX\10.9\plugins` on Windows, `~/.local/share/VPinballX/10.9/plugins` on Linux).
+
+More for players is in the [handbook](HANDBOOK.md#in-visual-pinball-x), more about the plugin in
+[docs/VPX_PLUGIN.md](docs/VPX_PLUGIN.md).
+
 ## Licences
 
 The code in this directory and all sub-directories is licenced under GPLv3, except if a different license is mentioned

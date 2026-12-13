@@ -16,6 +16,10 @@
 
 set -eu
 
+# The oldest VPX the plugin runs in: it uses VPX's SDL and plugin API at the
+# revision ppuc builds against (VPINBALL_SHA in platforms/config.sh).
+minimum_vpx="10.9"
+
 fail() {
    echo ""
    echo "The PPUC plugin was NOT installed: $1"
@@ -42,6 +46,10 @@ else
               done | sort -t. -k1,1n -k2,2n | tail -n 1)"
    [ -n "${version}" ] || fail "Visual Pinball X has no settings folder in ${base} yet. Start Visual Pinball X once, quit it, and run this again."
    prefs="${base}/${version}"
+   newest="$(printf '%s\n%s\n' "${version}" "${minimum_vpx}" | sort -t. -k1,1n -k2,2n | tail -n 1)"
+   if [ "${newest}" != "${version}" ]; then
+      fail "the PPUC plugin needs Visual Pinball X ${minimum_vpx} or newer, and the newest one that has run here is ${version} (${prefs}). Install a newer Visual Pinball X, start it once, quit it, and run this again."
+   fi
 fi
 
 # VPX writes its VPinballX.ini when it quits, over what this changes.

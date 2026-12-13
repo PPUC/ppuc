@@ -304,6 +304,14 @@ jobs:
         with:
           name: ppuc-${{ needs.version.outputs.tag }}-${{ matrix.platform }}-${{ matrix.arch }}
           path: ppuc
+      # The installer a player runs (src/vpxplugin/install/), run here against
+      # made-up VPX settings folders, so each platform's installer has run at
+      # least once before it is released. Git's bash on Windows, which runs
+      # install.ps1 through Windows PowerShell as install.bat does.
+      - if: (matrix.arch != 'aarch64')
+        name: Test the VPX plugin installer
+        shell: bash
+        run: tools/test-vpx-installer.sh ppuc/vpx-plugins
       # The VPX plugin on its own as well (ppuc_stage_vpx_plugin), for VPX
       # users who do not run ppuc. Its folder is vpx-plugins/ppuc, so the
       # artifact unpacks to ppuc/, the folder VPX's plugins folder wants.
@@ -406,6 +414,12 @@ jobs:
     permissions:
       contents: write
     steps:
+      # Only for the release's text, kept apart from the artifacts.
+      - uses: actions/checkout@v6
+        with:
+          path: source
+          sparse-checkout: .github/release-body.md
+          sparse-checkout-cone-mode: false
       - uses: actions/download-artifact@v7
       - name: Package artifacts
         run: |
@@ -445,6 +459,8 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/v')
         with:
           draft: true
+          # The players' part; the changes are written into the draft.
+          body_path: source/.github/release-body.md
           files: |
             release/*.zip
             release/*.uf2

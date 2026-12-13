@@ -13,6 +13,10 @@ param([string]$Prefs = "")
 
 $ErrorActionPreference = "Stop"
 
+# The oldest VPX the plugin runs in: it uses VPX's SDL and plugin API at the
+# revision ppuc builds against (VPINBALL_SHA in platforms/config.sh).
+$minimumVpx = [version]"10.9"
+
 function Fail([string]$message) {
    Write-Host ""
    Write-Host "The PPUC plugin was NOT installed: $message"
@@ -38,6 +42,9 @@ if ($Prefs -ne "") {
       Fail "Visual Pinball X has no settings folder in $base yet. Start Visual Pinball X once, quit it, and run this again."
    }
    $Prefs = $versions[-1].FullName
+   if ([version]$versions[-1].Name -lt $minimumVpx) {
+      Fail "the PPUC plugin needs Visual Pinball X $minimumVpx or newer, and the newest one that has run here is $($versions[-1].Name) ($Prefs). Install a newer Visual Pinball X, start it once, quit it, and run this again."
+   }
 }
 
 # VPX writes its VPinballX.ini when it quits, over what this changes.
