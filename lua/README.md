@@ -10,8 +10,8 @@ it runs on always fit. Why it looks like this: wpc-re's `ARCHITECTURE.md`
 
 | Path | What |
 |---|---|
-| `kit/` | the kit, its top-level files loaded in filename order before a game's own rules |
-| `kit/addons/<name>/` | the kit's add-ons: parts not every game needs, loaded after the kit when a game names them (below) |
+| `kit/` | the kit, loaded in filename order before a game's own rules; `kit.yaml` its API level for add-ons |
+| `addons/<name>/` | add-ons PPUC writes (below): their sources, not shipped with the kit; a game copies the one it uses |
 | `sim.lua` | an offline stand-in for ppuc's Lua state: the same sandbox, a mocked `ppuc` with virtual time and a small GameCore, for tests of the kit and of games |
 | `tests/test_kit.lua` | the kit's own tests |
 | `test.sh` | runs them, with a Lua built from `third-party/lua-src` (the version ppuc embeds) into `lua/build` |
@@ -48,30 +48,66 @@ the kit. Each kit file starts with what it offers and how a game uses it.
 
 ## Add-ons
 
-An add-on is a folder of Lua files a game loads after the kit, on the kit's
-API. A game names its add-ons in its `game.yaml` (config-tool-qt: the
-variant's *Kit add-ons*), in the order they load:
+An add-on is a folder of Lua files on the kit's API that a game carries
+with it and loads after the kit: games inside a mode, a pack of effects, a
+feature of one family of machines. ppuc and the VPX plugin ship the kit
+alone; an add-on is copied into each game that uses it, so it travels with
+the game folder, the table package and the project, and a VPX player gets
+it with the table. Anyone may write one.
+
+    <game>/
+      game.yaml          kit: true
+                         kitAddons: [video]      the add-ons, in load order
+      addons/video/      the add-on, as copied
+        addon.yaml
+        0200-kit-video.lua ...
+      rules/
+
+ppuc loads the kit, then each add-on of `kitAddons` from the game folder's
+`addons/<name>/` (its `.lua` files in filename order), then the rules, and
+logs each (`kit add-on video 1.0.0 (PPUC, GPL-3.0-only) from ...`). It
+refuses to load the game, with a message, when an add-on is not in the game
+folder, has no `addon.yaml`, names another add-on, or needs a newer kit
+than the one it found; and for `kitAddons` without `kit: true`.
+
+config-tool-qt keeps a project's add-ons in `project/addons/<name>/`: a
+variant's *Kit add-ons* adds one from a folder or a zip, updates or removes
+it (`ppuc-config addon`), and every save and export copies it into the game
+folders of the variants that name it.
+
+### Writing an add-on
 
 ```yaml
-kit: true
-kitAddons: [video]
+# addon.yaml
+name: video                 # the folder's name: letters, digits, '-', '_'
+version: 1.0.0              # semantic version, raised with every release
+title: Video mode games
+description: ...
+author: PPUC
+license: GPL-3.0-only       # an SPDX identifier; LICENSE beside it for the text
+url: https://...
+requires:
+  kit: 1                    # the lowest kit API level (lua/kit/kit.yaml) it needs
 ```
+
+- Lua only, in ppuc's sandbox (`base`, `table`, `string`, `math`), loaded
+  as one state with the kit and the rules: put what it offers under one
+  table of its own (`kit.video`), and touch no other add-on's.
+- Its files load in filename order after the kit (0100-0199): number them
+  from 0200, below a game's rules (0400 and up by convention).
+- Each file starts with what it offers and how a game uses it, as the
+  kit's do; a `README.md` beside the manifest is shipped with it.
+- `requires.kit` is the kit's API level (`kit.yaml`); it rises only when
+  the kit changes in a way an add-on can break on, not with additions.
+- Tests run it the way games do: `sim.lua` with the kit and the add-on's
+  files in front of a test's rules, or in ppuc's engine (as
+  `tests/test_video_library.cpp` does for `video`).
+
+### PPUC's add-ons
 
 | Add-on | Gives the game |
 |---|---|
-| `video` | a library of small games for video modes (docs/VIDEO_MODES.md), skinned by a game: `kit.video.<game>{name, ...skin}` defines the mode and returns `play{onEnd}`; pictures the skin does not name are drawn as shapes in its colours; without video modes (the simulator) `play` returns false. The games: `gallery` (a shooting gallery), `crossing` (a road and a river), `reaction` (moves played as clips that want buttons in a moment after their cue; `ending`, `mark`), `memory` (the reaction game's moves to watch and repeat), `choose` (a choice of games before a video mode), `stack` (falling pieces), `ride` (a canyon trail), `bricks` (a ball against a wall), `snake`, `maze`. Their defaults are Western; a skin changes them |
-
-ppuc looks for an add-on `<name>` first in the game folder
-(`<game>/addons/<name>/`), then in the kit it took (`kit/addons/<name>/`).
-An add-on not found, or `kitAddons` without `kit: true`, stops the game from
-loading with a message naming it; ppuc logs where each add-on came from
-(`kit add-on from ...`). The add-ons in `kit/addons/` travel with the kit:
-the platform builds and the VPX plugin copy `lua/kit` whole, and ppuc loads
-only the kit's top-level files, so an add-on loads only for a game that
-names it. An add-on of one's own (a pack for several games) goes into
-`kit/addons/` beside the kit or into a game folder's `addons/`.
-
-The video add-on's tests run in the real engine: `tests/test_video_library.cpp`.
+| `video` | a library of small games for video modes (docs/VIDEO_MODES.md), skinned by a game: `kit.video.<game>{name, ...skin}` defines the mode and returns `play{onEnd}`; pictures the skin does not name are drawn as shapes in its colours; without video modes (the simulator) `play` returns false. The games: `gallery` (a shooting gallery), `crossing` (a road and a river), `reaction` (moves played as clips that want buttons in a moment after their cue; `ending`, `mark`), `memory` (the reaction game's moves to watch and repeat), `choose` (a choice of games before a video mode), `stack` (falling pieces), `ride` (a canyon trail), `bricks` (a ball against a wall), `snake`, `maze`. Their defaults are Western; a skin changes them. Tests: `tests/test_video_library.cpp` |
 
 A mode, complete (from wpc-re's Dirty Harry, `games/dh_lx2/lua/original/modes/car_chase.lua`):
 
@@ -121,11 +157,12 @@ file with a kit file's name is left out, so a folder assembled the old way
 4. the source tree ppuc was built from (`lua/kit`), for a build run in place.
 
 Without `kit: true` ppuc loads the rules folder alone, as before. The
-add-ons a game names (`kitAddons`) load between the kit and the rules.
+add-ons a game names (`kitAddons`) load from its folder between the kit and
+the rules.
 
 A game's offline tests assemble the kit in front of its rules and use
 `sim.lua`: Trinity's `tools/assemble.sh` (`--no-kit` for game folders ppuc
-loads; it adds the add-ons the variant names), wpc-re's
+loads; it adds the project's add-ons the variant names), wpc-re's
 `tools/lua/assemble.sh`; both take `PPUC_KIT` for another kit.
 
 ## Constraints from ppuc

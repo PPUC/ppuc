@@ -200,24 +200,87 @@ std::vector<std::string> GameKitAddons(const std::string& gameYaml, std::string&
   return addons;
 }
 
-std::string FindKitAddon(const std::string& gameDir, const std::string& kitDir, const std::string& name)
+int LuaKitVersion(const std::string& kitDir)
 {
-  if (!IsAddonName(name)) return {};
   std::error_code ec;
-  for (const std::string& base : {gameDir, kitDir})
+  const std::filesystem::path file = std::filesystem::path(kitDir) / "kit.yaml";
+  if (kitDir.empty() || !std::filesystem::is_regular_file(file, ec)) return 0;
+  try
   {
-    if (base.empty()) continue;
-    const std::filesystem::path dir = std::filesystem::path(base) / "addons" / name;
-    if (std::filesystem::is_directory(dir, ec)) return dir.string();
+    const YAML::Node version = YAML::LoadFile(file.string())["version"];
+    return version && version.IsScalar() ? version.as<int>() : 0;
   }
-  return {};
+  catch (const std::exception&)
+  {
+    return 0;
+  }
+}
+
+static std::string ManifestText(const YAML::Node& root, const char* key)
+{
+  const YAML::Node value = root[key];
+  return value && value.IsScalar() ? value.as<std::string>() : std::string();
+}
+
+bool ReadKitAddon(const std::string& dir, const std::string& expectedName, KitAddon& addon, std::string& error)
+{
+  error.clear();
+  addon = KitAddon{};
+  addon.dir = dir;
+  std::error_code ec;
+  const std::filesystem::path manifest = std::filesystem::path(dir) / "addon.yaml";
+  if (!std::filesystem::is_regular_file(manifest, ec))
+  {
+    error = "the kit add-on in " + dir + " has no addon.yaml";
+    return false;
+  }
+  try
+  {
+    const YAML::Node root = YAML::LoadFile(manifest.string());
+    addon.name = ManifestText(root, "name");
+    addon.version = ManifestText(root, "version");
+    addon.title = ManifestText(root, "title");
+    addon.author = ManifestText(root, "author");
+    addon.license = ManifestText(root, "license");
+    const YAML::Node needs = root["requires"];
+    if (needs && needs.IsMap() && needs["kit"] && needs["kit"].IsScalar())
+    {
+      addon.requiresKit = needs["kit"].as<int>();
+    }
+  }
+  catch (const std::exception& e)
+  {
+    error = manifest.string() + ": " + e.what();
+    return false;
+  }
+  if (!IsAddonName(addon.name) || addon.version.empty())
+  {
+    error = manifest.string() + ": an add-on needs a name (letters, digits, '-', '_') and a version";
+    return false;
+  }
+  if (!expectedName.empty() && addon.name != expectedName)
+  {
+    error = manifest.string() + ": the add-on is '" + addon.name + "', not '" + expectedName + "'";
+    return false;
+  }
+  return true;
+}
+
+std::string DescribeKitAddon(const KitAddon& addon)
+{
+  std::string text = addon.name + " " + addon.version;
+  if (!addon.author.empty() || !addon.license.empty())
+  {
+    text += " (" + addon.author + (addon.author.empty() || addon.license.empty() ? "" : ", ") + addon.license + ")";
+  }
+  return text + " from " + addon.dir;
 }
 
 bool CollectGameScripts(const std::string& rulesPath, const std::string& gameYaml, std::vector<std::string>& scripts,
-                        std::string& kitDir, std::string& error, std::vector<std::string>* addonDirs)
+                        std::string& kitDir, std::string& error, std::vector<KitAddon>* addonsOut)
 {
   kitDir.clear();
-  if (addonDirs != nullptr) addonDirs->clear();
+  if (addonsOut != nullptr) addonsOut->clear();
   if (!CollectRulesScripts(rulesPath, scripts, error))
   {
     return false;
@@ -253,24 +316,38 @@ bool CollectGameScripts(const std::string& rulesPath, const std::string& gameYam
     error += ": " + kitDir;
     return false;
   }
-  const std::string gameDir = std::filesystem::path(gameYaml).parent_path().string();
+  const std::filesystem::path gameDir = std::filesystem::path(gameYaml).parent_path();
+  const int kitVersion = addons.empty() ? 0 : LuaKitVersion(kitDir);
   for (const std::string& name : addons)
   {
-    const std::string dir = FindKitAddon(gameDir, kitDir, name);
-    if (dir.empty())
+    const std::filesystem::path dir = gameDir / "addons" / name;
+    std::error_code ec;
+    if (!std::filesystem::is_directory(dir, ec))
     {
-      error = gameYaml + " asks for the kit add-on '" + name + "', but neither the game folder (addons/" + name +
-              ") nor the kit (" + kitDir + "/addons/" + name + ") has it";
+      error = gameYaml + " asks for the kit add-on '" + name + "', but the game folder has no addons/" + name +
+              " (a game carries its add-ons)";
+      return false;
+    }
+    KitAddon addon;
+    if (!ReadKitAddon(dir.string(), name, addon, error))
+    {
+      return false;
+    }
+    if (addon.requiresKit > kitVersion)
+    {
+      error = "the kit add-on " + name + " " + addon.version + " needs the kit's level " +
+              std::to_string(addon.requiresKit) + ", the kit in " + kitDir + " is level " + std::to_string(kitVersion) +
+              " (a newer ppuc)";
       return false;
     }
     std::vector<std::string> files;
-    if (!CollectRulesScripts(dir, files, error))
+    if (!CollectRulesScripts(dir.string(), files, error))
     {
-      error += ": " + dir;
+      error += ": " + dir.string();
       return false;
     }
     kit.insert(kit.end(), files.begin(), files.end());
-    if (addonDirs != nullptr) addonDirs->push_back(dir);
+    if (addonsOut != nullptr) addonsOut->push_back(addon);
   }
   std::set<std::string> names;
   for (const std::string& file : kit) names.insert(std::filesystem::path(file).filename().string());

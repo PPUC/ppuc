@@ -32,27 +32,49 @@ std::string FindLuaKit();
 // for a missing file or key; `error` says why when the file cannot be read.
 bool GameUsesLuaKit(const std::string& gameYaml, std::string& error);
 
-// The kit's add-ons the game.yaml at `gameYaml` asks for, in its order
-// (`kitAddons: [video]`): parts of the kit that not every game needs, such as
-// the video mode library (lua/kit/addons/<name>/, lua/README.md). Empty for a
-// missing file or key; `error` says why when the file cannot be read or the
-// key is not a list of plain names (letters, digits, '-', '_').
+// The kit's API level for add-ons: `version` in the kit's kit.yaml (lua/kit/
+// kit.yaml). 0 when the kit has none (a kit from before add-ons).
+int LuaKitVersion(const std::string& kitDir);
+
+// The kit add-ons the game.yaml at `gameYaml` asks for, in its order
+// (`kitAddons: [video]`). Empty for a missing file or key; `error` says why
+// when the file cannot be read or the key is not a list of plain names
+// (letters, digits, '-', '_').
 std::vector<std::string> GameKitAddons(const std::string& gameYaml, std::string& error);
 
-// Where the kit add-on `name` is, first found: the game folder's
-// addons/<name>/, then the kit's addons/<name>/. Empty when neither is a
-// directory.
-std::string FindKitAddon(const std::string& gameDir, const std::string& kitDir, const std::string& name);
+// A kit add-on (lua/README.md, "Add-ons"): a folder of Lua files a game
+// carries in its addons/<name>/, loaded after the kit, described by its
+// addon.yaml.
+struct KitAddon
+{
+  std::string dir;
+  std::string name;
+  std::string version;
+  std::string title;
+  std::string author;
+  std::string license;
+  int requiresKit = 0;  // the lowest kit API level it needs (requires.kit)
+};
+
+// Reads the add-on in `dir` (its addon.yaml). Fails, with `error` saying why,
+// without a manifest, without a name or a version, or when the name is not
+// `expectedName` (the folder's name; empty: any).
+bool ReadKitAddon(const std::string& dir, const std::string& expectedName, KitAddon& addon, std::string& error);
+
+// "video 1.0.0 (PPUC, GPL-3.0-only) from <dir>", for the log.
+std::string DescribeKitAddon(const KitAddon& addon);
 
 // The scripts to load for a game: the kit's (when its game.yaml asks for
-// it), then the add-ons it names (kitAddons, each in filename order), then
-// the game's rules (CollectRulesScripts). A rules file with the name of a kit
-// or add-on file is left out: a rules folder assembled the old way, with the
-// kit copied in, loads the same kit once. `kitDir` says which kit was taken
-// (empty: none), `addonDirs` (when given) which add-ons. An add-on not found,
-// or asked for without the kit, is an error.
+// it), then the add-ons it names (kitAddons, each from the game folder's
+// addons/<name>/, its files in filename order), then the game's rules
+// (CollectRulesScripts). A rules file with the name of a kit or add-on file is
+// left out: a rules folder assembled the old way, with the kit copied in,
+// loads the same kit once. `kitDir` says which kit was taken (empty: none),
+// `addons` (when given) which add-ons. An add-on missing from the game folder,
+// with a bad manifest or needing a newer kit than the one found, and add-ons
+// asked for without the kit, are errors.
 bool CollectGameScripts(const std::string& rulesPath, const std::string& gameYaml, std::vector<std::string>& scripts,
-                        std::string& kitDir, std::string& error, std::vector<std::string>* addonDirs = nullptr);
+                        std::string& kitDir, std::string& error, std::vector<KitAddon>* addons = nullptr);
 
 // A file the rules name, relative to the game folder, and only inside it: a
 // rules file is content from a config tool, and nothing in it should reach the

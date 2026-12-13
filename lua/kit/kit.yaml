@@ -1,0 +1,6 @@
+# PPUC's game kit (lua/README.md). `version` is the kit's API level for add-ons:
+# an add-on says the lowest it needs (addon.yaml requires.kit), and ppuc refuses
+# to load an add-on that needs a higher one. Raise it when a change to the kit
+# can break an add-on written against the level before (a function gone or
+# changed), not for additions.
+version: 1

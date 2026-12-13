@@ -1,0 +1,15 @@
+# A kit add-on (ppuc's lua/README.md, "Add-ons"): a library of small games for
+# video modes, skinned by a game (docs/VIDEO_MODES.md). Copied into a game that
+# uses it: <game>/addons/video/, game.yaml kitAddons: [video].
+name: video
+version: 1.0.0
+title: Video mode games
+description: >-
+  A shooting gallery, a road and river crossing, a reaction and a memory game
+  played as clips, a choice between games, falling pieces, a canyon ride,
+  bricks, a snake and a maze; skinned by the game, Western by default.
+author: PPUC
+license: GPL-3.0-only
+url: https://github.com/PPUC/ppuc/tree/main/lua/addons/video
+requires:
+  kit: 1

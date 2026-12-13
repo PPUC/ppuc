@@ -1,7 +1,8 @@
 -- kit.video: a library of small games for video modes (docs/VIDEO_MODES.md),
 -- which a game skins instead of writing them: its pictures, colours, sounds
--- and numbers. It is the kit's add-on `video` (lua/kit/addons/video/), not
--- part of the kit itself: a game asks for it in its game.yaml,
+-- and numbers. It is a kit add-on (addon.yaml beside this file), not part
+-- of the kit itself: copied into a game as <game>/addons/video/, and named
+-- in its game.yaml,
 --
 --   kit: true
 --   kitAddons: [video]

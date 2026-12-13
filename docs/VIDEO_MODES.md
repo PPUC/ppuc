@@ -348,11 +348,12 @@ engine's calls for it are `VideoModeNames`, `StartVideoMode` (and a demo),
 
 ## The library
 
-A game need not write a mode: the kit's add-on `video` is a library of
-small games (`lua/kit/addons/video/02xx-kit-video-*.lua`), and a game skins
-one – its pictures, colours, sounds, numbers and which button does what. It
-is not part of the kit itself; a game asks for it in its `game.yaml`
-(config-tool-qt: the variant's *Kit add-ons*):
+A game need not write a mode: the kit add-on `video` is a library of small
+games (`lua/addons/video/02xx-kit-video-*.lua`), and a game skins one – its
+pictures, colours, sounds, numbers and which button does what. It is not part
+of the kit ppuc ships: a game carries a copy in its folder (`addons/video/`;
+config-tool-qt: the variant's *Kit add-ons*) and names it in its `game.yaml`
+(lua/README.md, "Add-ons"):
 
 ```yaml
 kit: true

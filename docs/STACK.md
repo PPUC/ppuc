@@ -252,7 +252,8 @@ One game = one **game folder**, passed as `ppuc-pinmame --game <dir>`:
   ppuc.ini              # runtime settings ([Game], [Runtime], DMD, translite …)
   game.yaml             # a ROM-less game's definition (emGame:, tilt:, ...);
                         #   kit: true loads PPUC's game kit (lua/kit) first,
-                        #   kitAddons: [video] its add-ons (lua/kit/addons/)
+                        #   kitAddons: [video] the add-ons in addons/<name>/
+  addons/<name>/        # kit add-ons the game carries (addon.yaml, *.lua)
   rules/*.lua           # Lua rules, loaded in filename order (after the kit)
   music/*               # background music playlist
   translite-on.*        # in-game backglass image
