@@ -1270,6 +1270,14 @@ if(PPUC_BUILD_TESTS)
 
    add_test(NAME ppuc_tests COMMAND ppuc_tests)
 
+   # Everything ctest runs from this build tree. CI builds this target: a test
+   # whose binary was not built shows up as "Not Run" and fails the suite.
+   add_custom_target(ppuc_test_binaries)
+   add_dependencies(ppuc_test_binaries ppuc_tests ppuc_plugin_smoke FakeCtlPlugin)
+   if(TARGET ppuc_vpx_plugin_smoke)
+      add_dependencies(ppuc_test_binaries ppuc_vpx_plugin_smoke)
+   endif()
+
    # PPUC's game kit (lua/kit): its own offline tests, in the simulator, with
    # a Lua built from the staged sources.
    if(NOT WIN32)

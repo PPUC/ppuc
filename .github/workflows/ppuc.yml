@@ -96,15 +96,18 @@ jobs:
 
       # The hardware schema: libppuc's validator against what config-tool
       # actually produces. Strict, because both sides are pinned or published.
+      #
+      # Time Warp is the reference export: config-tool-qt writes its
+      # io-boards.yaml from the project beside it, and it uses every key a
+      # pinmame game can. libppuc's KNOWN_ABSENT says why it lacks the rest.
       - name: Hardware schema drift
         run: |
-          EXPORTS=$(find ppuc_games -name '*.yml' -o -name '*.yaml' | sort)
-          if [ -z "${EXPORTS}" ]; then
-            echo "::error::no exported games found; the check would pass vacuously"
+          EXPORT=ppuc_games/tmwrp/io-boards.yaml
+          if [ ! -f "${EXPORT}" ]; then
+            echo "::error::${EXPORT} is missing; the check would pass vacuously"
             exit 1
           fi
-          echo "${EXPORTS}"
-          python3 libppuc/tools/check-schema-drift.py ${EXPORTS}
+          python3 libppuc/tools/check-schema-drift.py "${EXPORT}"
 
       # The GameCore schema: ppuc's parser against config-tool's exporter.
       # Deliberately NOT strict. config-tool's main branch moves independently,
@@ -270,7 +273,7 @@ jobs:
             -DPPUC_BUILD_MENU=OFF \
             -DPPUC_BUILD_BACKBOX=OFF \
             -B build-tests
-          cmake --build build-tests --target ppuc_tests -- -j${NUM_PROCS}
+          cmake --build build-tests --target ppuc_test_binaries -- -j${NUM_PROCS}
           ctest --test-dir build-tests --output-on-failure
       - if: (matrix.platform == 'linux' && matrix.arch == 'x64')
         name: Rebuild must be a no-op
