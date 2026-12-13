@@ -85,8 +85,12 @@ stage_vpx_sdl_library() {
       mkdir "${repo}"
       (
          cd "${repo}"
-         prepare_dependency_source "${repo}" "${sha}" \
-            "https://github.com/libsdl-org/${repo}/archive/${sha}.tar.gz" NONE_SOURCE_DIR
+         curl -sfL "https://github.com/libsdl-org/${repo}/archive/${sha}.tar.gz" -o source.tar.gz
+         # Only what is used: the whole archive has symlinks (Xcode's
+         # frameworks) that Git's tar on Windows cannot make.
+         tar xzf source.tar.gz "${repo}-${sha}/include" "${repo}-${sha}/${sym}"
+         mv "${repo}-${sha}" "${repo}"
+         rm source.tar.gz
       )
       echo "${sha}" > "${repo}/cache.txt"
    fi
@@ -104,9 +108,19 @@ stage_vpx_sdl_library() {
    echo "  ${dll}.lib: $(($(wc -l < "${repo}/${dll}.def") - 2)) functions of ${repo} ${sha}"
 }
 
-VPX_SDL_SHA="$(ppuc_vpinball_pin SDL_SHA)"
-VPX_SDL_IMAGE_SHA="$(ppuc_vpinball_pin SDL_IMAGE_SHA)"
-VPX_SDL_TTF_SHA="$(ppuc_vpinball_pin SDL_TTF_SHA)"
+# The revisions VPX itself pins, which its DLLs are built from. Read from its
+# config.sh directly: ppuc_vpinball_pin lets ppuc's own SDL_image pin stand in
+# for VPX's, which suits ppuc's builds of VPX's plugins but not VPX's DLLs.
+vpx_pin() {
+   sed -n "s/^$1=//p" "$(ppuc_vpinball_root)/platforms/config.sh" | head -1
+}
+VPX_SDL_SHA="$(vpx_pin SDL_SHA)"
+VPX_SDL_IMAGE_SHA="$(vpx_pin SDL_IMAGE_SHA)"
+VPX_SDL_TTF_SHA="$(vpx_pin SDL_TTF_SHA)"
+if [ -z "${VPX_SDL_SHA}" ] || [ -z "${VPX_SDL_IMAGE_SHA}" ] || [ -z "${VPX_SDL_TTF_SHA}" ]; then
+   echo "Cannot read VPX's SDL pins from $(ppuc_vpinball_root)/platforms/config.sh" >&2
+   exit 1
+fi
 stage_vpx_sdl_library SDL "${VPX_SDL_SHA}" src/dynapi/SDL_dynapi.sym SDL3 "SDL3${DLL_SUFFIX}"
 stage_vpx_sdl_library SDL_image "${VPX_SDL_IMAGE_SHA}" src/SDL_image.sym SDL3_image "SDL3_image${DLL_SUFFIX}"
 stage_vpx_sdl_library SDL_ttf "${VPX_SDL_TTF_SHA}" src/SDL_ttf.sym SDL3_ttf "SDL3_ttf${DLL_SUFFIX}"
