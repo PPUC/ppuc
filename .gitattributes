@@ -1,0 +1,2 @@
+# Patches VPX sources with CRLF line endings: kept byte for byte.
+platforms/wasm/wasm64/vpinball-ppuc.patch -text

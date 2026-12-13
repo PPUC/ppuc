@@ -94,7 +94,8 @@ the GNU LGPL version 3 follow once, at the end of this file, and the entries ref
 
 - Upstream: https://www.lua.org/ (release 5.5.1, `lua-5.5.1.tar.gz`)
 - License: MIT
-- Use: compiled into `ppuc-pinmame` for the rules engine.
+- Use: compiled into `ppuc-pinmame` for the rules engine, and into VPX's PPUC plugin
+  (`vpx-plugins/ppuc`; on the web `vpx-plugins/ppuc-wasm/plugin-ppuc.a`).
 
 ```text
 /******************************************************************************
@@ -496,7 +497,9 @@ written authorization of the copyright holder.
 - Upstream: https://github.com/jbeder/yaml-cpp
 - Revision: 56e3bb550c91fd7005566f19c079cb7a503223cf (pinned by libppuc)
 - License: MIT
-- Use: shared library `libyaml-cpp`.
+- Use: shared library `libyaml-cpp`. VPX's PPUC plugin for Windows has it linked in statically;
+  the one for VPX's web build ships it as the static library `vpx-plugins/ppuc-wasm/libyaml-cpp.a`,
+  which VPX links into its executable with the plugin.
 
 ```text
 Copyright (c) 2008-2015 Jesse Beder.

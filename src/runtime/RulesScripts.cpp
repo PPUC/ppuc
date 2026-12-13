@@ -81,7 +81,11 @@ bool CollectRulesScripts(const std::string& path, std::vector<std::string>& scri
 // plugin's library.
 static std::filesystem::path ModuleDirectory()
 {
-#ifdef _WIN32
+#if defined(__EMSCRIPTEN__)
+  // VPX's web build links the plugin into its executable: no module folder,
+  // the kit is at PPUC_LUA_KIT_DIR in VPX's virtual file system.
+  return {};
+#elif defined(_WIN32)
   HMODULE module = nullptr;
   if (GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
                          reinterpret_cast<LPCWSTR>(&ModuleDirectory), &module))

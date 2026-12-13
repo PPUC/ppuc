@@ -35,6 +35,54 @@ sources at vpinball's own pins, which also give the headers. SDL is not built,
 and nothing of it ships with the plugin: Windows finds the DLLs in VPX's
 folder, already loaded by VPX. Not yet loaded in VPX on Windows.
 
+**The web** (VPX's WebAssembly build, `PLATFORM=wasm`, `ARCH=wasm64`) loads
+no plugins at run time: VPX builds every plugin there as a static library,
+links them all into its executable and registers them by name in a fixed
+list in `src/core/player.cpp` (`#elif defined(__EMSCRIPTEN__)`). There is no
+plugin folder and no `plugin.cfg`, so PPUC's plugin reaches the web only in a
+VPX built with it.
+`platforms/vpx-plugin.sh wasm wasm64` builds the plugin with Emscripten
+(`EMSCRIPTEN_VERSION` in `platforms/config.sh`, the one VPX's CI uses; source
+`emsdk_env.sh` first). It compiles with VPX's web flags (`-pthread
+-fwasm-exceptions -m64`: 64-bit memory, threads, WebAssembly exceptions) into
+`build/wasm-wasm64` and stages `ppuc/vpx-plugins/ppuc-wasm/`:
+`plugin-ppuc.a`, `libyaml-cpp.a` (built with `emcmake` at libppuc's
+`YAML_CPP_SHA`), the game kit in `lua/kit`, and what VPX's build needs to take
+them in. That is `vpinball-ppuc.cmake`, given to VPX's configure as
+`-DCMAKE_PROJECT_vpinball_INCLUDE`, which links both libraries into VPX's
+`vpinball` target and preloads the kit to `/plugins/ppuc/lua/kit` in VPX's
+virtual file system (`PPUC_LUA_KIT_DIR` on the web). It also needs
+`vpinball-ppuc.patch`, three lines that add `PPUC` to VPX's list under
+`VPX_STATIC_PLUGIN_PPUC`. SDL3, SDL3_image and SDL3_ttf are VPX's: the script
+fetches only their headers at VPX's pins, into
+`third-party/build-libs/wasm-wasm64/include`. Everything the web build
+fetches goes there, searched before `third-party/include`, so it never
+replaces what a macOS or Linux build on the same machine staged.
+Lua and dr_mp3 compile in as everywhere. The game's 1 kHz thread and the
+scoreboard painter are `std::thread`s on VPX's pthread pool, and the
+scoreboard draws with SDL's software renderer into a surface, as on the
+desktop.
+`platforms/wasm/wasm64/build-vpinball.sh` builds such a VPX: VPX at
+`VPINBALL_SHA` (or a copy of `VPINBALL_SOURCE_DIR`) in
+`external/wasm-wasm64/vpinball`, patched, with VPX's own
+`platforms/wasm-wasm64/external.sh` (slow the first time) and VPX's configure
+plus `vpinball-ppuc.cmake`. The result is VPX's web folder in
+`build/wasm-wasm64` of that tree. In the browser a table folder is
+copied to `/tables/<folder>/`, so `<table>.ppuc.yaml` and `ppuc/` beside the
+table are found as on the desktop. The plugin is off until
+`[Plugin.PPUC] Enable = 1`, as with VPX's own plugins. CI does not build the
+web plugin.
+Checked 2026-12-13 with Emscripten 6.0.13 and the in-app Chromium browser,
+from a local server sending the cross-origin isolation headers threads need.
+The test copied Trinity's table folder without `pupvideos/`, `pinmame/` and
+`cache/`, with PPUC and B2S enabled in its `ppuc_trinity.ini`. The plugin
+side-loads Trinity, finds the kit at `/plugins/ppuc/lua/kit`, hosts the B2S
+and draws the scoreboard. A coin and start begin a game (BALL 1, PLAYER 1 on
+the DMD). None of the plugin's or yaml-cpp's strong symbols is defined
+elsewhere in VPX's web link, which matters because VPX links there with
+`--allow-multiple-definition`. Not yet checked: sound (`playSound` and the
+tones open SDL audio streams), PUP videos and AltSound, a full game.
+
 **Goal of the first milestone:** Trinity playable in VPX on the Dirty Harry
 table as it looks today, with Trinity's Full HD scoreboard on a VPX window.
 VPX is the test bench for the Lua game; the real machine follows once the

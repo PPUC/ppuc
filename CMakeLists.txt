@@ -100,6 +100,14 @@ elseif(PLATFORM STREQUAL "macos")
 elseif(PLATFORM STREQUAL "linux")
    set(CMAKE_BUILD_WITH_INSTALL_RPATH TRUE)
    set(CMAKE_INSTALL_RPATH "$ORIGIN")
+elseif(PLATFORM STREQUAL "wasm")
+   # VPX's web build (platforms/vpx-plugin.sh wasm wasm64): only the plugin, as
+   # a static library VPX links into its own executable, compiled as VPX
+   # compiles everything there (wasm64, threads, WebAssembly exceptions).
+   if(NOT PPUC_ONLY_VPX_PLUGIN)
+      message(FATAL_ERROR "PLATFORM wasm builds only VPX's PPUC plugin: pass -DPPUC_ONLY_VPX_PLUGIN=ON")
+   endif()
+   add_compile_options(-pthread -fwasm-exceptions -m64)
 endif()
 
 set(CMAKE_CXX_STANDARD 20)
@@ -149,6 +157,13 @@ else()
    list(APPEND PPUC_INCLUDE_DIRS "${PPUC_SDLDMD_INCLUDE_DIR}")
    message(STATUS "SDLDMD include dir: ${PPUC_SDLDMD_INCLUDE_DIR}")
 endif()
+# A platform's own headers, searched before the shared ones: the WebAssembly
+# plugin's SDL headers are VPX's revisions and must not replace those the macOS
+# or Linux build staged into third-party/include on the same machine.
+set(PPUC_PLATFORM_INCLUDE_DIR "${PPUC_STAGED_BUILD_LIB_DIR}/include")
+if(EXISTS "${PPUC_PLATFORM_INCLUDE_DIR}")
+   list(APPEND PPUC_INCLUDE_DIRS "${PPUC_PLATFORM_INCLUDE_DIR}")
+endif()
 if(EXISTS "${PPUC_STAGED_INCLUDE_DIR}")
    list(APPEND PPUC_INCLUDE_DIRS "${PPUC_STAGED_INCLUDE_DIR}")
 endif()
@@ -159,7 +174,8 @@ endif()
 # colour without words.
 find_path(PPUC_SDL3_TTF_INCLUDE_DIR
    NAMES SDL3_ttf/SDL_ttf.h
-   PATHS "${PPUC_STAGED_INCLUDE_DIR}"
+   PATHS "${PPUC_PLATFORM_INCLUDE_DIR}" "${PPUC_STAGED_INCLUDE_DIR}"
+   NO_CMAKE_FIND_ROOT_PATH
 )
 if(PPUC_SDL3_TTF_INCLUDE_DIR)
    set(PPUC_HAVE_SDL3_TTF ON)
@@ -172,7 +188,13 @@ list(APPEND PPUC_INCLUDE_DIRS "${CMAKE_CURRENT_SOURCE_DIR}/src")
 get_filename_component(PPUC_REAL_SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}" REALPATH)
 # PPUC's game kit in this source tree: the last place ppuc looks for it
 # (runtime/RulesScripts.cpp FindLuaKit), for a build run from here.
-add_compile_definitions(PPUC_LUA_KIT_DIR="${PPUC_REAL_SOURCE_DIR}/lua/kit")
+# In VPX's web build there is no plugin folder: VPX's link step preloads the kit
+# into its virtual file system at /plugins/ppuc/lua/kit.
+if(PLATFORM STREQUAL "wasm")
+   add_compile_definitions(PPUC_LUA_KIT_DIR="/plugins/ppuc/lua/kit")
+else()
+   add_compile_definitions(PPUC_LUA_KIT_DIR="${PPUC_REAL_SOURCE_DIR}/lua/kit")
+endif()
 if(NOT DEFINED PPUC_VPINBALL_DIR OR PPUC_VPINBALL_DIR STREQUAL "")
    set(PPUC_VPINBALL_DIR "${PPUC_REAL_SOURCE_DIR}/../vpinball")
    if(DEFINED ENV{PPUC_LOCAL_DEPS_ROOT} AND EXISTS "$ENV{PPUC_LOCAL_DEPS_ROOT}/vpinball")
@@ -366,7 +388,13 @@ if(CMAKE_BUILD_TYPE STREQUAL "Debug")
 endif()
 
 set(PPUC_YAML_CPP_LINK_LIBRARY yaml-cpp)
-if(NOT (PLATFORM STREQUAL "win" OR PLATFORM STREQUAL "win-mingw"))
+if(PLATFORM STREQUAL "wasm")
+   # Static, staged by platforms/vpx-plugin.sh; VPX's link step links it.
+   set(PPUC_YAML_CPP_LINK_LIBRARY "${PPUC_STAGED_BUILD_LIB_DIR}/libyaml-cpp.a")
+   if(NOT EXISTS "${PPUC_YAML_CPP_LINK_LIBRARY}")
+      message(FATAL_ERROR "Could not find ${PPUC_YAML_CPP_LINK_LIBRARY}. Run platforms/vpx-plugin.sh wasm wasm64.")
+   endif()
+elseif(NOT (PLATFORM STREQUAL "win" OR PLATFORM STREQUAL "win-mingw"))
    file(GLOB PPUC_STAGED_YAML_CPP_LIBS
       "${PPUC_STAGED_RUNTIME_LIB_DIR}/libyaml-cpp${CMAKE_SHARED_LIBRARY_SUFFIX}"
       "${PPUC_STAGED_RUNTIME_LIB_DIR}/libyaml-cpp${CMAKE_SHARED_LIBRARY_SUFFIX}.*"
@@ -977,7 +1005,13 @@ if(PPUC_BUILD_VPX_PLUGIN)
       src/runtime/ScriptGameRuntime.cpp
       src/scoreboard/ScoreboardYaml.cpp
    )
-   add_library(PpucVpxPlugin MODULE
+   # VPX's web build loads no libraries at run time: there every plugin is a
+   # static library linked into VPX (platforms/wasm/wasm64/vpinball-ppuc.cmake).
+   set(PPUC_VPX_PLUGIN_LIBRARY_TYPE MODULE)
+   if(PLATFORM STREQUAL "wasm")
+      set(PPUC_VPX_PLUGIN_LIBRARY_TYPE STATIC)
+   endif()
+   add_library(PpucVpxPlugin ${PPUC_VPX_PLUGIN_LIBRARY_TYPE}
       ${PPUC_GAME_RUNTIME_SOURCES}
       ${PPUC_LUA_SOURCES}
       src/AltSoundCommand.cpp
@@ -999,7 +1033,7 @@ if(PPUC_BUILD_VPX_PLUGIN)
       target_link_libraries(PpucVpxPlugin PRIVATE ${PPUC_LUA_LIBRARY})
    endif()
    target_link_libraries(PpucVpxPlugin PRIVATE ${PPUC_YAML_CPP_LINK_LIBRARY})
-   if(PPUC_ONLY_VPX_PLUGIN AND MSVC)
+   if(PPUC_ONLY_VPX_PLUGIN AND (MSVC OR PLATFORM STREQUAL "wasm"))
       # platforms/vpx-plugin.sh links yaml-cpp in statically: VPX has none.
       target_compile_definitions(PpucVpxPlugin PRIVATE YAML_CPP_STATIC_DEFINE)
    endif()
@@ -1013,7 +1047,12 @@ if(PPUC_BUILD_VPX_PLUGIN)
    # export lists; Windows finds them in VPX's folder.
    set(PPUC_VPX_SDL_LIBRARIES SDL3 SDL3_image SDL3_ttf)
    set(PPUC_VPX_SCOREBOARD_PLATFORM ON)
-   if(PLATFORM STREQUAL "win" AND PPUC_ONLY_VPX_PLUGIN)
+   if(PLATFORM STREQUAL "wasm")
+      # The static library records no libraries: VPX's executable links its
+      # own SDL3, SDL3_image and SDL3_ttf, and the plugin's symbols resolve to
+      # those.
+      set(PPUC_VPX_SDL_LIBRARIES "")
+   elseif(PLATFORM STREQUAL "win" AND PPUC_ONLY_VPX_PLUGIN)
       if(ARCH STREQUAL "x64")
          set(PPUC_VPX_SDL_LIBRARIES SDL364 SDL3_image64 SDL3_ttf64)
       endif()
@@ -1033,7 +1072,8 @@ if(PPUC_BUILD_VPX_PLUGIN)
       # SDL3_mixer's sources, which external.sh fetches for ppuc-pinmame.
       # Without it the plugin plays WAV only.
       find_path(PPUC_DR_MP3_INCLUDE_DIR NAMES dr_mp3.h
-         PATHS "${CMAKE_CURRENT_SOURCE_DIR}/external/SDL3_mixer/SDL_mixer/src/dr_libs" NO_DEFAULT_PATH)
+         PATHS "${CMAKE_CURRENT_SOURCE_DIR}/external/SDL3_mixer/SDL_mixer/src/dr_libs" NO_DEFAULT_PATH
+         NO_CMAKE_FIND_ROOT_PATH)
       if(PPUC_DR_MP3_INCLUDE_DIR)
          target_include_directories(PpucVpxPlugin PRIVATE "${PPUC_DR_MP3_INCLUDE_DIR}")
          target_compile_definitions(PpucVpxPlugin PRIVATE PPUC_HAS_DR_MP3)
@@ -1081,6 +1121,10 @@ if(PPUC_BUILD_VPX_PLUGIN)
    # The plugin finds yaml-cpp beside itself (@loader_path / $ORIGIN), in the
    # build tree as in a VPX plugins folder.
    file(GLOB PPUC_YAML_CPP_RUNTIME_LIBS "${PPUC_STAGED_RUNTIME_LIB_DIR}/*yaml-cpp*")
+   if(PLATFORM STREQUAL "wasm")
+      # VPX links yaml-cpp's static library with the plugin's.
+      set(PPUC_YAML_CPP_RUNTIME_LIBS "${PPUC_YAML_CPP_LINK_LIBRARY}")
+   endif()
    foreach(PPUC_YAML_CPP_RUNTIME_LIB IN LISTS PPUC_YAML_CPP_RUNTIME_LIBS)
       add_custom_command(TARGET PpucVpxPlugin POST_BUILD
          COMMAND "${CMAKE_COMMAND}" -E copy "${PPUC_YAML_CPP_RUNTIME_LIB}" "${PPUC_VPX_PLUGIN_DIR}"

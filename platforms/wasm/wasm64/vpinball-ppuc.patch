@@ -1,0 +1,23 @@
+--- a/src/core/player.cpp
++++ b/src/core/player.cpp
+@@ -86,6 +86,10 @@
+ MSGPI_EXPORT void MSGPIAPI VNIPluginUnload();
+ MSGPI_EXPORT void MSGPIAPI WMPPluginLoad(const uint32_t sessionId, const MsgPluginAPI* api);
+ MSGPI_EXPORT void MSGPIAPI WMPPluginUnload();
++#ifdef VPX_STATIC_PLUGIN_PPUC // PPUC's plugin, linked in by ppuc's vpinball-ppuc.cmake
++MSGPI_EXPORT void MSGPIAPI PPUCPluginLoad(const uint32_t sessionId, const MsgPluginAPI* api);
++MSGPI_EXPORT void MSGPIAPI PPUCPluginUnload();
++#endif
+ #endif
+ 
+ // MSVC Concurrency Viewer support
+@@ -188,6 +192,9 @@
+       { "UpscaleDMD", &UpscaleDMDPluginLoad, &UpscaleDMDPluginUnload },
+       { "VNI",        &VNIPluginLoad,        &VNIPluginUnload        },
+       { "WMP",        &WMPPluginLoad,        &WMPPluginUnload        }
++#ifdef VPX_STATIC_PLUGIN_PPUC
++      , { "PPUC",     &PPUCPluginLoad,       &PPUCPluginUnload       }
++#endif
+    };
+    for (const auto& p : plugins)
+       m_pluginManager.RegisterPlugin(p.id, p.id, p.id, "", "", "", p.load, p.unload);

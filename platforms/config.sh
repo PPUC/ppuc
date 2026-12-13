@@ -19,6 +19,9 @@ DOCTEST_VERSION=2.4.11
 LIBSDLDMD_SHA=33c1f469c438cccdf8e8b96868caa9b695292409
 LIBVPXHOST_SHA=efac0808929c913bbbbb0c3d9907b19ff6e1a4c6
 VPINBALL_SHA=01908a0fbcfed59c40bb37f69bade2c36c857fe0
+# The Emscripten of VPX's web build (its .github/workflows/vpinball.yml), for
+# the WebAssembly plugin (platforms/vpx-plugin.sh wasm wasm64).
+EMSCRIPTEN_VERSION=6.0.13
 VPINBALL_SDL_IMAGE_SHA="${VPINBALL_SDL_IMAGE_SHA:-${SDL_IMAGE_SHA}}"
 # libaltsound and ffmpeg are not pinned here. Nothing in PPUC links them --
 # they exist only for the VPX plugins -- so the version that matters is
@@ -1157,6 +1160,23 @@ ppuc_stage_vpx_plugin() {
          chmod +x "${PPUC_SOURCE_ROOT}/ppuc/vpx-plugins/install.sh"
          ;;
    esac
+}
+
+ppuc_stage_vpx_plugin_wasm() {
+   # The PPUC plugin for VPX's web build: no folder VPX loads, but what VPX's
+   # own build links into its executable, with the CMake file that does so
+   # (platforms/wasm/wasm64/build-vpinball.sh, docs/VPX_PLUGIN.md).
+   #   $1 the plugin's CMake build folder
+   local source_dir="${PPUC_SOURCE_ROOT}/$1/plugins/ppuc"
+   local target_dir="${PPUC_SOURCE_ROOT}/ppuc/vpx-plugins/ppuc-wasm"
+
+   rm -rf "${target_dir}"
+   mkdir -p "${target_dir}"
+   cp -a "${source_dir}/plugin-ppuc.a" "${source_dir}/libyaml-cpp.a" "${target_dir}/"
+   cp -a "${source_dir}/lua" "${target_dir}/lua"
+   cp "${PPUC_SOURCE_ROOT}/platforms/wasm/wasm64/vpinball-ppuc.cmake" \
+      "${PPUC_SOURCE_ROOT}/platforms/wasm/wasm64/vpinball-ppuc.patch" "${target_dir}/"
+   cp "${PPUC_SOURCE_ROOT}/LICENSE" "${PPUC_SOURCE_ROOT}/THIRD-PARTY-NOTICES.md" "${target_dir}/"
 }
 
 ppuc_stage_license_notices() {
