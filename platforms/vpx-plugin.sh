@@ -178,6 +178,29 @@ cp -a yaml-cpp/yaml-cpp/include/yaml-cpp ../third-party/include/
 cp yaml-cpp/yaml-cpp/build/${BUILD_TYPE}/yaml-cpp.lib "${BUILD_LIBS}/"
 rm -f "${RUNTIME_LIBS}"/*yaml-cpp*
 
+# Headers the plugin shares with the rest of the stack, fetched as the files
+# they are: io-boards' protocol headers at libppuc's IO_BOARDS_SHA (the wire
+# protocol's numbers and events), and PinMAME's PinMAMEPlugin.h at PINMAME_SHA
+# (the PinMAME plugin's messages, which the plugin answers in PinMAME's place).
+fetch_header() { # $1 URL, $2 file
+   mkdir -p "$(dirname "$2")"
+   curl -sfL "$1" -o "$2.new" || { echo "Cannot fetch $1" >&2; exit 1; }
+   mv "$2.new" "$2"
+}
+IO_BOARDS_SHA="$(printf '%s\n' "${LIBPPUC_CONFIG}" | sed -n 's/^IO_BOARDS_SHA=//p' | head -1)"
+if [ -z "${IO_BOARDS_SHA}" ]; then
+   echo "Cannot read IO_BOARDS_SHA from libppuc ${LIBPPUC_SHA}" >&2
+   exit 1
+fi
+echo "  IO_BOARDS_SHA: ${IO_BOARDS_SHA} (libppuc's)"
+for header in PPUCProtocolV2.h PPUCTimings.h PPUCPlatforms.h PPUCBoardTypes.h EventDispatcher/Event.h; do
+   fetch_header "https://raw.githubusercontent.com/PPUC/io-boards/${IO_BOARDS_SHA}/src/${header}" \
+      "../third-party/include/io-boards/$(basename "${header}")"
+done
+echo "  PINMAME_SHA: ${PINMAME_SHA}"
+fetch_header "https://raw.githubusercontent.com/mkalkbrenner/pinmame/${PINMAME_SHA}/src/libpinmame/PinMAMEPlugin.h" \
+   ../third-party/include/pinmame/PinMAMEPlugin.h
+
 cd ..
 
 cmake "${GENERATOR_ARGS[@]}" -A "${GENERATOR_ARCH}" \
