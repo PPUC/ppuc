@@ -363,6 +363,11 @@ ppuc_copy_dylib_link_chain "pinmame/pinmame/build" "libpinmame.dylib" "${PPUC_RU
 rm -f ../third-party/include/libpinmame.h
 mkdir -p ../third-party/include/pinmame
 cp -a pinmame/pinmame/src/libpinmame/libpinmame.h ../third-party/include/pinmame/
+# ppuc-pinmame includes pinmame/PinMAMEPlugin.h itself (the NVRAM save
+# message of PINMAME_SHA), not only VPX's media plugins: staged here, so it is
+# PinMAME's and not vpinball's older copy in plugins/pinmame, with or without
+# the media plugins.
+cp -a pinmame/pinmame/src/libpinmame/PinMAMEPlugin.h ../third-party/include/pinmame/
 rm -rf ../third-party/pinmame-nvram-maps
 mkdir -p ../third-party/pinmame-nvram-maps
 cp -a pinmame-nvram-maps/pinmame-nvram-maps/index.json ../third-party/pinmame-nvram-maps/
