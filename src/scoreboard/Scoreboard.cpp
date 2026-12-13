@@ -4,6 +4,7 @@
 #include <cmath>
 #include <cstring>
 #include <filesystem>
+#include <format>
 
 #include "BurnEffect.h"
 #include "PpucLogoMask.h"
