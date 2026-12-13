@@ -270,7 +270,8 @@ before the plugin depends on it. The PinMAME engine path stays in `ppuc.cpp`.
     (`PMPI_GROUP_LAMP`), solenoids 1-64 and GI strings 0-7, numbered as the
     table's `Controller.Lamp`, `.Solenoid` and `.GIString`. They are floats,
     GI as its level / 8, read from any thread through the controller's
-    locked getters.
+    locked getters. On the machine `MediaPluginHost` publishes the same three
+    for a ROM-less game (see `docs/STACK.md`, `MediaPluginHost`).
   - **Scores.** The game's facts reach B2S's score displays: every 50 ms on
     the main thread, a changed score goes to `B2SSetScorePlayer` (capped at
     B2S's int) and the credits to `B2SSetCredits`. A game without a scoreboard

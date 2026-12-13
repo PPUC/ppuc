@@ -7,10 +7,13 @@
 //
 // This binds exactly the way AltSound does -- CtrlItemConsumer<ControllerDef>
 // filtered on PMPI_GAMEID_PREFIX, PMPI_EVT_ON_AUDIO_CMD for sound, and
-// "B2S"/"OnStateChange:1" for injected events -- and appends one line per
+// "B2S"/"OnStateChange:1" for injected events -- binds state sources the way
+// B2S's renderer does (CtrlItemConsumer<StateSrcId>, only those of a pinmame::
+// controller's endpoint), and appends one line per
 // observation to the file named by PPUC_FAKECTL_LOG (stdout if unset), so a
 // test can assert on it.
 
+#include <algorithm>
 #include <cstdarg>
 #include <cstdint>
 #include <cstdio>
@@ -36,7 +39,9 @@ unsigned int g_onAudioCmdId = 0;
 unsigned int g_getMachineStateId = 0;
 unsigned int g_onStateChangeId = 0;
 unsigned int g_onDmdTriggerId = 0;
+unsigned int g_readStatesId = 0;
 std::unique_ptr<CtrlItemConsumer<ControllerDef>> g_controllers;
+std::unique_ptr<CtrlItemConsumer<StateSrcId>> g_stateSources;
 // Two audio sources where the second overrides the first, mirroring what
 // libpinmame and AltSound publish at runtime. Without a pack installed there is
 // no other way to exercise the host's override handling.
@@ -101,6 +106,91 @@ void OnControllersChanged()
           static_cast<unsigned long long>(state.hardwareGen));
 }
 
+// The state sources B2S would light its bulbs from, as it keeps them: only
+// those of an endpoint that is a pinmame:: controller.
+void FilterStateSources(std::vector<StateSrcId>& items)
+{
+  g_controllers->With(
+      [&items](const std::vector<ControllerDef>& controllers)
+      {
+        std::erase_if(items,
+                      [&controllers](const StateSrcId& source)
+                      {
+                        return std::find_if(controllers.begin(), controllers.end(),
+                                            [&source](const ControllerDef& c)
+                                            { return c.endpointId == source.id.endpointId; }) == controllers.end();
+                      });
+      });
+}
+
+void OnStateSourcesChanged()
+{
+  g_stateSources->With(
+      [](const std::vector<StateSrcId>& items)
+      {
+        if (items.empty())
+        {
+          Observe("state-sources none");
+          return;
+        }
+        for (const StateSrcId& src : items)
+        {
+          Observe("state-source group=%u name=%s states=%u", src.id.resId, src.name ? src.name : "(none)", src.nStates);
+        }
+      });
+}
+
+// FakeCtl/ReadStates: the message data is a "group:mapping" list, e.g.
+// "3:5 1:5 2:1". Each is read the way B2S's ResolveRomPropUpdater does --
+// the source whose resId is the group, the float state with that mappingId --
+// and logged as "state group=3 mapping=5 value=1.000", or "value=none".
+void MSGPIAPI OnReadStates(const unsigned int, void*, void* msgData)
+{
+  const char* request = static_cast<const char*>(msgData);
+  if (request == nullptr)
+  {
+    return;
+  }
+  g_stateSources->With(
+      [request](const std::vector<StateSrcId>& items)
+      {
+        const char* p = request;
+        unsigned int group = 0;
+        unsigned int mapping = 0;
+        int consumed = 0;
+        while (std::sscanf(p, " %u:%u%n", &group, &mapping, &consumed) == 2)
+        {
+          p += consumed;
+          bool found = false;
+          float value = 0.f;
+          for (const StateSrcId& src : items)
+          {
+            if (src.id.resId != group)
+            {
+              continue;
+            }
+            for (unsigned int i = 0; i < src.nStates && !found; ++i)
+            {
+              const StateDef& def = src.stateDefs[i];
+              if (def.mappingId == mapping && def.dataFormat == CTLPI_STATE_FORMAT_FLOAT && def.GetState != nullptr)
+              {
+                def.GetState(def.callContext, &value);
+                found = true;
+              }
+            }
+          }
+          if (found)
+          {
+            Observe("state group=%u mapping=%u value=%.3f", group, mapping, value);
+          }
+          else
+          {
+            Observe("state group=%u mapping=%u value=none", group, mapping);
+          }
+        }
+      });
+}
+
 void MSGPIAPI OnAudioCmd(const unsigned int, void*, void* msgData)
 {
   const auto* msg = static_cast<const PinMAMEChildBoardEventMsg*>(msgData);
@@ -155,8 +245,23 @@ MSGPI_EXPORT void MSGPIAPI FakeCtlPluginLoad(const uint32_t sessionId, const Msg
         std::erase_if(items, [&prefix](const ControllerDef& c)
                       { return c.gameId == nullptr || !std::string(c.gameId).starts_with(prefix); });
       },
-      []() {}, []() { OnControllersChanged(); });
+      []() {},
+      []()
+      {
+        OnControllersChanged();
+        // As B2S does: which state sources count depends on the controllers.
+        if (g_stateSources)
+        {
+          g_stateSources->Refresh();
+        }
+      });
+  g_stateSources = std::make_unique<CtrlItemConsumer<StateSrcId>>(
+      g_api, g_endpointId, CTLPI_STATE_GET_SRC_MSG, CTLPI_STATE_ON_SRC_CHG_MSG, FilterStateSources, []() {},
+      []() { OnStateSourcesChanged(); });
+  g_stateSources->Subscribe();
   g_controllers->Subscribe();
+  g_readStatesId = g_api->GetMsgID("FakeCtl", "ReadStates");
+  g_api->SubscribeMsg(g_endpointId, g_readStatesId, OnReadStates, nullptr);
 
   g_audioSources = std::make_unique<CtrlItemProvider<AudioSrcId>>(g_api, g_endpointId, CTLPI_AUDIO_GET_SRC_MSG,
                                                                   CTLPI_AUDIO_ON_SRC_CHG_MSG);
@@ -188,6 +293,10 @@ MSGPI_EXPORT void MSGPIAPI FakeCtlPluginUnload()
 {
   Observe("unloaded");
   g_audioSources.reset();
+  g_api->UnsubscribeMsg(g_readStatesId, OnReadStates, nullptr);
+  g_api->ReleaseMsgID(g_readStatesId);
+  g_stateSources->Unsubscribe();
+  g_stateSources.reset();
   g_controllers->Unsubscribe();
   g_controllers.reset();
   g_api->UnsubscribeMsg(g_onDmdTriggerId, OnDmdTrigger, nullptr);

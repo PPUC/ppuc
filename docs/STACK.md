@@ -140,6 +140,21 @@ bandwidth than an idle playfield.
   backglass or in its own window; `ScoreboardPreview` → `ppuc-scoreboard-preview`.
 - `src/MediaPluginHost.*`: hosts VPX message plugins (PUP, B2S, AltSound) via
   `MsgPluginManager` from the vpinball plugin SDK.
+  - **A B2S's lights.** B2S binds a bulb to a lamp, solenoid or GI string
+    (`RomIDType`) through the CTLPI state sources of the `pinmame::`
+    controller; a bulb with a `B2SID` is a lamp bulb of that number. For a ROM
+    libpinmame publishes them. For a ROM-less game (`provideController`) the
+    host does, from game start to game end, as the VPX plugin does: lamps
+    1-255, solenoids 1-64, GI strings 0-7 (config strings 1-8, level / 8),
+    float `GetState` readers over atomics. They are fed where the game's
+    outputs pass: lamps and coils from `PpucInterceptorSink` (after the rules'
+    overrides), GI from the script engine's `setGi`.
+  - **B2SSetData.** Only `'L'` events become `B2SSetData(id, value)`. B2S has
+    one script channel, the lamp channel, so that is where a rule lights an EM
+    backglass's B2SIDs (`ppuc.pupTrigger('L', id, value)`, matched against a
+    bulb's `B2SValue`). `'S'` and `'G'` went there too and lit the lamp bulb of
+    their number (solenoid 5 flashed lamp 5); they reach a B2S through the
+    state sources only, under PinMAME as well.
 - `src/AudioOutput.*`: SDL3_mixer background music and speech mixing/ducking.
 - `src/SpeechService.*`, `FliteSpeechService`, `ESpeakNgSpeechService`: speech
   callouts; backends are compiled in only when staged in `third-party`.

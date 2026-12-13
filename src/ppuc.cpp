@@ -847,10 +847,28 @@ static void DriveSolenoid(PPUC* controller, int number, uint8_t state)
 //
 // Reads pPpuc when called: one instance serves the whole run, so the shared
 // runtime code can keep a pointer to it.
+//
+// The media host hears the same: for a ROM-less game this is the only place
+// its lamps and coils pass, and a B2S lights its bulbs from them
+// (MediaPluginHost::SetLampState). Under PinMAME the host keeps them unread.
 struct PpucInterceptorSink final : InterceptorOutputs::Sink
 {
-  void DriveSolenoid(int number, uint8_t state) const override { ::DriveSolenoid(pPpuc, number, state); }
-  void SetLamp(int number, uint8_t state) const override { pPpuc->SetLampState(number, state); }
+  void DriveSolenoid(int number, uint8_t state) const override
+  {
+    ::DriveSolenoid(pPpuc, number, state);
+    if (pMediaPluginHost != nullptr)
+    {
+      pMediaPluginHost->SetSolenoidState(number, state);
+    }
+  }
+  void SetLamp(int number, uint8_t state) const override
+  {
+    pPpuc->SetLampState(number, state);
+    if (pMediaPluginHost != nullptr)
+    {
+      pMediaPluginHost->SetLampState(number, state);
+    }
+  }
 };
 
 const PpucInterceptorSink g_ppucSink{};
@@ -11038,9 +11056,17 @@ int main(int argc, char** argv)
     scriptOptions.debug = opt_debug;
 
     // Coils and lamps through the interceptor (shared); GI and the tilt
-    // inhibit straight to the boards.
+    // inhibit straight to the boards. GI to the media host too, for the B2S
+    // bulbs bound to a GI string (MediaPluginHost::SetGIState).
     ScriptEngine::MachineIo machineIo = MakeScriptMachineIo(CurrentRulesParts());
-    machineIo.setGi = [](int giString, uint8_t level) { pPpuc->SetGIState(giString, level); };
+    machineIo.setGi = [](int giString, uint8_t level)
+    {
+      pPpuc->SetGIState(giString, level);
+      if (pMediaPluginHost != nullptr)
+      {
+        pMediaPluginHost->SetGIState(giString, level);
+      }
+    };
     machineIo.setTiltInhibit = [](int number, uint8_t state)
     {
       // Only succeeds when the switch belongs to a board the host owns. On a

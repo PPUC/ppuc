@@ -10,6 +10,8 @@
 #include "ScriptObject.h"
 
 #include <algorithm>
+#include <array>
+#include <atomic>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -518,6 +520,9 @@ public:
   void OnGameStart();
   void OnGameEnd();
   void QueueEvent(char source, int id, int value);
+  void SetLampState(int number, uint8_t state);
+  void SetSolenoidState(int number, uint8_t state);
+  void SetGIState(int string, uint8_t level);
   void SetOverlayDraw(MediaPluginHost::OverlayDraw draw) { overlayDraw_ = std::move(draw); }
   void SetB2SSceneRect(MediaPluginHost::SceneRect rect) { b2sSceneRect_ = std::move(rect); }
   // PUP's scene into the board's rectangle on the B2S (SetB2SSceneRect).
@@ -601,6 +606,8 @@ private:
   bool CallB2SMember(const char* name, std::initializer_list<const char*> argTypes,
                      ScriptVariant* args);
   void DispatchB2SEvent(const PpucPluginEvent& event);
+  void PublishOutputStates();
+  static void MSGPIAPI GetOutputState(void* context, void* result);
   void DispatchB2SSegmentDigit(const B2SSegmentDigitMsg& digit);
   void DispatchB2SPlayerScore(const B2SPlayerScoreMsg& score);
   bool EnsureBackglassWindow();
@@ -667,6 +674,23 @@ private:
   unsigned int getMachineStateId_ = 0;
   bool answersMachineState_ = false;
   std::unique_ptr<PinballPlugin::Controller::CtrlItemProvider<ControllerDef>> controllerProvider_;
+  // A ROM-less game's outputs as CTLPI state sources (SetLampState and
+  // PublishOutputStates). Written from any thread, read by B2S on its own.
+  static constexpr int kStateLamps = 255;     // 1..255
+  static constexpr int kStateSolenoids = 64;  // 1..64
+  static constexpr int kStateGIStrings = 8;   // mapping 0..7: config strings 1..8
+  struct OutputStateRef
+  {
+    const Impl* self;
+    int group;
+    int number;
+  };
+  std::array<std::atomic<uint8_t>, kStateLamps + 1> lampStates_{};
+  std::array<std::atomic<uint8_t>, kStateSolenoids + 1> solenoidStates_{};
+  std::array<std::atomic<uint8_t>, kStateGIStrings> giStates_{};
+  std::vector<OutputStateRef> outputStateRefs_;
+  std::vector<StateDef> outputStateDefs_;
+  std::unique_ptr<PinballPlugin::Controller::CtrlItemProvider<StateSrcId>> outputStateProvider_;
 #ifdef PPUC_HAS_VPXHOST_MEDIA
   // Decodes the videos of PUP (and FlexDMD): since vpinball bc03310 they ask
   // the host for a MediaAPI instead of decoding themselves.
@@ -762,6 +786,8 @@ bool MediaPluginHost::Impl::Initialize(const Options& options,
         PinballPlugin::Controller::CtrlItemProvider<ControllerDef>>(
         &api, bus_.HostEndpointId(), CTLPI_CONTROLLERS_GET_MSG,
         CTLPI_CONTROLLERS_ON_CHG_MSG);
+    outputStateProvider_ = std::make_unique<PinballPlugin::Controller::CtrlItemProvider<StateSrcId>>(
+        &api, bus_.HostEndpointId(), CTLPI_STATE_GET_SRC_MSG, CTLPI_STATE_ON_SRC_CHG_MSG);
   }
   // PUPPI_MSG_QUEUE_EVENT was a PPUC-only addition to the fork and no longer
   // exists: PUP discovers controller state from the bus instead of being
@@ -902,7 +928,8 @@ void MediaPluginHost::Impl::Shutdown()
     audioSources_->Unsubscribe();
     audioSources_.reset();
   }
-  // The provider must go before the endpoint that owns it.
+  // The providers must go before the endpoint that owns them.
+  outputStateProvider_.reset();
   controllerProvider_.reset();
   if (serumTriggerSceneId_ != 0)
   {
@@ -981,6 +1008,7 @@ void MediaPluginHost::Impl::OnGameStart()
       .endpointId = bus_.HostEndpointId(),
       .gameId = controllerGameId_.c_str(),
   });
+  PublishOutputStates();
 }
 
 void MediaPluginHost::Impl::OnGameEnd()
@@ -990,6 +1018,10 @@ void MediaPluginHost::Impl::OnGameEnd()
     return;
   }
   // Withdrawing the controller is the game-end signal.
+  if (outputStateProvider_)
+  {
+    outputStateProvider_->ClearItems();
+  }
   if (controllerProvider_)
   {
     controllerProvider_->ClearItems();
@@ -1010,6 +1042,106 @@ void MediaPluginHost::Impl::QueueEvent(char source, int id, int value)
   {
     pendingEvents_.push_back(PpucPluginEvent{static_cast<uint8_t>(source), id, value});
   }
+}
+
+void MediaPluginHost::Impl::SetLampState(int number, uint8_t state)
+{
+  if (number >= 1 && number <= kStateLamps)
+  {
+    lampStates_[number].store(state != 0 ? 1 : 0, std::memory_order_relaxed);
+  }
+}
+
+void MediaPluginHost::Impl::SetSolenoidState(int number, uint8_t state)
+{
+  if (number >= 1 && number <= kStateSolenoids)
+  {
+    solenoidStates_[number].store(state != 0 ? 1 : 0, std::memory_order_relaxed);
+  }
+}
+
+void MediaPluginHost::Impl::SetGIState(int string, uint8_t level)
+{
+  if (string >= 1 && string <= kStateGIStrings)
+  {
+    giStates_[string - 1].store(std::min<uint8_t>(level, 8), std::memory_order_relaxed);
+  }
+}
+
+// What B2S reads for a bulb bound to a lamp, a solenoid or a GI string, as
+// libpinmame and the VPX plugin (PpucPlugin.cpp, "B2S backglass") give it:
+// a float relative brightness, GI as its level / 8. B2S calls it every frame
+// it draws, from its own thread.
+void MSGPIAPI MediaPluginHost::Impl::GetOutputState(void* context, void* result)
+{
+  const auto* ref = static_cast<const OutputStateRef*>(context);
+  float value = 0.f;
+  switch (ref->group)
+  {
+    case PMPI_GROUP_LAMP:
+      value = ref->self->lampStates_[ref->number].load(std::memory_order_relaxed) != 0 ? 1.f : 0.f;
+      break;
+    case PMPI_GROUP_SOLENOID:
+      value = ref->self->solenoidStates_[ref->number].load(std::memory_order_relaxed) != 0 ? 1.f : 0.f;
+      break;
+    case PMPI_GROUP_GI:
+      value = static_cast<float>(ref->self->giStates_[ref->number].load(std::memory_order_relaxed)) / 8.f;
+      break;
+    default:
+      break;
+  }
+  *static_cast<float*>(result) = value;
+}
+
+// A B2S binds a light through the state sources of the controller that names
+// the ROM -- for a ROM-less game PPUC's (OnGameStart). Without them every bulb
+// with a RomID stayed dark, and B2SSetData alone could not make up for it:
+// lamps, solenoids and GI all landed on one id space, B2S's lamp channel.
+void MediaPluginHost::Impl::PublishOutputStates()
+{
+  if (!outputStateProvider_)
+  {
+    return;
+  }
+  if (outputStateDefs_.empty())
+  {
+    // Built once: the defs point into the refs, which never move after this.
+    outputStateRefs_.reserve(kStateLamps + kStateSolenoids + kStateGIStrings);
+    for (int n = 1; n <= kStateLamps; ++n) outputStateRefs_.push_back({this, PMPI_GROUP_LAMP, n});
+    for (int n = 1; n <= kStateSolenoids; ++n) outputStateRefs_.push_back({this, PMPI_GROUP_SOLENOID, n});
+    for (int n = 0; n < kStateGIStrings; ++n) outputStateRefs_.push_back({this, PMPI_GROUP_GI, n});
+    outputStateDefs_.reserve(outputStateRefs_.size());
+    for (OutputStateRef& ref : outputStateRefs_)
+    {
+      StateDef def{};
+      def.mappingId = static_cast<uint32_t>(ref.number);
+      def.dataFormat = CTLPI_STATE_FORMAT_FLOAT;
+      def.semanticType = CTLPI_STATE_TYPE_RELATIVE_BRIGHTNESS;
+      def.callContext = &ref;
+      def.GetState = GetOutputState;
+      outputStateDefs_.push_back(def);
+    }
+  }
+  const uint32_t endpointId = bus_.HostEndpointId();
+  const auto source = [endpointId](int group, const char* name, const char* desc, int count, StateDef* defs)
+  {
+    StateSrcId src{};
+    src.id.endpointId = endpointId;
+    src.id.resId = static_cast<uint32_t>(group);
+    src.name = name;
+    src.desc = desc;
+    src.nStates = static_cast<unsigned int>(count);
+    src.stateDefs = defs;
+    return src;
+  };
+  StateDef* defs = outputStateDefs_.data();
+  outputStateProvider_->ClearItems();
+  outputStateProvider_->AddItems({
+      source(PMPI_GROUP_LAMP, "Lamps", "The PPUC game's lamps", kStateLamps, defs),
+      source(PMPI_GROUP_SOLENOID, "Solenoids", "The PPUC game's solenoids", kStateSolenoids, defs + kStateLamps),
+      source(PMPI_GROUP_GI, "Global Illumination", "The PPUC game's GI strings", kStateGIStrings,
+             defs + kStateLamps + kStateSolenoids),
+  });
 }
 
 void MediaPluginHost::Impl::QueueSegmentDisplay(int digit, int value)
@@ -1922,13 +2054,24 @@ bool MediaPluginHost::Impl::CallB2SMember(
   return EnsureB2SServer() && b2sServer_.Call(name, argTypes, args);
 }
 
+// Only 'L' becomes B2SSetData. B2S has one script channel, its lamp channel:
+// B2SSetData(id) writes lamp id, and a bulb with a B2SID is a lamp bulb of that
+// number. So a lamp event there is what it says, and it is how a rule lights
+// an EM backglass's B2SIDs (ppuc.pupTrigger('L', id, value), the value
+// matched against a bulb's B2SValue).
+//
+// 'S' and 'G' used to go the same way and lit the lamp of their number:
+// solenoid 5 flashed lamp 5's bulb, GI string 2 lit lamp 2's. A B2S binds
+// solenoids and GI strings through the controller's state sources instead --
+// libpinmame's for a ROM, PPUC's for a ROM-less game (PublishOutputStates) --
+// and there is no B2SSetData that addresses them.
 void MediaPluginHost::Impl::DispatchB2SEvent(const PpucPluginEvent& event)
 {
   if (!options_.enableB2S)
   {
     return;
   }
-  if (event.type != 'L' && event.type != 'S' && event.type != 'G')
+  if (event.type != 'L')
   {
     return;
   }
@@ -2101,6 +2244,12 @@ void MediaPluginHost::QueueEvent(char source, int id, int value)
 {
   impl_->QueueEvent(source, id, value);
 }
+
+void MediaPluginHost::SetLampState(int number, uint8_t state) { impl_->SetLampState(number, state); }
+
+void MediaPluginHost::SetSolenoidState(int number, uint8_t state) { impl_->SetSolenoidState(number, state); }
+
+void MediaPluginHost::SetGIState(int string, uint8_t level) { impl_->SetGIState(string, level); }
 
 void MediaPluginHost::SetOverlayDraw(OverlayDraw draw) { impl_->SetOverlayDraw(std::move(draw)); }
 void MediaPluginHost::SetB2SSceneRect(SceneRect rect) { impl_->SetB2SSceneRect(std::move(rect)); }

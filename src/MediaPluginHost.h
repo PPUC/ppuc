@@ -73,6 +73,18 @@ class MediaPluginHost
   void OnGameEnd();
   void QueueEvent(char source, int id, int value);
 
+  // A ROM-less game's lamps, solenoids and GI strings as the boards are told
+  // them. With Options::provideController they are published, from game start
+  // to game end, as the CTLPI state sources of PPUC's pinmame:: controller,
+  // which is what a B2S backglass lights its bulbs from (RomIDType lamp,
+  // solenoid, GI string; a B2SID bulb is a lamp). Any thread.
+  //
+  // Lamps 1-255, solenoids 1-64, GI strings 1-8 as the game config numbers
+  // them (B2S numbers them alike), GI level 0-8.
+  void SetLampState(int number, uint8_t state);
+  void SetSolenoidState(int number, uint8_t state);
+  void SetGIState(int string, uint8_t level);
+
   // Drawn on top of the backglass, in the same frame, by whoever set it.
   //
   // The service overlay used to open a fullscreen window of its own. On KMSDRM

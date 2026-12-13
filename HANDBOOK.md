@@ -990,6 +990,16 @@ share it only when the layout gives the scoreboard a place on the backglass
   started. The log says so at start:
   `the B2S backglass is not shown: the scoreboard has the backbox screen`.
 
+**Its lights** follow the game, with a ROM and without one:
+
+- **Lamps, solenoids and GI strings:** a light bound to one of them follows it,
+  with the numbers the game config uses. A dimmed GI string dims its lights.
+- **Lights with a B2SID:** they are lamps of that number. A rule can also set
+  one itself, with `ppuc.pupTrigger('L', id, value)`.
+
+A light bound to a lamp no longer flashes when the solenoid of the same number
+fires.
+
 In Visual Pinball X a cabinet usually has a third screen for the scoreboard
 (see "In Visual Pinball X" in section 5).
 

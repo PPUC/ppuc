@@ -113,8 +113,20 @@ int main(int argc, char** argv)
 #endif
   }
 
+  // Before the game starts, as the attract mode sets them: a B2S binding at
+  // game start sees the machine as it already is.
+  host.SetGIState(2, 8);
   host.SetGameInfo("emdemo", 0x20);
   host.OnGameStart();
+  // A ROM-less game's outputs as the interceptor drives them. Lamp 5 and
+  // solenoid 5 share a number on purpose: B2SSetData put both on lamp 5.
+  host.SetLampState(5, 1);
+  host.SetLampState(7, 1);
+  host.SetLampState(7, 0);
+  host.SetSolenoidState(5, 0);
+  host.SetSolenoidState(12, 1);
+  host.SetGIState(1, 4);
+  host.SetGIState(9, 8);  // no such string: ignored, not wrapped
   host.OnSoundCommand(1, 42);
   std::string soundError;
   Check(host.SendSoundCommand(0, 0x03E6, &soundError), "a rule's sound command is accepted on WPC-S");
@@ -149,6 +161,35 @@ int main(int argc, char** argv)
   Check(log.find("state-change type=W index=207 value=1") != std::string::npos,
         "injected state arrives on B2S/OnStateChange:1");
 
+  // What B2S lights its bulbs from, read the way it reads them. Groups:
+  // 3 lamp, 1 solenoid, 2 GI (PMPI_GROUP_*); GI mapping 0 is string 1.
+  {
+    const unsigned int readStates = bus.Api().GetMsgID("FakeCtl", "ReadStates");
+    char request[] = "3:5 3:7 3:6 1:5 1:12 2:0 2:1 2:7 3:256";
+    bus.Api().BroadcastMsg(bus.HostEndpointId(), readStates, request);
+    bus.Api().ReleaseMsgID(readStates);
+  }
+  {
+    const std::string states = ReadAll(logPath);
+    Check(states.find("state-source group=3 name=Lamps states=255") != std::string::npos &&
+              states.find("state-source group=1 name=Solenoids states=64") != std::string::npos &&
+              states.find("state-source group=2 name=Global Illumination states=8") != std::string::npos,
+          "a ROM-less game publishes lamps, solenoids and GI strings as its controller's state sources");
+    Check(states.find("state group=3 mapping=5 value=1.000") != std::string::npos &&
+              states.find("state group=3 mapping=7 value=0.000") != std::string::npos &&
+              states.find("state group=3 mapping=6 value=0.000") != std::string::npos,
+          "a B2S lamp bulb follows the game's lamp");
+    Check(states.find("state group=1 mapping=5 value=0.000") != std::string::npos &&
+              states.find("state group=1 mapping=12 value=1.000") != std::string::npos,
+          "solenoids have their own numbers: solenoid 5 is not lamp 5");
+    Check(states.find("state group=2 mapping=0 value=0.500") != std::string::npos &&
+              states.find("state group=2 mapping=1 value=1.000") != std::string::npos &&
+              states.find("state group=2 mapping=7 value=0.000") != std::string::npos,
+          "a GI string's level reaches B2S as level / 8, string 1 at mapping 0, set before the game too");
+    Check(states.find("state group=3 mapping=256 value=none") != std::string::npos,
+          "lamps end at 255, as Controller.Lamp's do");
+  }
+
   // The override is declared source to source and nothing pushes it, so the
   // host has to consume the topology to notice. When it does not, the symptom
   // is that AltSound and the ROM both play -- audible, but only on hardware.
@@ -169,6 +210,13 @@ int main(int argc, char** argv)
     host.Process();
   }
   Check(ReadAll(logPath).find("controller-gone") != std::string::npos, "withdrawing the controller signals game end");
+  {
+    // "none" is also what FakeCtl saw before the game, so it has to come last.
+    const std::string ended = ReadAll(logPath);
+    const size_t none = ended.rfind("state-sources none");
+    Check(none != std::string::npos && none > ended.rfind("state-source group="),
+          "the state sources go with the controller at game end");
+  }
 
   host.Shutdown();
   bus.Shutdown();
