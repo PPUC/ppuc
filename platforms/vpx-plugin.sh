@@ -11,6 +11,14 @@
 #
 # Stages the plugin as the full builds do, into ppuc/vpx-plugins/ppuc with the
 # installer beside it (ppuc_stage_vpx_plugin).
+#
+# The scoreboard draws with VPX's SDL, SDL_image and SDL_ttf, as on macOS and
+# Linux. VPX ships them as DLLs (SDL364.dll, SDL3_image64.dll, SDL3_ttf64.dll on
+# x64, SDL3.dll and so on on x86), and the plugin links to those DLLs by name:
+# their headers come from the revisions VPX pins, and their import libraries
+# are made from the export lists in the same sources (src/*.sym), so SDL itself
+# is never built here. At run time Windows finds them in VPX's folder, where VPX
+# has already loaded them.
 
 set -e
 
@@ -26,6 +34,11 @@ case "${PLATFORM}-${ARCH}" in
       echo "platforms/vpx-plugin.sh builds win x64 and win x86; ${PLATFORM} ${ARCH} has a full build in platforms/${PLATFORM}/${ARCH}/build.sh" >&2
       exit 1
       ;;
+esac
+
+case "${ARCH}" in
+   x64) DLL_SUFFIX="64" ; LIB_MACHINE="X64" ;;
+   x86) DLL_SUFFIX="" ; LIB_MACHINE="X86" ;;
 esac
 
 BUILD_TYPE="${BUILD_TYPE:-Release}"
@@ -44,6 +57,62 @@ ppuc_stage_lua_source
 # vpinball's plugin headers (plugins/plugins), at the revision the full builds
 # use. Staged even when the media plugins are switched off.
 PPUC_BUILD_VPINBALL_MEDIA_PLUGINS=1 ppuc_stage_vpinball_source
+
+# Visual Studio's lib.exe, which makes an import library from a .def file.
+VSWHERE="/c/Program Files (x86)/Microsoft Visual Studio/Installer/vswhere.exe"
+LIB_EXE="$("${VSWHERE}" -latest -products '*' -find 'VC/Tools/MSVC/**/bin/Hostx64/x64/lib.exe' | head -1 | tr -d '\r')"
+if [ -z "${LIB_EXE}" ]; then
+   echo "Cannot find Visual Studio's lib.exe through ${VSWHERE}" >&2
+   exit 1
+fi
+LIB_EXE="$(cygpath -u "${LIB_EXE}")"
+
+# One of VPX's SDL libraries: its headers into third-party/include, and an
+# import library for VPX's DLL of it into the build libraries.
+#   $1 repository (libsdl-org/<name>)  $2 revision  $3 export list in it
+#   $4 header folder in include/       $5 VPX's DLL, without .dll
+stage_vpx_sdl_library() {
+   local repo="$1" sha="$2" sym="$3" headers="$4" dll="$5"
+   if [ "$(cat "${repo}/cache.txt" 2>/dev/null)" != "${sha}" ]; then
+      echo "Fetching ${repo} ${sha} (headers and exports only)"
+      rm -rf "${repo}"
+      mkdir "${repo}"
+      (
+         cd "${repo}"
+         prepare_dependency_source "${repo}" "${sha}" \
+            "https://github.com/libsdl-org/${repo}/archive/${sha}.tar.gz" NONE_SOURCE_DIR
+      )
+      echo "${sha}" > "${repo}/cache.txt"
+   fi
+   rm -rf "../third-party/include/${headers}"
+   cp -a "${repo}/${repo}/include/${headers}" ../third-party/include/
+   {
+      echo "LIBRARY ${dll}.dll"
+      echo "EXPORTS"
+      sed -n 's/^[[:space:]]*\([A-Za-z_][A-Za-z0-9_]*\);[[:space:]]*$/\1/p' "${repo}/${repo}/${sym}"
+   } > "${repo}/${dll}.def"
+   # Options with -, not /: Git's bash would take /DEF: for a path.
+   "${LIB_EXE}" -NOLOGO -MACHINE:${LIB_MACHINE} \
+      -DEF:"$(cygpath -w "${repo}/${dll}.def")" \
+      -OUT:"$(cygpath -w "${BUILD_LIBS}/${dll}.lib")"
+   echo "  ${dll}.lib: $(($(wc -l < "${repo}/${dll}.def") - 2)) functions of ${repo} ${sha}"
+}
+
+VPX_SDL_SHA="$(ppuc_vpinball_pin SDL_SHA)"
+VPX_SDL_IMAGE_SHA="$(ppuc_vpinball_pin SDL_IMAGE_SHA)"
+VPX_SDL_TTF_SHA="$(ppuc_vpinball_pin SDL_TTF_SHA)"
+stage_vpx_sdl_library SDL "${VPX_SDL_SHA}" src/dynapi/SDL_dynapi.sym SDL3 "SDL3${DLL_SUFFIX}"
+stage_vpx_sdl_library SDL_image "${VPX_SDL_IMAGE_SHA}" src/SDL_image.sym SDL3_image "SDL3_image${DLL_SUFFIX}"
+stage_vpx_sdl_library SDL_ttf "${VPX_SDL_TTF_SHA}" src/SDL_ttf.sym SDL3_ttf "SDL3_ttf${DLL_SUFFIX}"
+
+# dr_mp3, for the MP3 sounds of ppuc.playSound (a video mode's): one header of
+# SDL_mixer's sources, where CMakeLists.txt looks for it.
+DR_MP3="SDL3_mixer/SDL_mixer/src/dr_libs/dr_mp3.h"
+if [ "$(cat SDL3_mixer/dr_mp3.txt 2>/dev/null)" != "${SDL_MIXER_SHA}" ] || [ ! -f "${DR_MP3}" ]; then
+   mkdir -p "$(dirname "${DR_MP3}")"
+   curl -sfL "https://raw.githubusercontent.com/libsdl-org/SDL_mixer/${SDL_MIXER_SHA}/src/dr_libs/dr_mp3.h" -o "${DR_MP3}"
+   echo "${SDL_MIXER_SHA}" > SDL3_mixer/dr_mp3.txt
+fi
 
 # yaml-cpp at the revision libppuc builds (its platforms/config.sh at
 # LIBPPUC_SHA). VPX has no yaml-cpp of its own, so the plugin brings it, linked

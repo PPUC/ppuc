@@ -1004,7 +1004,19 @@ if(PPUC_BUILD_VPX_PLUGIN)
    # headers and libraries, but finds the ones in VPX at run time (rpath below)
    # and so shares them with VPX and its plugins, PUP among them. None of them
    # is copied beside the plugin.
-   if(PPUC_HAVE_SDL3_TTF AND NOT (PLATFORM STREQUAL "win" OR PLATFORM STREQUAL "win-mingw"))
+   # On Windows only the MSVC plugin (platforms/vpx-plugin.sh), which links to
+   # VPX's DLLs by their names there through import libraries made from SDL's
+   # export lists; Windows finds them in VPX's folder.
+   set(PPUC_VPX_SDL_LIBRARIES SDL3 SDL3_image SDL3_ttf)
+   set(PPUC_VPX_SCOREBOARD_PLATFORM ON)
+   if(PLATFORM STREQUAL "win" AND PPUC_ONLY_VPX_PLUGIN)
+      if(ARCH STREQUAL "x64")
+         set(PPUC_VPX_SDL_LIBRARIES SDL364 SDL3_image64 SDL3_ttf64)
+      endif()
+   elseif(PLATFORM STREQUAL "win" OR PLATFORM STREQUAL "win-mingw")
+      set(PPUC_VPX_SCOREBOARD_PLATFORM OFF)
+   endif()
+   if(PPUC_HAVE_SDL3_TTF AND PPUC_VPX_SCOREBOARD_PLATFORM)
       target_sources(PpucVpxPlugin PRIVATE
          src/scoreboard/BurnEffect.cpp
          src/scoreboard/Scoreboard.cpp
@@ -1012,7 +1024,7 @@ if(PPUC_BUILD_VPX_PLUGIN)
          src/vpxplugin/ScoreboardPainter.cpp
       )
       target_compile_definitions(PpucVpxPlugin PRIVATE PPUC_HAS_SDL3_TTF PPUC_VPX_SCOREBOARD)
-      target_link_libraries(PpucVpxPlugin PRIVATE SDL3 SDL3_image SDL3_ttf)
+      target_link_libraries(PpucVpxPlugin PRIVATE ${PPUC_VPX_SDL_LIBRARIES})
       # ppuc.playSound's MP3 (a video mode's sounds): dr_mp3, the decoder in
       # SDL3_mixer's sources, which external.sh fetches for ppuc-pinmame.
       # Without it the plugin plays WAV only.

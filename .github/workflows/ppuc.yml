@@ -344,9 +344,18 @@ jobs:
             arch: x86
     steps:
       - uses: actions/checkout@v6
+      # The log needs a sign-in to read; its error lines go into annotations,
+      # which the run's page and the public API show without one.
       - name: Build the plugin
         shell: bash
-        run: ./platforms/vpx-plugin.sh ${{ matrix.platform }} ${{ matrix.arch }}
+        run: |
+          set -o pipefail
+          if ! ./platforms/vpx-plugin.sh ${{ matrix.platform }} ${{ matrix.arch }} 2>&1 | tee vpx-plugin.log; then
+            grep -E "error [A-Z]+[0-9]+|CMake Error|fatal error|: error|Cannot |No such file|curl: |tar: " vpx-plugin.log \
+              | head -20 | sed -e 's/%/%25/g' -e 's/^/::error title=VPX plugin build::/'
+            tail -n 5 vpx-plugin.log | sed -e 's/%/%25/g' -e 's/^/::error title=VPX plugin build (end of log)::/'
+            exit 1
+          fi
       - name: Test the VPX plugin installer
         shell: bash
         run: tools/test-vpx-installer.sh ppuc/vpx-plugins

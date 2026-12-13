@@ -26,10 +26,13 @@ else. CI's `vpx-plugin` job releases `ppuc-vpx-plugin-<tag>-win-x64.zip` and
 yaml-cpp, so it is linked into the Windows plugin statically: one DLL, nothing
 to clash with another plugin's yaml-cpp. (A DLL beside the plugin would be
 found too: VPX loads a plugin with its folder as the DLL directory,
-`SetDllDirectoryW` in `player.cpp`.) The Windows plugin has no scoreboard yet:
-it would link VPX's `SDL364.dll`, `SDL3_image64.dll` and `SDL3_ttf64.dll`
-(`SDL3.dll` and so on for x86), for which this build has no import libraries.
-Not yet loaded in VPX on Windows.
+`SetDllDirectoryW` in `player.cpp`.) The scoreboard draws with VPX's SDL, SDL_image and SDL_ttf, as on macOS: the
+plugin links to VPX's DLLs by their names (`SDL364.dll`, `SDL3_image64.dll`,
+`SDL3_ttf64.dll`; `SDL3.dll` and so on for x86) through import libraries the
+script makes with `lib.exe` from the export lists (`src/*.sym`) of the SDL
+sources at vpinball's own pins, which also give the headers. SDL is not built,
+and nothing of it ships with the plugin: Windows finds the DLLs in VPX's
+folder, already loaded by VPX. Not yet loaded in VPX on Windows.
 
 **Goal of the first milestone:** Trinity playable in VPX on the Dirty Harry
 table as it looks today, with Trinity's Full HD scoreboard on a VPX window.
