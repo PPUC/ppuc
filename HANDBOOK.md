@@ -704,7 +704,24 @@ playfield window, or windows of their own).
 DMD's shape, 4:1 (768 x 192). The 16:9 scoreboard is drawn as large as fits,
 so there it is a small box with black at its sides. Make the window 16:9, at
 least as large as the Backglass window: 800 x 450 embedded, or the whole
-screen on a cabinet (`ScoreViewWidth` and `ScoreViewHeight` in `[ScoreView]`).
+screen on a cabinet.
+
+The best place for that is the table's own settings file, `<table>.ini`
+beside the `.vpx`, which VPX lays over its own settings. A game made in the
+PPUC Config Tool keeps it among the variant's files, and every save writes it
+beside the table:
+
+```
+[ScoreView]
+ScoreViewOutput = 2
+ScoreViewWidth = 800
+ScoreViewHeight = 450
+ScoreViewWndX = 1752
+ScoreViewWndY = 8
+```
+
+The position is the embedded window's place in the playfield window. A player
+moves it in VPX's display settings.
 
 Or put the scoreboard on the backglass with the plugin's setting
 **Scoreboard Place**:
