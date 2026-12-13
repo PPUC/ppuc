@@ -153,6 +153,12 @@ bool VpxGameController::StartRuntime(std::string* error, std::function<uint64_t(
   {
     options.scoreboardFeed = &m_scoreboardFeed;
   }
+  else
+  {
+    // The facts alone, for a B2S backglass's score displays.
+    m_scoreboardFeed.SetVars({}, {});
+    options.factsFeed = &m_scoreboardFeed;
+  }
   options.serviceNotice = &m_tools.Notice();
   if (m_media.volume)
   {

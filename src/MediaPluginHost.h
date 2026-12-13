@@ -82,6 +82,14 @@ class MediaPluginHost
   // simply the last thing drawn into it.
   using OverlayDraw = std::function<void(SDL_Renderer*, int, int)>;
   void SetOverlayDraw(OverlayDraw draw);
+  // A game whose scoreboard sits on its B2S backglass (scoreboard.yaml
+  // `backglass:`): for an output of w x h, the board's rectangle. With it
+  // the frame is the B2S, PUP's scene in that rectangle (the pack's CustomPos
+  // counts in parts of the board there) and the overlay on top, which draws
+  // the board in the same rectangle. Without it B2S takes the window and a
+  // PUP pack is not shown.
+  using SceneRect = std::function<bool(int w, int h, SDL_Rect* rect)>;
+  void SetB2SSceneRect(SceneRect rect);
   // A video mode covers the scene (docs/VIDEO_MODES.md): the backglass is
   // not drawn under it. PUP goes on playing (and sounding) unseen.
   void SetSceneHidden(bool hidden);

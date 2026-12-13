@@ -982,6 +982,7 @@ if(PPUC_BUILD_VPX_PLUGIN)
       ${PPUC_LUA_SOURCES}
       src/AltSoundCommand.cpp
       src/CoinDoor.cpp
+      src/ScriptObject.cpp
       src/tools/AdjustmentsTool.cpp
       src/vpxplugin/SideLoad.cpp
       src/vpxplugin/VpxGameController.cpp

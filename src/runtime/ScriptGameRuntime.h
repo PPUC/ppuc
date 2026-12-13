@@ -103,6 +103,11 @@ class ScriptGameRuntime
     // variables) every 20 ms. The host draws it on another thread. Must
     // outlive the runtime; nullptr: no scoreboard.
     scoreboard::Feed* scoreboardFeed = nullptr;
+    // Without a scoreboard: a feed that only takes the game's facts (scores,
+    // ball, players, credits), for a host that shows them elsewhere -- VPX's
+    // B2S backglass. The rules do not see it. Must outlive the runtime;
+    // ignored when scoreboardFeed is set.
+    scoreboard::Feed* factsFeed = nullptr;
     // PPUC's coin door, high power and volume notice, drawn over the DMD
     // (ScriptEngine::SetServiceNotice) in the scoreboard's language. The host
     // keeps it up to date. Must outlive the runtime; nullptr: none.

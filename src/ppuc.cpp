@@ -536,6 +536,10 @@ static std::unique_ptr<AttractSlides::Show> g_attractSlides;
 // feed are plain data; the drawing is further down, with the other screens.
 // The machine thread publishes into the feed, the main thread draws from it.
 static bool g_hasScoreboard = false;
+// The scoreboard sits on the game's B2S backglass (scoreboard.yaml
+// `backglass:`), in the place its layout names, over the B2S.
+static bool g_scoreboardOnB2S = false;
+
 // --scoreboard-record: what the scoreboard was fed, for
 // ppuc-scoreboard-preview --replay. Written by the machine thread.
 static FILE* g_scoreboardRecord = nullptr;
@@ -6309,8 +6313,17 @@ static bool DrawScoreboardInto(SDL_Renderer* renderer, int w, int h, bool fillWi
         g_scoreboardBoard.StartCallout(callout, nowMs);
     }
     g_scoreboardFeed.ReadVideoIfNewer(g_scoreboardVideo.version, &g_scoreboardVideo);
-    g_scoreboardBoard.Draw(w, h, g_scoreboardSnapshot, fillWindow, nowMs,
-                           g_scoreboardVideo.active ? &g_scoreboardVideo : nullptr);
+    scoreboard::PixelRect place;
+    if (g_scoreboardOnB2S && !fillWindow && scoreboard::BackglassBoardRect(g_scoreboardLayout, w, h, &place))
+    {
+      g_scoreboardBoard.DrawAt(place.x, place.y, place.w, place.h, g_scoreboardSnapshot, fillWindow, nowMs,
+                               g_scoreboardVideo.active ? &g_scoreboardVideo : nullptr);
+    }
+    else
+    {
+      g_scoreboardBoard.Draw(w, h, g_scoreboardSnapshot, fillWindow, nowMs,
+                             g_scoreboardVideo.active ? &g_scoreboardVideo : nullptr);
+    }
     if (g_scoreboardVideo.active)
     {
       // The mode draws its next frame once this one was shown.
@@ -6322,7 +6335,7 @@ static bool DrawScoreboardInto(SDL_Renderer* renderer, int w, int h, bool fillWi
     // window elsewhere in PUP's terms, so the pack's CustomPos must say so.
     static int reportedW = 0, reportedH = 0;
     const scoreboard::Layout& layout = g_scoreboardBoard.GetLayout();
-    if ((w != reportedW || h != reportedH) &&
+    if (!g_scoreboardOnB2S && (w != reportedW || h != reportedH) &&
         static_cast<int64_t>(w) * layout.height != static_cast<int64_t>(h) * layout.width)
     {
         reportedW = w;
@@ -10035,6 +10048,28 @@ int main(int argc, char** argv)
     }
   }
 
+  // A B2S backglass and the scoreboard share the one backbox screen only where
+  // the layout gives the board a place on the backglass (`backglass:` in
+  // scoreboard.yaml). Otherwise the scoreboard keeps the screen: a B2S over it
+  // would hide the board and the PUP scene both.
+  if (g_hasScoreboard && opt_b2s)
+  {
+    if (g_scoreboardLayout.hasBackglassPlace)
+    {
+      g_scoreboardOnB2S = true;
+      printf("Scoreboard: on the B2S backglass, at %.1f%%, %.1f%%, %.1f%% x %.1f%% of it\n",
+             g_scoreboardLayout.backglassX, g_scoreboardLayout.backglassY, g_scoreboardLayout.backglassW,
+             g_scoreboardLayout.backglassH);
+    }
+    else
+    {
+      printf(
+          "PPUC: the B2S backglass is not shown: the scoreboard has the backbox screen (its layout names "
+          "no place on the backglass, 'backglass:' in scoreboard.yaml)\n");
+      opt_b2s = false;
+    }
+  }
+
   const bool needPluginBus = opt_pup || opt_altsound || opt_b2s || !useScriptEngine;
   if (needPluginBus)
   {
@@ -10087,6 +10122,18 @@ int main(int argc, char** argv)
           DrawScoreboardInto(renderer, w, h, false);
           DrawServiceScreenInto(renderer, w, h, false);
         });
+    if (g_scoreboardOnB2S)
+    {
+      // PUP's scene in the board's window, where the overlay draws the board.
+      pMediaPluginHost->SetB2SSceneRect(
+          [](int w, int h, SDL_Rect* rect)
+          {
+            scoreboard::PixelRect place;
+            if (!scoreboard::BackglassBoardRect(g_scoreboardLayout, w, h, &place)) return false;
+            *rect = SDL_Rect{place.x, place.y, place.w, place.h};
+            return true;
+          });
+    }
 #endif
     MediaPluginHost::Options mediaOptions;
     mediaOptions.enablePup = opt_pup;

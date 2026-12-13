@@ -758,6 +758,17 @@ void Board::Draw(int w, int h, const Snapshot& snapshot, bool fillWindow, uint64
   SDL_SetRenderViewport(m_renderer, nullptr);
 }
 
+void Board::DrawAt(int x, int y, int w, int h, const Snapshot& snapshot, bool fillWindow, uint64_t nowMs,
+                   const VideoFrame* video)
+{
+  ++m_drawCount;
+  if (m_renderer == nullptr || w <= 0 || h <= 0) return;
+  const SDL_Rect viewport{x, y, w, h};
+  SDL_SetRenderViewport(m_renderer, &viewport);
+  DrawBoard(w, h, snapshot, fillWindow, nowMs, video);
+  SDL_SetRenderViewport(m_renderer, nullptr);
+}
+
 void Board::DrawBoard(int w, int h, const Snapshot& snapshot, bool fillWindow, uint64_t nowMs,
                       const VideoFrame* video)
 {

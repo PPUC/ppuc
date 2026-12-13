@@ -1,7 +1,11 @@
+#include <filesystem>
+#include <fstream>
+
 #include "RulesFixture.h"
 #include "doctest.h"
 #include "scoreboard/BurnEffect.h"
 #include "scoreboard/ScoreboardModel.h"
+#include "scoreboard/ScoreboardYaml.h"
 
 using namespace scoreboard;
 
@@ -691,4 +695,52 @@ TEST_CASE("scoreboard: rules call out with ppuc.scoreboardCallout")
   CHECK(taken.empty());
   CHECK(rules.engine().HasFatalError());
   CHECK(rules.engine().GetFatalError().find("pop, fade, slide, shake or brand") != std::string::npos);
+}
+
+TEST_CASE("scoreboard: its place on a B2S backglass")
+{
+  const std::filesystem::path file = std::filesystem::temp_directory_path() / "ppuc_test_backglass_place.yaml";
+  const auto load = [&file](const std::string& place, Layout* layout, std::string* error)
+  {
+    std::ofstream(file) << "scoreboard:\n  size: [1920, 1080]\n  font: font.ttf\n"
+                        << place << "  fields:\n    - {type: text, text: \"Ball {ball}\", x: 960, y: 900, size: 60}\n";
+    return LoadLayout(file.string(), layout, error);
+  };
+  std::string error;
+  Layout none;
+  REQUIRE_MESSAGE(load("", &none, &error), error);
+  CHECK_FALSE(none.hasBackglassPlace);
+
+  Layout placed;
+  REQUIRE_MESSAGE(load("  backglass: [10, 55.5, 80, 40]\n", &placed, &error), error);
+  CHECK(placed.hasBackglassPlace);
+  CHECK(placed.backglassX == doctest::Approx(10.f));
+  CHECK(placed.backglassY == doctest::Approx(55.5f));
+  CHECK(placed.backglassW == doctest::Approx(80.f));
+  CHECK(placed.backglassH == doctest::Approx(40.f));
+
+  Layout outside;
+  CHECK_FALSE(load("  backglass: [30, 50, 80, 40]\n", &outside, &error));
+  CHECK(error.find("within the B2S picture") != std::string::npos);
+  CHECK_FALSE(load("  backglass: [0, 0, 100]\n", &outside, &error));
+  std::filesystem::remove(file);
+}
+
+TEST_CASE("scoreboard: the board's rectangle on a B2S keeps the board's shape")
+{
+  Layout layout;  // 1920 x 1080
+  PixelRect rect;
+  CHECK_FALSE(BackglassBoardRect(layout, 1920, 1080, &rect));
+  layout.hasBackglassPlace = true;
+  layout.backglassX = 10.f;
+  layout.backglassY = 50.f;
+  layout.backglassW = 80.f;
+  layout.backglassH = 50.f;
+  // A 1000 x 1000 backglass: the place is 800 x 500 at (100, 500); a 16:9
+  // board fits 800 x 450, in the middle of it.
+  REQUIRE(BackglassBoardRect(layout, 1000, 1000, &rect));
+  CHECK(rect.w == 800);
+  CHECK(rect.h == 450);
+  CHECK(rect.x == 100);
+  CHECK(rect.y == 525);
 }

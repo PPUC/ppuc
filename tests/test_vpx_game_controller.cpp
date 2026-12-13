@@ -477,6 +477,18 @@ TEST_CASE("without a scoreboard, or with a broken one, the game plays without it
   CHECK(errors[0].find("Scoreboard not loaded") != std::string::npos);
 }
 
+TEST_CASE("without a scoreboard the game's facts still reach the feed, for a B2S's score displays")
+{
+  Harness h;
+  h.Start();
+  REQUIRE_FALSE(h.game.HasScoreboard());
+  h.Advance(50);
+  scoreboard::Snapshot snapshot;
+  REQUIRE(h.game.ScoreboardFeed().ReadIfNewer(0, &snapshot));
+  CHECK(snapshot.facts.hasGame);
+  CHECK(snapshot.facts.playerVars.empty());
+}
+
 TEST_CASE("a side-load file names the sound board the AltSound pack was recorded from")
 {
   Games games;

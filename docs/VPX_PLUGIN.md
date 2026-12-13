@@ -249,11 +249,36 @@ before the plugin depends on it. The PinMAME engine path stays in `ppuc.cpp`.
     `B2S.Server` too, so a table's `DOF n, state` arrives here (Road Show's
     jaw callbacks call `DOF 201`). `B2SPulseData` and the game-state calls
     (`B2SSetTilt`, `B2SSetGameOver`, ... on B2S's fixed ids 30-36) go the
-    same way; group names and the backglass-only calls (scores, reels,
-    animations, sounds) are not taken. These come on the main thread:
+    same way. With a B2S backglass hosted (below) every B2S call goes on to
+    B2S's server instead, which lights the backglass and broadcasts the same
+    events; the backglass-only calls (illuminations by name, scores, reels,
+    LEDs, animations) are taken only then. These come on the main thread:
     `QueueMedia` calls `RunOnMainThread` outside its lock, since there it
     dispatches at once.
   - still open: Serum scenes → the scene message
+- **B2S backglass** (done). VPX's B2S plugin makes its server, and with it
+  the backglass and its renderer, only when a table script creates
+  `B2S.Server`, and that object is this plugin while it plays a side-loaded
+  game. So when `<table>.directb2s` (or `<folder name>.directb2s`) lies beside
+  the table and the B2S plugin is on, `Run` creates B2S's server through the
+  script class registry (`ScriptObject`, as `MediaPluginHost::EnsureB2SServer`
+  does on the machine), and `Stop` releases it. At unload it is abandoned, not
+  released: B2S may be gone already. The pieces:
+  - **Lights.** B2S binds a light to a ROM's lamp, solenoid or GI string
+    through the CTLPI state sources of the controller that names the ROM
+    (`pinmame::<rom>`), which is this plugin. It publishes three: lamps 1-255
+    (`PMPI_GROUP_LAMP`), solenoids 1-64 and GI strings 0-7, numbered as the
+    table's `Controller.Lamp`, `.Solenoid` and `.GIString`. They are floats,
+    GI as its level / 8, read from any thread through the controller's
+    locked getters.
+  - **Scores.** The game's facts reach B2S's score displays: every 50 ms on
+    the main thread, a changed score goes to `B2SSetScorePlayer` (capped at
+    B2S's int) and the credits to `B2SSetCredits`. A game without a scoreboard
+    publishes its facts too, into a feed only the plugin reads
+    (`ScriptGameRuntime::Options::factsFeed`; the rules do not see it).
+  - **The table's calls** go on to the server (above).
+  - **Windows.** See "Scoreboard" below: the plugin draws the B2S itself, so
+    where it goes beside the scoreboard and PUP is the plugin's to decide.
 - Sound effects, music and speech → `AudioMixer` → a CTLPI audio source.
   Flite links statically. eSpeak-ng is optional.
 - **Scoreboard** (done, with PUP's videos). A game folder with
@@ -284,6 +309,27 @@ before the plugin depends on it. The PinMAME engine path stays in `ppuc.cpp`.
   folder elsewhere (`@executable_path/../Frameworks`). On Linux, `$ORIGIN/../..`
   is VPX's folder. Windows has no scoreboard yet (the plugin builds without
   it there, and wherever SDL3_ttf is not staged).
+
+  **Its place, and the B2S.** The setting `ScoreboardPlace` (*Automatic*,
+  *Scoreboard screen (ScoreView)*, *On the backglass*) decides. *Automatic*:
+  without a B2S the Backglass window, as before; with a B2S and a place on it
+  in the layout (`backglass: [x, y, w, h]` in percent of the B2S picture) over
+  the B2S there; with a B2S and no place the ScoreView window, the cabinet's
+  third screen, with the B2S on the Backglass window. *On the backglass*
+  without a place in the layout: half the backglass's size, at the bottom.
+  The plugin offers `PPUC_Scoreboard` on both windows (VPX keeps a priority
+  per window) while it has something to draw there. Each draws per frame
+  what its place says and nothing otherwise, which leaves the window to the
+  next renderer (`PPUC_DMD` on ScoreView). On the Backglass window it draws
+  the B2S first, as large as fits, by running B2S's own renderer
+  (`RenderInto`: a copy of the render context whose `DrawImage`,
+  `DrawDisplay` and `DrawSegDisplay` are moved and scaled from the surface B2S
+  chose into the rectangle), and the scoreboard over it in its place. The same
+  helper puts PUP's scene into the scoreboard's window, asking PUP as the
+  Backglass renderer also when the scoreboard is on ScoreView (there PUP
+  would draw its DMD screen). A cabinet gives `Priority.PPUC_Scoreboard` the
+  top priority in `[Backglass]` and `[ScoreView]`: PUP and B2S offer
+  renderers on both windows.
 
   To see it, VPX needs a Backglass window: `[Backglass] BackglassOutput = 2`
   draws it inside the playfield window, like an embedded ScoreView DMD

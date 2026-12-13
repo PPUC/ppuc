@@ -9,7 +9,9 @@
 // See docs/VPX_PLUGIN.md.
 
 #include <algorithm>
+#include <array>
 #include <atomic>
+#include <climits>
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
@@ -31,9 +33,10 @@ using namespace std::string_literals;
 #ifdef PPUC_VPX_SCOREBOARD
 #include "vpxplugin/ScoreboardPainter.h"
 #endif
+#include "ScriptObject.h"
+#include "tools/WarningTone.h"
 #include "vpxplugin/SideLoad.h"
 #include "vpxplugin/VpxGameController.h"
-#include "tools/WarningTone.h"
 #ifdef PPUC_VPX_SCOREBOARD
 #include "SDL3/SDL.h"
 #endif
@@ -105,6 +108,32 @@ struct ChangeList
 
 static void QueueB2SData(int id, int value);  // B2S.Server's B2SSetData, below
 
+// Arguments for a call into another plugin's script object. A string points
+// at the caller's own; the callee copies what it keeps.
+static void MSGPIAPI KeepScriptString(ScriptString*) {}
+static ScriptVariant IntArg(int value)
+{
+  ScriptVariant arg{};
+  arg.vInt = value;
+  return arg;
+}
+static ScriptVariant BoolArg(bool value)
+{
+  ScriptVariant arg{};
+  arg.vBool = value ? 1 : 0;
+  return arg;
+}
+static ScriptVariant StringArg(const string& value)
+{
+  ScriptVariant arg{};
+  arg.vString = {KeepScriptString, const_cast<char*>(value.c_str())};
+  return arg;
+}
+// A call to the hosted B2S server ("B2S backglass", below): false when none
+// is hosted, or its build lacks the member.
+static bool B2SForward(const char* name, std::initializer_list<const char*> argTypes,
+                       std::initializer_list<ScriptVariant> args);
+
 class Controller
 {
  public:
@@ -118,8 +147,8 @@ class Controller
   string GetGameName() const { return m_game.GetGameName(); }
   void SetGameName(const string& name) { m_game.SetGameName(name); }
   string GetROMName() const { return m_game.GetGameName(); }
-  // Set by controller.vbs when it took this object for B2S.Server. A
-  // side-loaded game has no B2S backglass; its scoreboard takes that place.
+  // Set by controller.vbs when it took this object for B2S.Server. Kept; a
+  // hosted B2S finds its file by the table's name ("B2S backglass").
   string GetB2SName() const { return m_b2sName; }
   void SetB2SName(const string& name) { m_b2sName = name; }
   string GetTableName() const { return m_tableName; }
@@ -175,39 +204,109 @@ class Controller
   int32_t GetGetMech(int number) const { return const_cast<Controller*>(this)->m_game.Mechs().Get(number); }
   Game* GetGames(const string& name) const { return new Game(name); }
 
-  // B2S.Server's data calls. controller.vbs hands this object out as
-  // B2S.Server too, sets B2SOn and turns every `DOF n, state` of the table
-  // into B2SSetData (DOFPulse: 1 then 0). B2S's server broadcasts each one as
-  // a B2S/OnStateChange:1 'E' event, which PUP's 'E' triggers listen to; so
-  // does this one. A side-loaded game has no backglass: group names
-  // (illuminations) and the backglass-only calls (scores, reels, animations)
-  // are not taken.
-  void B2SSetData(int id, int value) { QueueB2SData(id, value); }
-  void B2SSetData(int id, const string& value) { QueueB2SData(id, std::atoi(value.c_str())); }
-  void B2SSetData(const string&, int) {}
-  void B2SSetData(const string&, const string&) {}
+  // B2S.Server's calls. controller.vbs hands this object out as B2S.Server
+  // too, sets B2SOn and turns every `DOF n, state` of the table into
+  // B2SSetData (DOFPulse: 1 then 0). With a .directb2s beside the table the
+  // plugin hosts B2S's own server (see "B2S backglass" below) and every call
+  // goes on to it: it lights the backglass and broadcasts the B2S/
+  // OnStateChange:1 events PUP's 'E' triggers listen to. Without one, the
+  // data calls are broadcast as those events here, and the backglass-only
+  // calls (illuminations by name, scores, reels, animations) have nothing to
+  // go to.
+  void B2SSetData(int id, int value)
+  {
+    if (!B2SForward("B2SSetData", {"int", "int"}, {IntArg(id), IntArg(value)})) QueueB2SData(id, value);
+  }
+  void B2SSetData(int id, const string& value)
+  {
+    if (!B2SForward("B2SSetData", {"int", "string"}, {IntArg(id), StringArg(value)}))
+      QueueB2SData(id, std::atoi(value.c_str()));
+  }
+  void B2SSetData(const string& group, int value)
+  {
+    B2SForward("B2SSetData", {"string", "int"}, {StringArg(group), IntArg(value)});
+  }
+  void B2SSetData(const string& group, const string& value)
+  {
+    B2SForward("B2SSetData", {"string", "string"}, {StringArg(group), StringArg(value)});
+  }
   void B2SPulseData(int id)
   {
-    QueueB2SData(id, 1);
-    QueueB2SData(id, 0);
+    if (!B2SForward("B2SPulseData", {"int"}, {IntArg(id)}))
+    {
+      QueueB2SData(id, 1);
+      QueueB2SData(id, 0);
+    }
   }
-  void B2SPulseData(const string&) {}
-  void B2SSetIllumination(const string&, int) {}
+  void B2SPulseData(const string& group) { B2SForward("B2SPulseData", {"string"}, {StringArg(group)}); }
+  void B2SSetIllumination(const string& group, int value)
+  {
+    B2SForward("B2SSetIllumination", {"string", "int"}, {StringArg(group), IntArg(value)});
+  }
   // B2S's fixed ids of the game-state lamps (B2SServer.h)
-  void B2SSetPlayerUp(int value) { QueueB2SData(30, value); }
-  void B2SSetPlayerUp(int id, int value) { QueueB2SData(id, value); }
-  void B2SSetCanPlay(int value) { QueueB2SData(31, value); }
-  void B2SSetCanPlay(int id, int value) { QueueB2SData(id, value); }
-  void B2SSetBallInPlay(int value) { QueueB2SData(32, value); }
-  void B2SSetBallInPlay(int id, int value) { QueueB2SData(id, value); }
-  void B2SSetTilt(int value) { QueueB2SData(33, value); }
-  void B2SSetTilt(int id, int value) { QueueB2SData(id, value); }
-  void B2SSetMatch(int value) { QueueB2SData(34, value); }
-  void B2SSetMatch(int id, int value) { QueueB2SData(id, value); }
-  void B2SSetGameOver(int value) { QueueB2SData(35, value); }
-  void B2SSetGameOver(int id, int value) { QueueB2SData(id, value); }
-  void B2SSetShootAgain(int value) { QueueB2SData(36, value); }
-  void B2SSetShootAgain(int id, int value) { QueueB2SData(id, value); }
+  void B2SSetPlayerUp(int value) { GameState("B2SSetPlayerUp", 30, value); }
+  void B2SSetPlayerUp(int id, int value) { GameState("B2SSetPlayerUp", id, value, true); }
+  void B2SSetCanPlay(int value) { GameState("B2SSetCanPlay", 31, value); }
+  void B2SSetCanPlay(int id, int value) { GameState("B2SSetCanPlay", id, value, true); }
+  void B2SSetBallInPlay(int value) { GameState("B2SSetBallInPlay", 32, value); }
+  void B2SSetBallInPlay(int id, int value) { GameState("B2SSetBallInPlay", id, value, true); }
+  void B2SSetTilt(int value) { GameState("B2SSetTilt", 33, value); }
+  void B2SSetTilt(int id, int value) { GameState("B2SSetTilt", id, value, true); }
+  void B2SSetMatch(int value) { GameState("B2SSetMatch", 34, value); }
+  void B2SSetMatch(int id, int value) { GameState("B2SSetMatch", id, value, true); }
+  void B2SSetGameOver(int value) { GameState("B2SSetGameOver", 35, value); }
+  void B2SSetGameOver(int id, int value) { GameState("B2SSetGameOver", id, value, true); }
+  void B2SSetShootAgain(int value) { GameState("B2SSetShootAgain", 36, value); }
+  void B2SSetShootAgain(int id, int value) { GameState("B2SSetShootAgain", id, value, true); }
+  // The backglass-only calls: only with a hosted B2S.
+  void B2SSetScore(int display, int value)
+  {
+    B2SForward("B2SSetScore", {"int", "int"}, {IntArg(display), IntArg(value)});
+  }
+  void B2SSetScorePlayer(int player, int score)
+  {
+    B2SForward("B2SSetScorePlayer", {"int", "int"}, {IntArg(player), IntArg(score)});
+  }
+  void B2SSetScorePlayer1(int score) { B2SSetScorePlayer(1, score); }
+  void B2SSetScorePlayer2(int score) { B2SSetScorePlayer(2, score); }
+  void B2SSetScorePlayer3(int score) { B2SSetScorePlayer(3, score); }
+  void B2SSetScorePlayer4(int score) { B2SSetScorePlayer(4, score); }
+  void B2SSetScorePlayer5(int score) { B2SSetScorePlayer(5, score); }
+  void B2SSetScorePlayer6(int score) { B2SSetScorePlayer(6, score); }
+  void B2SSetScoreDigit(int digit, int value)
+  {
+    B2SForward("B2SSetScoreDigit", {"int", "int"}, {IntArg(digit), IntArg(value)});
+  }
+  void B2SSetReel(int digit, int value) { B2SForward("B2SSetReel", {"int", "int"}, {IntArg(digit), IntArg(value)}); }
+  void B2SSetLED(int digit, int value) { B2SForward("B2SSetLED", {"int", "int"}, {IntArg(digit), IntArg(value)}); }
+  void B2SSetLED(int digit, const string& value)
+  {
+    B2SForward("B2SSetLED", {"int", "string"}, {IntArg(digit), StringArg(value)});
+  }
+  void B2SSetLEDDisplay(int display, const string& text)
+  {
+    B2SForward("B2SSetLEDDisplay", {"int", "string"}, {IntArg(display), StringArg(text)});
+  }
+  void B2SSetCredits(int value) { B2SForward("B2SSetCredits", {"int"}, {IntArg(value)}); }
+  void B2SSetCredits(int digit, int value)
+  {
+    B2SForward("B2SSetCredits", {"int", "int"}, {IntArg(digit), IntArg(value)});
+  }
+  void B2SStartAnimation(const string& name) { B2SForward("B2SStartAnimation", {"string"}, {StringArg(name)}); }
+  void B2SStartAnimation(const string& name, bool playReverse)
+  {
+    B2SForward("B2SStartAnimation", {"string", "bool"}, {StringArg(name), BoolArg(playReverse)});
+  }
+  void B2SStartAnimationReverse(const string& name)
+  {
+    B2SForward("B2SStartAnimationReverse", {"string"}, {StringArg(name)});
+  }
+  void B2SStopAnimation(const string& name) { B2SForward("B2SStopAnimation", {"string"}, {StringArg(name)}); }
+  void B2SStopAllAnimations() { B2SForward("B2SStopAllAnimations", {}, {}); }
+  void B2SStartRotation() { B2SForward("B2SStartRotation", {}, {}); }
+  void B2SStopRotation() { B2SForward("B2SStopRotation", {}, {}); }
+  void B2SShowScoreDisplays() { B2SForward("B2SShowScoreDisplays", {}, {}); }
+  void B2SHideScoreDisplays() { B2SForward("B2SHideScoreDisplays", {}, {}); }
 
   // Options of VPinMAME's own window and emulation, which a PPUC game does not
   // have. Kept so the table's With Controller block runs unchanged.
@@ -237,6 +336,14 @@ class Controller
  private:
   void PublishDisplay();
   void WithdrawDisplay();
+  // A game-state call: to the hosted B2S, else broadcast as the 'E' event of
+  // its id.
+  static void GameState(const char* name, int id, int value, bool withId = false)
+  {
+    const bool forwarded = withId ? B2SForward(name, {"int", "int"}, {IntArg(id), IntArg(value)})
+                                  : B2SForward(name, {"int"}, {IntArg(value)});
+    if (!forwarded) QueueB2SData(id, value);
+  }
   static DisplayFrame MSGPIAPI GetRenderFrame(void* context);
 
   VpxGameController m_game;
@@ -264,6 +371,11 @@ static bool pupShown = false;
 // The game as a ROM's media plugins see it (see "AltSound and PUP" below).
 static void PublishGame(const string& gameName, uint64_t hardwareGen);
 static void WithdrawGame();
+// The B2S backglass beside the table (see "B2S backglass" below).
+static void PublishOutputStates(VpxGameController& game);
+static void WithdrawOutputStates();
+static void HostB2S();
+static void ReleaseB2S();
 static void LogMessage(bool error, const std::string& message);
 
 // The coin door's UP and DOWN with the door open: VPX's own volume, the one its
@@ -593,6 +705,31 @@ PSC_FUNCTION1(void, B2SSetGameOver, int)
 PSC_FUNCTION2(void, B2SSetGameOver, int, int)
 PSC_FUNCTION1(void, B2SSetShootAgain, int)
 PSC_FUNCTION2(void, B2SSetShootAgain, int, int)
+// The backglass-only calls, for a hosted B2S
+PSC_FUNCTION2(void, B2SSetScore, int, int)
+PSC_FUNCTION2(void, B2SSetScorePlayer, int, int)
+PSC_FUNCTION1(void, B2SSetScorePlayer1, int)
+PSC_FUNCTION1(void, B2SSetScorePlayer2, int)
+PSC_FUNCTION1(void, B2SSetScorePlayer3, int)
+PSC_FUNCTION1(void, B2SSetScorePlayer4, int)
+PSC_FUNCTION1(void, B2SSetScorePlayer5, int)
+PSC_FUNCTION1(void, B2SSetScorePlayer6, int)
+PSC_FUNCTION2(void, B2SSetScoreDigit, int, int)
+PSC_FUNCTION2(void, B2SSetReel, int, int)
+PSC_FUNCTION2(void, B2SSetLED, int, int)
+PSC_FUNCTION2(void, B2SSetLED, int, string)
+PSC_FUNCTION2(void, B2SSetLEDDisplay, int, string)
+PSC_FUNCTION1(void, B2SSetCredits, int)
+PSC_FUNCTION2(void, B2SSetCredits, int, int)
+PSC_FUNCTION1(void, B2SStartAnimation, string)
+PSC_FUNCTION2(void, B2SStartAnimation, string, bool)
+PSC_FUNCTION1(void, B2SStartAnimationReverse, string)
+PSC_FUNCTION1(void, B2SStopAnimation, string)
+PSC_FUNCTION0(void, B2SStopAllAnimations)
+PSC_FUNCTION0(void, B2SStartRotation)
+PSC_FUNCTION0(void, B2SStopRotation)
+PSC_FUNCTION0(void, B2SShowScoreDisplays)
+PSC_FUNCTION0(void, B2SHideScoreDisplays)
 // VPinMAME window options, accepted and ignored
 PSC_PROP_RW(bool, ShowTitle)
 PSC_PROP_RW(bool, ShowFrame)
@@ -689,6 +826,8 @@ void Controller::Run(int32_t, int)
   }
   PublishDisplay();
   PublishGame(m_game.GetGameName(), tookOver ? sideLoad.altsoundHardware : 0);
+  PublishOutputStates(m_game);
+  HostB2S();
 #ifdef PPUC_VPX_SCOREBOARD
   if (m_game.HasScoreboard())
   {
@@ -702,6 +841,8 @@ void Controller::Run(int32_t, int)
 
 void Controller::Stop()
 {
+  ReleaseB2S();
+  WithdrawOutputStates();
   WithdrawGame();
   WithdrawDisplay();
 #ifdef PPUC_VPX_SCOREBOARD
@@ -913,6 +1054,248 @@ static void QueueB2SData(int id, int value)
 }
 
 ///////////////////////////////////////////////////////////////////////////////
+// B2S backglass
+//
+// A .directb2s beside the table is shown by VPX's B2S plugin, which makes its
+// server -- the backglass and its renderer -- only when a table script creates
+// "B2S.Server". That object is this plugin while it plays the table's game
+// (ClaimControllers), so the plugin creates B2S's server itself, as
+// ppuc-pinmame does (MediaPluginHost::EnsureB2SServer), and keeps it for the
+// game. Its server finds the file by the table's name, or the folder's.
+//
+// What lights it: B2S binds a light to a ROM's lamp, solenoid or GI string
+// through the CTLPI state sources of the controller that says which ROM it
+// emulates. That is this plugin ("AltSound and PUP"), so the plugin publishes
+// the game's lamps, solenoids and GI strings as those sources, numbered as
+// the table's Controller.Lamp, .Solenoid and .GIString. The table's own
+// B2S calls go on to the server (Controller above), and the game's scores and
+// credits go to its score displays (B2SSetScorePlayer, B2SSetCredits).
+
+static ScriptObject b2sServer;
+// The B2S picture's size, as its renderer chose it last; 0: not drawn yet.
+static float b2sSourceW = 0.f;
+static float b2sSourceH = 0.f;
+static bool b2sSyncScheduled = false;
+static scoreboard::Snapshot b2sSnapshot;
+static std::array<int64_t, 4> b2sSentScores{-1, -1, -1, -1};
+static int64_t b2sSentCredits = -1;
+static string TablePath();
+
+static bool B2SHosted() { return b2sServer.IsValid(); }
+
+static bool B2SForward(const char* name, std::initializer_list<const char*> argTypes,
+                       std::initializer_list<ScriptVariant> args)
+{
+  if (!b2sServer.IsValid())
+  {
+    return false;
+  }
+  std::vector<ScriptVariant> values(args);
+  return b2sServer.Call(name, argTypes, values.empty() ? nullptr : values.data());
+}
+
+// The file B2S's server will look for: <table>.directb2s, else <folder
+// name>.directb2s, in the table's folder, either case (B2SServer::FindB2SFile).
+static string B2SFileBesideTable()
+{
+  const std::filesystem::path table(TablePath());
+  if (table.empty())
+  {
+    return {};
+  }
+  const std::filesystem::path dir = table.parent_path();
+  const auto lower = [](string text)
+  {
+    std::transform(text.begin(), text.end(), text.begin(), [](unsigned char c) { return std::tolower(c); });
+    return text;
+  };
+  const string wanted[2] = {lower(table.stem().string() + ".directb2s"), lower(dir.filename().string() + ".directb2s")};
+  std::error_code ec;
+  string found[2];
+  for (const auto& entry : std::filesystem::directory_iterator(dir, ec))
+  {
+    const string name = lower(entry.path().filename().string());
+    for (int i = 0; i < 2; ++i)
+    {
+      if (name == wanted[i] && entry.is_regular_file(ec))
+      {
+        found[i] = entry.path().string();
+      }
+    }
+  }
+  return !found[0].empty() ? found[0] : found[1];
+}
+
+static void MSGPIAPI SyncB2S(void*);
+
+static void HostB2S()
+{
+  if (b2sServer.IsValid() || scriptApi == nullptr)
+  {
+    return;
+  }
+  const string file = B2SFileBesideTable();
+  if (file.empty())
+  {
+    return;
+  }
+  const ScriptClassDef* classDef = scriptApi->GetClassDef("B2S_Server");
+  if (classDef == nullptr || classDef->CreateObject == nullptr)
+  {
+    LPI_LOGI_CPP("PPUC: " + file + " is not shown: VPX's B2S plugin is not enabled"s);
+    return;
+  }
+  if (!b2sServer.Create(classDef))
+  {
+    LPI_LOGE_CPP("PPUC: B2S's server could not be created for "s + file);
+    return;
+  }
+  LPI_LOGI_CPP("PPUC: B2S backglass " + file);
+  b2sSentScores = {-1, -1, -1, -1};
+  b2sSentCredits = -1;
+  b2sSnapshot = {};
+  if (!b2sSyncScheduled)
+  {
+    b2sSyncScheduled = true;
+    msgApi->RunOnMainThread(endpointId, 0.0, SyncB2S, nullptr);
+  }
+}
+
+static void ReleaseB2S()
+{
+  b2sServer.Release();
+  b2sSourceW = b2sSourceH = 0.f;
+}
+
+// The game's scores and credits on the backglass's score displays, on the
+// main thread (the server is not thread safe), 20 times a second.
+static void MSGPIAPI SyncB2S(void*)
+{
+  if (!b2sServer.IsValid() || controller == nullptr || !controller->GetRunning())
+  {
+    b2sSyncScheduled = false;
+    return;
+  }
+  const scoreboard::Feed& feed = controller->GameController().ScoreboardFeed();
+  if (feed.ReadIfNewer(b2sSnapshot.version, &b2sSnapshot))
+  {
+    const scoreboard::Facts& facts = b2sSnapshot.facts;
+    for (size_t i = 0; i < facts.scores.size(); ++i)
+    {
+      // B2S keeps an int: a score beyond that shows its largest.
+      const int64_t score = static_cast<int64_t>(std::min<uint64_t>(facts.scores[i], INT_MAX));
+      if (score != b2sSentScores[i])
+      {
+        b2sSentScores[i] = score;
+        B2SForward("B2SSetScorePlayer", {"int", "int"},
+                   {IntArg(static_cast<int>(i) + 1), IntArg(static_cast<int>(score))});
+      }
+    }
+    if (facts.credits != b2sSentCredits)
+    {
+      b2sSentCredits = facts.credits;
+      B2SForward("B2SSetCredits", {"int"}, {IntArg(facts.credits)});
+    }
+  }
+  msgApi->RunOnMainThread(endpointId, 0.05, SyncB2S, nullptr);
+}
+
+// Lamps, solenoids and GI strings as CTLPI state sources. GetState is called
+// from any thread; the controller's getters lock.
+struct OutputStateRef
+{
+  int group;
+  int number;
+};
+constexpr int kStateLamps = 255;     // 1..255: Controller.Lamp's numbers
+constexpr int kStateSolenoids = 64;  // 1..64
+constexpr int kStateGIStrings = 8;   // 0..7
+static std::vector<OutputStateRef> outputStateRefs;
+static std::vector<StateDef> outputStateDefs;
+static std::atomic<VpxGameController*> outputStateGame{nullptr};
+static std::unique_ptr<PinballPlugin::Controller::CtrlItemProvider<StateSrcId>> outputStateProvider;
+
+static void MSGPIAPI GetOutputState(void* context, void* result)
+{
+  const auto* ref = static_cast<const OutputStateRef*>(context);
+  float value = 0.f;
+  if (VpxGameController* game = outputStateGame.load())
+  {
+    switch (ref->group)
+    {
+      case PMPI_GROUP_LAMP:
+        value = game->GetLamp(ref->number) ? 1.f : 0.f;
+        break;
+      case PMPI_GROUP_SOLENOID:
+        value = game->GetSolenoid(ref->number) ? 1.f : 0.f;
+        break;
+      case PMPI_GROUP_GI:
+        value = static_cast<float>(std::clamp(game->GetGIString(ref->number), 0, 8)) / 8.f;
+        break;
+      default:
+        break;
+    }
+  }
+  *static_cast<float*>(result) = value;
+}
+
+static void PublishOutputStates(VpxGameController& game)
+{
+  if (!outputStateProvider)
+  {
+    outputStateProvider = std::make_unique<PinballPlugin::Controller::CtrlItemProvider<StateSrcId>>(
+        msgApi, endpointId, CTLPI_STATE_GET_SRC_MSG, CTLPI_STATE_ON_SRC_CHG_MSG);
+  }
+  outputStateProvider->ClearItems();
+  outputStateGame = &game;
+  if (outputStateDefs.empty())
+  {
+    // Built once: the defs point into the refs, which never move after this.
+    outputStateRefs.reserve(kStateLamps + kStateSolenoids + kStateGIStrings);
+    for (int n = 1; n <= kStateLamps; ++n) outputStateRefs.push_back({PMPI_GROUP_LAMP, n});
+    for (int n = 1; n <= kStateSolenoids; ++n) outputStateRefs.push_back({PMPI_GROUP_SOLENOID, n});
+    for (int n = 0; n < kStateGIStrings; ++n) outputStateRefs.push_back({PMPI_GROUP_GI, n});
+    for (OutputStateRef& ref : outputStateRefs)
+    {
+      StateDef def{};
+      def.mappingId = static_cast<uint32_t>(ref.number);
+      def.dataFormat = CTLPI_STATE_FORMAT_FLOAT;
+      def.semanticType = CTLPI_STATE_TYPE_RELATIVE_BRIGHTNESS;
+      def.callContext = &ref;
+      def.GetState = GetOutputState;
+      outputStateDefs.push_back(def);
+    }
+  }
+  const auto source = [](int group, const char* name, const char* desc, int count, StateDef* defs)
+  {
+    StateSrcId src{};
+    src.id.endpointId = endpointId;
+    src.id.resId = static_cast<uint32_t>(group);
+    src.name = name;
+    src.desc = desc;
+    src.nStates = static_cast<unsigned int>(count);
+    src.stateDefs = defs;
+    return src;
+  };
+  StateDef* defs = outputStateDefs.data();
+  const std::vector<StateSrcId> sources{
+      source(PMPI_GROUP_LAMP, "Lamps", "The PPUC game's lamps", kStateLamps, defs),
+      source(PMPI_GROUP_SOLENOID, "Solenoids", "The PPUC game's solenoids", kStateSolenoids, defs + kStateLamps),
+      source(PMPI_GROUP_GI, "Global Illumination", "The PPUC game's GI strings", kStateGIStrings,
+             defs + kStateLamps + kStateSolenoids)};
+  outputStateProvider->AddItems(sources);
+}
+
+static void WithdrawOutputStates()
+{
+  if (outputStateProvider)
+  {
+    outputStateProvider->ClearItems();
+  }
+  outputStateGame = nullptr;
+}
+
+///////////////////////////////////////////////////////////////////////////////
 // DMD window
 //
 // A table that used VPinMAME's DMD window shows the DMD in VPX's ScoreView
@@ -965,22 +1348,183 @@ static int MSGPIAPI RenderDmd(VPXRenderContext2D* ctx, void*)
 static AncillaryRendererDef dmdRenderer{"PPUC_DMD", "PPUC DMD", "The DMD of the running PPUC game", nullptr, RenderDmd};
 
 ///////////////////////////////////////////////////////////////////////////////
-// Scoreboard window
+// Another plugin's renderer in a rectangle
 //
-// A game with a scoreboard/scoreboard.yaml shows its scoreboard on VPX's
-// Backglass window, where a ROM table has its B2S backglass. ScoreboardPainter
-// draws it on a thread of its own into a picture of the layout's size; the
-// renderer uploads a new picture when there is one and draws it as large as
-// fits, in the middle (black bars on a screen of another shape, as
-// ppuc-pinmame does).
+// VPX draws one renderer per window. To show PUP's scene videos in the
+// scoreboard's window, or the B2S backglass around the scoreboard, this
+// plugin's renderer runs theirs itself, with a copy of the render context
+// whose drawing calls are moved and scaled from the source surface that
+// renderer chose (srcWidth x srcHeight) into the rectangle.
+
+struct SubRenderTarget
+{
+  VPXRenderContext2D* outer;
+  float x, y, w, h;
+};
+static SubRenderTarget subTarget{};
+
+static void MSGPIAPI SubDrawImage(VPXRenderContext2D* inner, VPXTexture texture, const float tintR, const float tintG,
+                                  const float tintB, const float alpha, const float texX, const float texY,
+                                  const float texW, const float texH, const float pivotX, const float pivotY,
+                                  const float rotation, const float srcX, const float srcY, const float srcW,
+                                  const float srcH)
+{
+  const float sx = subTarget.w / inner->srcWidth;
+  const float sy = subTarget.h / inner->srcHeight;
+  subTarget.outer->DrawImage(subTarget.outer, texture, tintR, tintG, tintB, alpha, texX, texY, texW, texH, pivotX,
+                             pivotY, rotation, subTarget.x + srcX * sx, subTarget.y + srcY * sy, srcW * sx, srcH * sy);
+}
+
+static void MSGPIAPI SubDrawDisplay(VPXRenderContext2D* inner, VPXDisplayRenderStyle style, VPXTexture glassTex,
+                                    const float glassTintR, const float glassTintG, const float glassTintB,
+                                    const float glassRoughness, const float glassAreaX, const float glassAreaY,
+                                    const float glassAreaW, const float glassAreaH, const float glassAmbientR,
+                                    const float glassAmbientG, const float glassAmbientB, VPXTexture dispTex,
+                                    const float dispTintR, const float dispTintG, const float dispTintB,
+                                    const float brightness, const float alpha, const float dispPadL,
+                                    const float dispPadT, const float dispPadR, const float dispPadB, const float srcX,
+                                    const float srcY, const float srcW, const float srcH)
+{
+  const float sx = subTarget.w / inner->srcWidth;
+  const float sy = subTarget.h / inner->srcHeight;
+  subTarget.outer->DrawDisplay(subTarget.outer, style, glassTex, glassTintR, glassTintG, glassTintB, glassRoughness,
+                               glassAreaX, glassAreaY, glassAreaW, glassAreaH, glassAmbientR, glassAmbientG,
+                               glassAmbientB, dispTex, dispTintR, dispTintG, dispTintB, brightness, alpha, dispPadL,
+                               dispPadT, dispPadR, dispPadB, subTarget.x + srcX * sx, subTarget.y + srcY * sy,
+                               srcW * sx, srcH * sy);
+}
+
+static void MSGPIAPI SubDrawSegDisplay(VPXRenderContext2D* inner, VPXSegDisplayRenderStyle style,
+                                       VPXSegDisplayHint shapeHint, VPXTexture glassTex, const float glassTintR,
+                                       const float glassTintG, const float glassTintB, const float glassRoughness,
+                                       const float glassAreaX, const float glassAreaY, const float glassAreaW,
+                                       const float glassAreaH, const float glassAmbientR, const float glassAmbientG,
+                                       const float glassAmbientB, SegElementType type, const float* state,
+                                       const float dispTintR, const float dispTintG, const float dispTintB,
+                                       const float brightness, const float alpha, const float dispPadL,
+                                       const float dispPadT, const float dispPadR, const float dispPadB,
+                                       const float srcX, const float srcY, const float srcW, const float srcH)
+{
+  const float sx = subTarget.w / inner->srcWidth;
+  const float sy = subTarget.h / inner->srcHeight;
+  subTarget.outer->DrawSegDisplay(subTarget.outer, style, shapeHint, glassTex, glassTintR, glassTintG, glassTintB,
+                                  glassRoughness, glassAreaX, glassAreaY, glassAreaW, glassAreaH, glassAmbientR,
+                                  glassAmbientG, glassAmbientB, type, state, dispTintR, dispTintG, dispTintB,
+                                  brightness, alpha, dispPadL, dispPadT, dispPadR, dispPadB, subTarget.x + srcX * sx,
+                                  subTarget.y + srcY * sy, srcW * sx, srcH * sy);
+}
+
+// Runs `renderer` into (x, y, w, h) of ctx, whose source surface must be its
+// output surface, as the renderer of `window` (a renderer draws what it shows
+// there: PUP its Backglass screens, also when they go into the ScoreView
+// window). True when it drew. *srcW, *srcH: the surface it chose.
+static bool RenderInto(const AncillaryRendererDef& renderer, VPXRenderContext2D* ctx, VPXWindowId window, float x,
+                       float y, float w, float h, float* srcW = nullptr, float* srcH = nullptr)
+{
+  if (renderer.Render == nullptr || w <= 0.f || h <= 0.f)
+  {
+    return false;
+  }
+  VPXRenderContext2D inner = *ctx;
+  inner.window = window;
+  inner.srcWidth = w;
+  inner.srcHeight = h;
+  inner.outWidth = w;
+  inner.outHeight = h;
+  inner.DrawImage = SubDrawImage;
+  inner.DrawDisplay = SubDrawDisplay;
+  inner.DrawSegDisplay = SubDrawSegDisplay;
+  const SubRenderTarget saved = subTarget;
+  subTarget = {ctx, x, y, w, h};
+  const bool drawn = renderer.Render(&inner, renderer.context) != 0;
+  subTarget = saved;
+  if (srcW != nullptr) *srcW = inner.srcWidth;
+  if (srcH != nullptr) *srcH = inner.srcHeight;
+  return drawn;
+}
+
+// PUP's and B2S's Backglass renderers, looked up again when the list changes.
+static AncillaryRendererDef pupRenderer{};
+static AncillaryRendererDef b2sRenderer{};
+static bool auxRenderersStale = true;
+
+static void MSGPIAPI OnAuxRendererChanged(const unsigned int, void*, void*) { auxRenderersStale = true; }
+
+static void FindAuxRenderers()
+{
+  auxRenderersStale = false;
+  const bool hadPup = pupRenderer.Render != nullptr;
+  const bool hadB2S = b2sRenderer.Render != nullptr;
+  pupRenderer = {};
+  b2sRenderer = {};
+  GetAncillaryRendererMsg msg{VPXWINDOW_Backglass, 0, 0, nullptr};
+  msgApi->BroadcastMsg(endpointId, getAuxRendererMsgId, &msg);
+  std::vector<AncillaryRendererDef> entries(msg.count);
+  msg = {VPXWINDOW_Backglass, static_cast<unsigned int>(entries.size()), 0, entries.data()};
+  msgApi->BroadcastMsg(endpointId, getAuxRendererMsgId, &msg);
+  for (const AncillaryRendererDef& entry : entries)
+  {
+    if (entry.id != nullptr && entry.Render != nullptr && std::strcmp(entry.id, "PUP") == 0)
+    {
+      pupRenderer = entry;
+    }
+    else if (entry.id != nullptr && entry.Render != nullptr && std::strcmp(entry.id, "B2S") == 0)
+    {
+      b2sRenderer = entry;
+    }
+  }
+  if (hadPup != (pupRenderer.Render != nullptr))
+  {
+    LPI_LOGI_CPP(pupRenderer.Render != nullptr ? "PPUC: PUP's Backglass renderer found"s
+                                               : "PPUC: no PUP Backglass renderer"s);
+  }
+  if (hadB2S != (b2sRenderer.Render != nullptr))
+  {
+    LPI_LOGI_CPP(b2sRenderer.Render != nullptr ? "PPUC: B2S's Backglass renderer found"s
+                                               : "PPUC: no B2S Backglass renderer"s);
+  }
+}
+
+///////////////////////////////////////////////////////////////////////////////
+// Scoreboard and backglass windows
 //
-// The scene videos of a PUP pack show through the scoreboard's window: VPX
-// draws one renderer per window, so this one draws PUP's Backglass first, into
-// the scoreboard's rectangle, and the scoreboard over it with its window left
-// transparent. The pack's screens.pup puts its video screen there (CustomPos
-// in percent of the Backglass, scoreboard::PupCustomPos). Give this renderer
-// the higher Backglass priority in VPX (Priority.PPUC_Scoreboard), or PUP's
-// own takes the window without the scoreboard.
+// A game with a scoreboard/scoreboard.yaml shows its scoreboard in VPX.
+// ScoreboardPainter draws it on a thread of its own into a picture of the
+// layout's size; the renderer uploads a new picture when there is one and
+// draws it as large as fits into its place, in the middle (black bars on a
+// screen of another shape, as ppuc-pinmame does).
+//
+// Its place, with the setting ScoreboardPlace (Automatic by default):
+// - no B2S beside the table: the Backglass window, as before;
+// - a B2S, and the layout names its place on it (`backglass:` in
+//   scoreboard.yaml): over the B2S, in that place -- the window the art
+//   leaves for it, or a smaller board over the art;
+// - a B2S, and no place on it: the ScoreView window, the cabinet's third
+//   screen (playfield, backglass, scoreboard), and the B2S keeps the
+//   Backglass window.
+// With a B2S, this plugin's Backglass renderer draws it (RenderInto), so a
+// cabinet only gives Priority.PPUC_Scoreboard the top priority on both
+// windows, above PUP and B2S, which offer renderers on both.
+//
+// The scene videos of a PUP pack show through the scoreboard's window: this
+// renderer draws PUP's Backglass first, into the scoreboard's rectangle, and
+// the scoreboard over it with its window left transparent. The pack's
+// screens.pup puts its video screen there (CustomPos in percent of the
+// Backglass, scoreboard::PupCustomPos).
+
+static const char* scoreboardPlaceValues[] = {"Automatic", "Scoreboard screen (ScoreView)", "On the backglass"};
+MSGPI_ENUM_VAL_SETTING(scoreboardPlaceProp, "ScoreboardPlace", "Scoreboard Place",
+                       "Where a PPUC game's scoreboard shows with a B2S backglass: automatic (on the B2S where the "
+                       "game's layout has a place for it, else on the ScoreView screen), the ScoreView screen, or "
+                       "on the backglass",
+                       true, 0, 3, scoreboardPlaceValues, 0);
+
+enum class BoardPlace
+{
+  None,
+  Backglass,
+  ScoreView
+};
 
 #ifdef PPUC_VPX_SCOREBOARD
 // Two textures, taken in turn, and a new picture at most every third frame:
@@ -994,91 +1538,34 @@ static unsigned int scoreboardUpdatedAt[2] = {0, 0};
 constexpr unsigned int kScoreboardUpdateEvery = 3;
 static std::vector<uint8_t> scoreboardFrame;
 
-static AncillaryRendererDef pupRenderer{};
-static bool pupRendererStale = true;
-static VPXRenderContext2D* pupOuterCtx = nullptr;
-static float pupOffsetX = 0.f;
-static float pupOffsetY = 0.f;
-
-static void MSGPIAPI OnAuxRendererChanged(const unsigned int, void*, void*) { pupRendererStale = true; }
-
-static void FindPupRenderer()
+static bool ScoreboardRunning()
 {
-  pupRendererStale = false;
-  pupRenderer = {};
-  GetAncillaryRendererMsg msg{VPXWINDOW_Backglass, 0, 0, nullptr};
-  msgApi->BroadcastMsg(endpointId, getAuxRendererMsgId, &msg);
-  std::vector<AncillaryRendererDef> entries(msg.count);
-  msg = {VPXWINDOW_Backglass, static_cast<unsigned int>(entries.size()), 0, entries.data()};
-  msgApi->BroadcastMsg(endpointId, getAuxRendererMsgId, &msg);
-  for (const AncillaryRendererDef& entry : entries)
-  {
-    if (entry.id != nullptr && std::strcmp(entry.id, "PUP") == 0 && entry.Render != nullptr)
-    {
-      pupRenderer = entry;
-    }
-  }
+  return controller != nullptr && controller->GetRunning() && controller->Scoreboard().IsRunning();
 }
 
-// PUP draws into a surface of the scoreboard's size; moved to where it is.
-static void MSGPIAPI PupDrawImage(VPXRenderContext2D*, VPXTexture texture, const float tintR, const float tintG,
-                                  const float tintB, const float alpha, const float texX, const float texY,
-                                  const float texW, const float texH, const float pivotX, const float pivotY,
-                                  const float rotation, const float srcX, const float srcY, const float srcW,
-                                  const float srcH)
+// The scoreboard as large as fits into (x, y, w, h) of ctx, in the middle,
+// with PUP's videos under its window. True when it drew.
+static bool DrawScoreboardIn(VPXRenderContext2D* ctx, float x, float y, float w, float h)
 {
-  pupOuterCtx->DrawImage(pupOuterCtx, texture, tintR, tintG, tintB, alpha, texX, texY, texW, texH, pivotX, pivotY,
-                         rotation, srcX + pupOffsetX, srcY + pupOffsetY, srcW, srcH);
-}
-
-// True when PUP drew something.
-static bool RenderPupUnder(VPXRenderContext2D* ctx, float x, float y, float w, float h)
-{
-  if (pupRendererStale)
-  {
-    FindPupRenderer();
-    LPI_LOGI_CPP(pupRenderer.Render != nullptr ? "PPUC: PUP's Backglass renderer found"s
-                                               : "PPUC: no PUP Backglass renderer"s);
-  }
-  if (pupRenderer.Render == nullptr)
+  if (!ScoreboardRunning() || w <= 0.f || h <= 0.f)
   {
     return false;
-  }
-  VPXRenderContext2D inner = *ctx;
-  inner.srcWidth = w;
-  inner.srcHeight = h;
-  inner.outWidth = w;
-  inner.outHeight = h;
-  inner.DrawImage = PupDrawImage;
-  pupOuterCtx = ctx;
-  pupOffsetX = x;
-  pupOffsetY = y;
-  const bool drawn = pupRenderer.Render(&inner, pupRenderer.context) != 0;
-  pupOuterCtx = nullptr;
-  return drawn;
-}
-
-static int MSGPIAPI RenderScoreboard(VPXRenderContext2D* ctx, void*)
-{
-  if (controller == nullptr || !controller->GetRunning() || !controller->Scoreboard().IsRunning())
-  {
-    return 0;
   }
   VPXPluginAPI* vpxApi = nullptr;
   msgApi->BroadcastMsg(endpointId, getVpxApiMsgId, &vpxApi);
   if (vpxApi == nullptr)
   {
-    return 0;
+    return false;
   }
   ScoreboardPainter& painter = controller->Scoreboard();
-  const int w = painter.Width();
-  const int h = painter.Height();
+  const int bw = painter.Width();
+  const int bh = painter.Height();
   ++scoreboardRenders;
   const int next = scoreboardShown < 0 ? 0 : 1 - scoreboardShown;
   const bool due =
       scoreboardShown < 0 || (scoreboardRenders - scoreboardUpdatedAt[scoreboardShown] >= kScoreboardUpdateEvery &&
                               scoreboardRenders - scoreboardUpdatedAt[next] >= 2 * kScoreboardUpdateEvery);
-  if (due && painter.TakeFrame(scoreboardFrame) && scoreboardFrame.size() == static_cast<size_t>(w) * h * 4)
+  if (due && painter.TakeFrame(scoreboardFrame) && scoreboardFrame.size() == static_cast<size_t>(bw) * bh * 4)
   {
     // VPX decides once per texture whether it is opaque, and draws an opaque
     // one without blending; an update in place does not ask again (VPX's
@@ -1086,25 +1573,28 @@ static int MSGPIAPI RenderScoreboard(VPXRenderContext2D* ctx, void*)
     // (the idle picture fills the window), so later ones with the window left
     // open would draw it black. One pixel short of opaque keeps it blended.
     scoreboardFrame[3] = std::min<uint8_t>(scoreboardFrame[3], 254);
-    vpxApi->UpdateTexture(&scoreboardTextures[next], w, h, VPXTEXFMT_sRGBA8, scoreboardFrame.data());
+    vpxApi->UpdateTexture(&scoreboardTextures[next], bw, bh, VPXTEXFMT_sRGBA8, scoreboardFrame.data());
     scoreboardUpdatedAt[next] = scoreboardRenders;
     scoreboardShown = next;
   }
   VPXTexture scoreboardTexture = scoreboardShown < 0 ? nullptr : scoreboardTextures[scoreboardShown];
-  if (scoreboardTexture == nullptr || ctx->outWidth <= 0.f || ctx->outHeight <= 0.f)
+  if (scoreboardTexture == nullptr)
   {
-    return 0;  // nothing drawn yet: let another renderer have the window
+    return false;  // nothing drawn yet: let another renderer have the window
   }
-  ctx->srcWidth = ctx->outWidth;
-  ctx->srcHeight = ctx->outHeight;
-  const float scale = std::min(ctx->outWidth / static_cast<float>(w), ctx->outHeight / static_cast<float>(h));
-  const float dw = static_cast<float>(w) * scale;
-  const float dh = static_cast<float>(h) * scale;
+  const float scale = std::min(w / static_cast<float>(bw), h / static_cast<float>(bh));
+  const float dw = static_cast<float>(bw) * scale;
+  const float dh = static_cast<float>(bh) * scale;
+  const float dx = x + (w - dw) * 0.5f;
+  const float dy = y + (h - dh) * 0.5f;
   // Without PUP (no pack, nothing played yet) the idle picture fills the
   // window; the painter switches on the next picture.
   // Under a video mode PUP is not drawn: the mode covers its window.
-  if (!painter.VideoActive() &&
-      RenderPupUnder(ctx, (ctx->outWidth - dw) * 0.5f, (ctx->outHeight - dh) * 0.5f, dw, dh) && !pupShown)
+  if (auxRenderersStale)
+  {
+    FindAuxRenderers();
+  }
+  if (!painter.VideoActive() && RenderInto(pupRenderer, ctx, VPXWINDOW_Backglass, dx, dy, dw, dh) && !pupShown)
   {
     pupShown = true;
     LPI_LOGI_CPP("PPUC: PUP's videos show through the scoreboard's window"s);
@@ -1112,17 +1602,134 @@ static int MSGPIAPI RenderScoreboard(VPXRenderContext2D* ctx, void*)
   painter.SetFillWindow(!pupShown);
   ctx->DrawImage(ctx, scoreboardTexture, 1.f, 1.f, 1.f, 1.f,
                  // the whole picture
-                 0.f, 0.f, static_cast<float>(w), static_cast<float>(h),
+                 0.f, 0.f, static_cast<float>(bw), static_cast<float>(bh),
                  // not rotated
                  0.f, 0.f, 0.f,
                  // as large as fits, in the middle
-                 (ctx->outWidth - dw) * 0.5f, (ctx->outHeight - dh) * 0.5f, dw, dh);
-  return 1;
+                 dx, dy, dw, dh);
+  return true;
+}
+#endif
+
+static BoardPlace ScoreboardPlace()
+{
+#ifdef PPUC_VPX_SCOREBOARD
+  if (!ScoreboardRunning())
+  {
+    return BoardPlace::None;
+  }
+  switch (scoreboardPlaceProp_Get())
+  {
+    case 1:
+      return BoardPlace::ScoreView;
+    case 2:
+      return BoardPlace::Backglass;
+    default:
+      break;
+  }
+  if (!B2SHosted())
+  {
+    return BoardPlace::Backglass;
+  }
+  return controller->GameController().ScoreboardLayout().hasBackglassPlace ? BoardPlace::Backglass
+                                                                           : BoardPlace::ScoreView;
+#else
+  return BoardPlace::None;
+#endif
 }
 
-static AncillaryRendererDef scoreboardRenderer{"PPUC_Scoreboard", "PPUC Scoreboard",
-                                               "The scoreboard of the running PPUC game", nullptr, RenderScoreboard};
+// The Backglass window: the B2S, when there is one, and the scoreboard when
+// its place is there.
+static int MSGPIAPI RenderBackglass(VPXRenderContext2D* ctx, void*)
+{
+  if (controller == nullptr || !controller->GetRunning() || ctx->outWidth <= 0.f || ctx->outHeight <= 0.f)
+  {
+    return 0;
+  }
+  const BoardPlace place = ScoreboardPlace();
+  ctx->srcWidth = ctx->outWidth;
+  ctx->srcHeight = ctx->outHeight;
+  if (!B2SHosted())
+  {
+#ifdef PPUC_VPX_SCOREBOARD
+    return place == BoardPlace::Backglass && DrawScoreboardIn(ctx, 0.f, 0.f, ctx->outWidth, ctx->outHeight) ? 1 : 0;
+#else
+    return 0;
 #endif
+  }
+  if (auxRenderersStale)
+  {
+    FindAuxRenderers();
+  }
+  // The B2S as large as fits, in the middle.
+  float bx = 0.f, by = 0.f, bw = ctx->outWidth, bh = ctx->outHeight;
+  if (b2sSourceW > 0.f && b2sSourceH > 0.f)
+  {
+    const float scale = std::min(ctx->outWidth / b2sSourceW, ctx->outHeight / b2sSourceH);
+    bw = b2sSourceW * scale;
+    bh = b2sSourceH * scale;
+    bx = (ctx->outWidth - bw) * 0.5f;
+    by = (ctx->outHeight - bh) * 0.5f;
+  }
+  float sourceW = 0.f, sourceH = 0.f;
+  const bool b2sDrawn = RenderInto(b2sRenderer, ctx, VPXWINDOW_Backglass, bx, by, bw, bh, &sourceW, &sourceH);
+  // B2S answers "drawn" while its file still loads, without choosing a
+  // surface: its picture's size is known once it chose one.
+  if (b2sDrawn && sourceW > 0.f && sourceH > 0.f && (sourceW != bw || sourceH != bh))
+  {
+    if (sourceW != b2sSourceW || sourceH != b2sSourceH)
+    {
+      LPI_LOGI_CPP("PPUC: B2S backglass drawn, its picture " + std::to_string(static_cast<int>(sourceW)) + "x" +
+                   std::to_string(static_cast<int>(sourceH)) + ", the scoreboard " +
+                   (place == BoardPlace::Backglass   ? "on it"s
+                    : place == BoardPlace::ScoreView ? "on the ScoreView window"s
+                                                     : "nowhere"s));
+    }
+    b2sSourceW = sourceW;
+    b2sSourceH = sourceH;
+  }
+  bool boardDrawn = false;
+#ifdef PPUC_VPX_SCOREBOARD
+  if (place == BoardPlace::Backglass)
+  {
+    // Where the layout puts it on a B2S; without a place, a board half the
+    // backglass's size at the bottom, in the middle.
+    const scoreboard::Layout& layout = controller->GameController().ScoreboardLayout();
+    const bool named = layout.hasBackglassPlace;
+    const float px = named ? layout.backglassX : 25.f;
+    const float py = named ? layout.backglassY : 50.f;
+    const float pw = named ? layout.backglassW : 50.f;
+    const float ph = named ? layout.backglassH : 50.f;
+    boardDrawn = DrawScoreboardIn(ctx, bx + bw * px / 100.f, by + bh * py / 100.f, bw * pw / 100.f, bh * ph / 100.f);
+  }
+#endif
+  return b2sDrawn || boardDrawn ? 1 : 0;
+}
+
+// The ScoreView window: the scoreboard when its place is there.
+static int MSGPIAPI RenderScoreView(VPXRenderContext2D* ctx, void*)
+{
+#ifdef PPUC_VPX_SCOREBOARD
+  if (ScoreboardPlace() != BoardPlace::ScoreView || ctx->outWidth <= 0.f || ctx->outHeight <= 0.f)
+  {
+    return 0;
+  }
+  ctx->srcWidth = ctx->outWidth;
+  ctx->srcHeight = ctx->outHeight;
+  return DrawScoreboardIn(ctx, 0.f, 0.f, ctx->outWidth, ctx->outHeight) ? 1 : 0;
+#else
+  (void)ctx;
+  return 0;
+#endif
+}
+
+// One id in both windows: VPX keeps a priority per window.
+static AncillaryRendererDef backglassRenderer{"PPUC_Scoreboard", "PPUC Scoreboard",
+                                              "The running PPUC game's scoreboard and its B2S backglass", nullptr,
+                                              RenderBackglass};
+static AncillaryRendererDef scoreViewRenderer{"PPUC_Scoreboard", "PPUC Scoreboard",
+                                              "The running PPUC game's scoreboard, on a screen of its own", nullptr,
+                                              RenderScoreView};
 
 static void AddRenderer(GetAncillaryRendererMsg* msg, const AncillaryRendererDef& renderer)
 {
@@ -1133,6 +1740,9 @@ static void AddRenderer(GetAncillaryRendererMsg* msg, const AncillaryRendererDef
   msg->count++;
 }
 
+// Both renderers are offered while there is something they may draw; each
+// decides per frame (a changed ScoreboardPlace takes effect at once) and
+// draws nothing where it has nothing, which leaves the window to the next.
 static void MSGPIAPI OnGetAuxRenderer(const unsigned int, void*, void* msgData)
 {
   auto* msg = static_cast<GetAncillaryRendererMsg*>(msgData);
@@ -1140,16 +1750,23 @@ static void MSGPIAPI OnGetAuxRenderer(const unsigned int, void*, void* msgData)
   {
     return;
   }
+#ifdef PPUC_VPX_SCOREBOARD
+  const bool scoreboard = controller->Scoreboard().IsRunning();
+#else
+  const bool scoreboard = false;
+#endif
   if (msg->window == VPXWINDOW_ScoreView)
   {
+    if (scoreboard)
+    {
+      AddRenderer(msg, scoreViewRenderer);
+    }
     AddRenderer(msg, dmdRenderer);
   }
-#ifdef PPUC_VPX_SCOREBOARD
-  else if (msg->window == VPXWINDOW_Backglass && controller->Scoreboard().IsRunning())
+  else if (msg->window == VPXWINDOW_Backglass && (scoreboard || B2SHosted()))
   {
-    AddRenderer(msg, scoreboardRenderer);
+    AddRenderer(msg, backglassRenderer);
   }
-#endif
 }
 
 // Tells VPX the renderers on offer changed: a game started or stopped.
@@ -1285,6 +1902,7 @@ MSGPI_EXPORT void MSGPIAPI PPUCPluginLoad(const uint32_t sessionId, const MsgPlu
 
   LPISetup(endpointId, msgApi);
   msgApi->RegisterSetting(endpointId, &gamesPathProp);
+  msgApi->RegisterSetting(endpointId, &scoreboardPlaceProp);
   getVpxApiMsgId = msgApi->GetMsgID(VPXPI_NAMESPACE, VPXPI_MSG_GET_API);
 
   getScriptApiMsgId = msgApi->GetMsgID(SCRIPTPI_NAMESPACE, SCRIPTPI_MSG_GET_API);
@@ -1313,9 +1931,7 @@ MSGPI_EXPORT void MSGPIAPI PPUCPluginLoad(const uint32_t sessionId, const MsgPlu
   getAuxRendererMsgId = msgApi->GetMsgID(VPXPI_NAMESPACE, VPXPI_MSG_GET_AUX_RENDERER);
   auxRendererChangedMsgId = msgApi->GetMsgID(VPXPI_NAMESPACE, VPXPI_EVT_AUX_RENDERER_CHG);
   msgApi->SubscribeMsg(endpointId, getAuxRendererMsgId, OnGetAuxRenderer, nullptr);
-#ifdef PPUC_VPX_SCOREBOARD
   msgApi->SubscribeMsg(endpointId, auxRendererChangedMsgId, OnAuxRendererChanged, nullptr);
-#endif
   getMachineStateMsgId = msgApi->GetMsgID(PMPI_NAMESPACE, PMPI_GET_MACHINE_STATE);
   msgApi->SubscribeMsg(endpointId, getMachineStateMsgId, OnGetMachineState, nullptr);
   onAudioCmdMsgId = msgApi->GetMsgID(PMPI_NAMESPACE, PMPI_EVT_ON_AUDIO_CMD);
@@ -1342,10 +1958,17 @@ MSGPI_EXPORT void MSGPIAPI PPUCPluginUnload()
   CloseWarningTone();
   CloseFiles();
   msgApi->UnsubscribeMsg(getMachineStateMsgId, OnGetMachineState, nullptr);
-#ifdef PPUC_VPX_SCOREBOARD
   msgApi->UnsubscribeMsg(auxRendererChangedMsgId, OnAuxRendererChanged, nullptr);
   pupRenderer = {};
-#endif
+  b2sRenderer = {};
+  auxRenderersStale = true;
+  if (b2sServer.IsValid())
+  {
+    // Its plugin may be unloaded already, and its code with it.
+    b2sServer.Abandon();
+  }
+  WithdrawOutputStates();
+  outputStateProvider = nullptr;
   msgApi->ReleaseMsgID(getMachineStateMsgId);
   msgApi->ReleaseMsgID(onAudioCmdMsgId);
   msgApi->ReleaseMsgID(b2sStateChangeMsgId);

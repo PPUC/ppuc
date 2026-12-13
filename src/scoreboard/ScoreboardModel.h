@@ -232,6 +232,16 @@ struct Layout
   int windowY = 72;
   int windowW = 1280;
   int windowH = 720;
+  // Where the board goes on a B2S backglass, in percent of the B2S picture
+  // (x, y, width, height), drawn as large as fits there: the window the
+  // backglass art leaves for it, or a smaller board over the art. Without it
+  // a B2S keeps its window to itself and the board goes to a screen of its
+  // own (in VPX the ScoreView window).
+  bool hasBackglassPlace = false;
+  float backglassX = 0.f;
+  float backglassY = 0.f;
+  float backglassW = 100.f;
+  float backglassH = 100.f;
   // The PPUC brand is on every scoreboard: only where it goes is a choice.
   Corner logoCorner = Corner::TopRight;
   int logoSize = 150;
@@ -470,5 +480,18 @@ std::vector<uint32_t> DecodeUtf8(const std::string& text);
 // (screenW x screenH, a 21:9 monitor) the window sits elsewhere: the board is
 // drawn as large as fits, in the middle. 0 x 0: a screen of the board's shape.
 std::string PupCustomPos(const Layout& layout, int pupScreen, int screenW = 0, int screenH = 0);
+
+// The board's rectangle on a B2S backglass that fills a screen of w x h: as
+// large as fits into the layout's place on it (`backglass:`, in percent of the
+// B2S picture), in the middle, with the board's shape. False when the layout
+// names no place.
+struct PixelRect
+{
+  int x = 0;
+  int y = 0;
+  int w = 0;
+  int h = 0;
+};
+bool BackglassBoardRect(const Layout& layout, int w, int h, PixelRect* out);
 
 }  // namespace scoreboard

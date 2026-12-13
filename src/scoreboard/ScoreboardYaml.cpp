@@ -205,6 +205,19 @@ bool LoadLayout(const std::string& path, Layout* pLayout, std::string* pError)
       layout.windowW = window[2].as<int>();
       layout.windowH = window[3].as<int>();
     }
+    if (const YAML::Node place = root["backglass"])
+    {
+      if (!place.IsSequence() || place.size() != 4)
+        Fail(place, "backglass must be [x, y, width, height], in percent of the B2S picture");
+      layout.backglassX = place[0].as<float>();
+      layout.backglassY = place[1].as<float>();
+      layout.backglassW = place[2].as<float>();
+      layout.backglassH = place[3].as<float>();
+      if (layout.backglassW <= 0.f || layout.backglassH <= 0.f || layout.backglassX < 0.f || layout.backglassY < 0.f ||
+          layout.backglassX + layout.backglassW > 100.001f || layout.backglassY + layout.backglassH > 100.001f)
+        Fail(place, "backglass must lie within the B2S picture (0 to 100 percent)");
+      layout.hasBackglassPlace = true;
+    }
     if (const YAML::Node logo = root["logo"])
     {
       layout.logoCorner = ReadCorner(logo, "corner", layout.logoCorner);

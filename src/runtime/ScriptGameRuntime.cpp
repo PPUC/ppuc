@@ -336,7 +336,8 @@ void ScriptGameRuntime::Tick()
 // only takes its lock when something differs.
 void ScriptGameRuntime::PublishScoreboardFacts()
 {
-  if (m_options.scoreboardFeed == nullptr)
+  scoreboard::Feed* feed = m_options.scoreboardFeed != nullptr ? m_options.scoreboardFeed : m_options.factsFeed;
+  if (feed == nullptr)
   {
     return;
   }
@@ -347,6 +348,6 @@ void ScriptGameRuntime::PublishScoreboardFacts()
   }
   m_scoreboardPublished = true;
   m_scoreboardPublishedMs = nowMs;
-  CollectScoreboardFacts(m_engine->Game(), *m_options.scoreboardFeed, &m_scoreboardFacts);
-  m_options.scoreboardFeed->Publish(m_scoreboardFacts);
+  CollectScoreboardFacts(m_engine->Game(), *feed, &m_scoreboardFacts);
+  feed->Publish(m_scoreboardFacts);
 }

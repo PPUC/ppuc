@@ -233,6 +233,22 @@ TEST_CASE("ScriptObject releases on destruction")
   CHECK(FakeClass::s_instance.released == 1);
 }
 
+TEST_CASE("ScriptObject Abandon drops the instance without calling into it")
+{
+  FakeClassDef fake(MakeMembers());
+  const ScriptClassDef& def = *fake.Get();
+
+  {
+    ScriptObject object;
+    REQUIRE(object.Create(&def));
+    object.Abandon();
+    CHECK_FALSE(object.IsValid());
+    CHECK_FALSE(object.Call("Value", {"int"}));
+  }
+  // Neither Abandon nor the destructor released it: its plugin may be gone.
+  CHECK(FakeClass::s_instance.released == 0);
+}
+
 TEST_CASE("ScriptObject Create fails cleanly without a usable class def")
 {
   ScriptObject object;

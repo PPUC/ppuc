@@ -59,6 +59,11 @@ class Board
   // frame picture (or over the whole board, the brand still on top).
   void Draw(int w, int h, const Snapshot& snapshot, bool fillWindow, uint64_t nowMs,
             const VideoFrame* video = nullptr);
+  // The board in exactly (x, y, w, h) of the render target, whose shape the
+  // caller made the board's (BackglassBoardRect): over a B2S backglass, which
+  // shows around it. No bars.
+  void DrawAt(int x, int y, int w, int h, const Snapshot& snapshot, bool fillWindow, uint64_t nowMs,
+              const VideoFrame* video = nullptr);
 
   // Shows a callout from `nowMs` on, unless one of higher priority is still
   // showing in the same spot.

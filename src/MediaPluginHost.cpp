@@ -519,6 +519,9 @@ public:
   void OnGameEnd();
   void QueueEvent(char source, int id, int value);
   void SetOverlayDraw(MediaPluginHost::OverlayDraw draw) { overlayDraw_ = std::move(draw); }
+  void SetB2SSceneRect(MediaPluginHost::SceneRect rect) { b2sSceneRect_ = std::move(rect); }
+  // PUP's scene into the board's rectangle on the B2S (SetB2SSceneRect).
+  void RenderSceneOnB2S(const AncillaryRendererDef* entries, unsigned int count, const VPXRenderContext2D& ctx);
   void SetSceneHidden(bool hidden) { sceneHidden_.store(hidden, std::memory_order_release); }
   bool HasBackglass() const { return backglassRenderer_ != nullptr; }
   SDL_Window* BackglassWindow() const { return backglassRenderer_ != nullptr ? backglassWindow_ : nullptr; }
@@ -642,6 +645,7 @@ private:
   SDL_Window* backglassWindow_ = nullptr;
   SDL_Renderer* backglassRenderer_ = nullptr;
   MediaPluginHost::OverlayDraw overlayDraw_;
+  MediaPluginHost::SceneRect b2sSceneRect_;
   std::atomic<bool> sceneHidden_{false};
   bool backglassFrameDrewImage_ = false;
   bool loggedNoBackglassRenderer_ = false;
@@ -1277,7 +1281,7 @@ void MediaPluginHost::Impl::Process()
   // provides the whole backglass -- but silently picking one was the real
   // problem: a pack loads, decodes, produces audio, and never appears, with
   // nothing to say why.
-  if (options_.enableB2S && options_.enablePup && !loggedRendererContention_)
+  if (options_.enableB2S && options_.enablePup && !b2sSceneRect_ && !loggedRendererContention_)
   {
     loggedRendererContention_ = true;
     std::printf(
@@ -1356,7 +1360,9 @@ void MediaPluginHost::Impl::Process()
   };
 
   backglassFrameDrewImage_ = false;
-  if (sceneHidden_.load(std::memory_order_acquire))
+  const bool sceneOnB2S =
+      b2sSceneRect_ && options_.enableB2S && renderer->id != nullptr && std::strcmp(renderer->id, "B2S") == 0;
+  if (sceneHidden_.load(std::memory_order_acquire) && !sceneOnB2S)
   {
     // A video mode covers the window; the overlay draws everything.
     SDL_SetRenderDrawColor(backglassRenderer_, 0, 0, 0, 255);
@@ -1371,6 +1377,10 @@ void MediaPluginHost::Impl::Process()
     return;
   }
   const int rendered = renderer->Render(&ctx, renderer->context);
+  if (sceneOnB2S && options_.enablePup && !sceneHidden_.load(std::memory_order_acquire))
+  {
+    RenderSceneOnB2S(entries, std::min(getRenderer.count, getRenderer.maxEntryCount), ctx);
+  }
   const uint64_t nowMs = SDL_GetTicks();
   if ((!rendered || !backglassFrameDrewImage_) &&
       nowMs - lastBackglassDiagnosticMs_ >= 2000)
@@ -1393,6 +1403,36 @@ void MediaPluginHost::Impl::Process()
   }
 
   SDL_RenderPresent(backglassRenderer_);
+}
+
+void MediaPluginHost::Impl::RenderSceneOnB2S(const AncillaryRendererDef* entries, unsigned int count,
+                                             const VPXRenderContext2D& ctx)
+{
+  const AncillaryRendererDef* pup = nullptr;
+  for (unsigned int i = 0; i < count; ++i)
+  {
+    if (entries[i].Render != nullptr && entries[i].id != nullptr && std::strcmp(entries[i].id, "PUP") == 0)
+    {
+      pup = &entries[i];
+      break;
+    }
+  }
+  int w = 0;
+  int h = 0;
+  SDL_Rect rect{};
+  if (pup == nullptr || !SDL_GetCurrentRenderOutputSize(backglassRenderer_, &w, &h) || w <= 0 || h <= 0 ||
+      !b2sSceneRect_(w, h, &rect) || rect.w <= 0 || rect.h <= 0)
+  {
+    return;
+  }
+  // PUP draws into a backglass of the board's size; the viewport puts it
+  // where the board is.
+  VPXRenderContext2D scene = ctx;
+  scene.srcWidth = scene.outWidth = static_cast<float>(rect.w);
+  scene.srcHeight = scene.outHeight = static_cast<float>(rect.h);
+  SDL_SetRenderViewport(backglassRenderer_, &rect);
+  pup->Render(&scene, pup->context);
+  SDL_SetRenderViewport(backglassRenderer_, nullptr);
 }
 
 void MediaPluginHost::Impl::OnGetVpxApi(unsigned int, void*, void* msgData)
@@ -2063,6 +2103,7 @@ void MediaPluginHost::QueueEvent(char source, int id, int value)
 }
 
 void MediaPluginHost::SetOverlayDraw(OverlayDraw draw) { impl_->SetOverlayDraw(std::move(draw)); }
+void MediaPluginHost::SetB2SSceneRect(SceneRect rect) { impl_->SetB2SSceneRect(std::move(rect)); }
 
 void MediaPluginHost::SetSceneHidden(bool hidden) { impl_->SetSceneHidden(hidden); }
 

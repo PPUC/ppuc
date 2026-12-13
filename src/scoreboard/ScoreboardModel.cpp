@@ -787,4 +787,19 @@ std::string PupCustomPos(const Layout& layout, int pupScreen, int screenW, int s
   return text;
 }
 
+bool BackglassBoardRect(const Layout& layout, int w, int h, PixelRect* out)
+{
+  if (!layout.hasBackglassPlace || w <= 0 || h <= 0 || layout.width <= 0 || layout.height <= 0) return false;
+  const double px = w * layout.backglassX / 100.0;
+  const double py = h * layout.backglassY / 100.0;
+  const double pw = w * layout.backglassW / 100.0;
+  const double ph = h * layout.backglassH / 100.0;
+  const double fit = std::min(pw / layout.width, ph / layout.height);
+  out->w = std::max(1, static_cast<int>(std::lround(layout.width * fit)));
+  out->h = std::max(1, static_cast<int>(std::lround(layout.height * fit)));
+  out->x = static_cast<int>(std::lround(px + (pw - out->w) / 2.0));
+  out->y = static_cast<int>(std::lround(py + (ph - out->h) / 2.0));
+  return true;
+}
+
 }  // namespace scoreboard

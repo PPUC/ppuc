@@ -686,6 +686,35 @@ which show the level in VPX's corner; the scoreboard shows only **VOLUME** with
 **+** or **-**, since the level is VPX's to know. The beeps come out at their
 own level, whatever VPX's volume.
 
+**The screens.** VPX has three windows besides the playfield, and a PPUC game
+uses them like this:
+
+| game has | Backglass window | ScoreView window |
+|---|---|---|
+| a scoreboard, no B2S | the scoreboard, with the PUP scene | the DMD |
+| a scoreboard and a B2S | the B2S | the scoreboard, with the PUP scene |
+| a B2S whose game puts the scoreboard on it (`backglass:`) | the B2S, with the scoreboard on it | the DMD |
+| a B2S, no scoreboard | the B2S | the DMD |
+
+That is the classic three-screen cabinet: playfield, backglass, scoreboard.
+On a desktop, turn on both windows in VPX's display settings (embedded in the
+playfield window, or windows of their own), or put the scoreboard on the
+backglass with the plugin's setting **Scoreboard Place**:
+
+- **Automatic** (the default): as in the table above.
+- **Scoreboard screen (ScoreView):** the scoreboard on ScoreView, also without
+  a B2S.
+- **On the backglass:** the scoreboard over the B2S, in the place the game's
+  layout names, or else half the backglass's size at the bottom.
+
+A B2S needs VPX's B2S plugin switched on, as PUP and AltSound are. Its lights
+follow the game's lamps, solenoids and GI strings, with the numbers the table
+uses. Its score displays show the game's scores and credits. PPUC draws the B2S
+and the PUP videos itself. So a cabinet sets one thing: in VPX's display
+settings, give **PPUC Scoreboard** the highest priority on both windows,
+Backglass and ScoreView (`Priority.PPUC_Scoreboard` in `[Backglass]` and
+`[ScoreView]`, above `Priority.PUP` and `Priority.B2S`).
+
 The tools need the scoreboard: a game without one keeps ENTER for itself. A
 table that is not WPC names its coin door in the `.ppuc.yaml` beside it, as
 `coinDoorButtons: escape, down, up, enter` and `coinDoorClosedSwitch:`, the
@@ -949,6 +978,21 @@ redrawn while nothing changes, and no video is spent on a score.
 The **PPUC logo** is always on it, burnt into one corner. The layout chooses
 the corner and the size; it cannot leave it out.
 
+**With a B2S backglass.** A game can bring a B2S (`<rom>.directb2s` in its
+table folder) as well. On the machine there is one backbox screen, so the two
+share it only when the layout gives the scoreboard a place on the backglass
+(`backglass:` below):
+
+- **With a place:** the B2S fills the screen. The scoreboard sits in its
+  place, as large as fits, with the PUP scene in its window. The place can be
+  the window the backglass art leaves for it, or a smaller board over the art.
+- **Without a place:** the scoreboard keeps the screen and the B2S is not
+  started. The log says so at start:
+  `the B2S backglass is not shown: the scoreboard has the backbox screen`.
+
+In Visual Pinball X a cabinet usually has a third screen for the scoreboard
+(see "In Visual Pinball X" in section 5).
+
 #### scoreboard.yaml
 
 ```yaml
@@ -996,6 +1040,11 @@ scoreboard:
   `ppuc.scoreboardSet`. `{player.rank:ranks}` turns a number into a name from
   a list. A name that means nothing shows as nothing.
 - **when** is `always`, `game` or `attract`.
+- **backglass** is where the scoreboard goes on the game's B2S backglass:
+  `backglass: [x, y, width, height]`, in percent of the B2S picture, such as
+  `backglass: [12.5, 40, 75, 55]`. The board keeps its shape and is drawn as
+  large as fits there, in the middle. Without it, a B2S and the scoreboard
+  never share a screen.
 - **unless** names a value the rules set (`unless: tip`): the field is hidden
   while that value is not empty. A line of the rules can take the place of the
   scores this way, and the scores come back when the rules clear it.

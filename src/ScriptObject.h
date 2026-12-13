@@ -54,6 +54,14 @@ class ScriptObject final
   // Idempotent, and safe on an empty object.
   void Release();
 
+  // Drops the instance without calling into it: for when the plugin that
+  // made it may already be gone (its code with it). The instance leaks.
+  void Abandon()
+  {
+    m_classDef = nullptr;
+    m_instance = nullptr;
+  }
+
   bool IsValid() const { return m_instance != nullptr; }
 
   // Calls a member by name and signature. Returns false when the object is

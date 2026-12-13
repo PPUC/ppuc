@@ -14,6 +14,7 @@
 #include <vector>
 
 #include "ScriptObject.h"
+#include "pinmame/PinMAMEPlugin.h"
 #include "plugins/ControllerPlugin.h"
 #include "plugins/ScriptablePlugin.h"
 #include "plugins/VPXPlugin.h"
@@ -154,6 +155,34 @@ int main(int argc, char** argv)
     const DisplayFrame frame = displays[0].GetRenderFrame(displays[0].callContext);
     Check(frame.frame != nullptr && frame.frameId > 0, "the game has drawn a frame");
   }
+
+  // Lamps, solenoids and GI as CTLPI state sources, which a B2S backglass
+  // binds its lights to.
+  const unsigned int getStatesId = bus.Api().GetMsgID(CTLPI_NAMESPACE, CTLPI_STATE_GET_SRC_MSG);
+  StateSrcId states[8]{};
+  GetStateSrcMsg stateMsg{8, 0, states};
+  bus.Api().BroadcastMsg(bus.HostEndpointId(), getStatesId, &stateMsg);
+  bus.Api().ReleaseMsgID(getStatesId);
+  Check(stateMsg.count == 3, "the plugin publishes lamps, solenoids and GI as state sources");
+  bool sawSolenoids = false;
+  for (unsigned int i = 0; i < stateMsg.count && i < 8; ++i)
+  {
+    if (states[i].id.resId != PMPI_GROUP_SOLENOID)
+    {
+      continue;
+    }
+    for (unsigned int n = 0; n < states[i].nStates; ++n)
+    {
+      const StateDef& def = states[i].stateDefs[n];
+      if (def.mappingId == 31 && def.dataFormat == CTLPI_STATE_FORMAT_FLOAT && def.GetState != nullptr)
+      {
+        float value = 0.f;
+        def.GetState(def.callContext, &value);
+        sawSolenoids = value == 1.f;
+      }
+    }
+  }
+  Check(sawSolenoids, "the game-on solenoid 31 reads 1 through its state source");
 
   Check(controller.Call("Stop", {}), "Stop stops the game");
   Check(controller.Call("Running", {}, nullptr, &ret) && !ret.vBool, "Running is false after Stop");
