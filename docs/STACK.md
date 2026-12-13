@@ -368,7 +368,7 @@ them:
   affected repository is accepted and reported; on `main` or a tag the check
   runs with `--branch ''` and demands merged commits.
 - `check-gamecore-drift.py` — ppuc's `emGame`/`tilt`/`ballSave` parser against
-  config-tool's exporter.
+  config-tool-qt's fields (the Drupal config-tool's exporter until 2026-12).
 
 `libppuc/tools/check-schema-drift.py` still owns the hardware schema, but is run
 from ppuc CI against libppuc at the pinned revision. libppuc's own CI is

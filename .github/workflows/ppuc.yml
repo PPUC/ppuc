@@ -92,7 +92,7 @@ jobs:
         # both checks is to notice when one of these moves.
         run: |
           git clone --depth 1 https://github.com/mkalkbrenner/ppuc_games.git ppuc_games
-          git clone --depth 1 https://github.com/PPUC/config-tool.git config-tool
+          git clone --depth 1 https://github.com/PPUC/PPUC-Config-Tool.git config-tool-qt
 
       # The hardware schema: libppuc's validator against what config-tool
       # actually produces. Strict, because both sides are pinned or published.
@@ -109,7 +109,7 @@ jobs:
           fi
           python3 libppuc/tools/check-schema-drift.py "${EXPORT}"
 
-      # The GameCore schema: ppuc's parser against config-tool's exporter.
+      # The GameCore schema: ppuc's parser against config-tool-qt's fields.
       # Deliberately NOT strict. config-tool's main branch moves independently,
       # so a pull request here that adds a parser key is legitimately ahead of
       # the exporter until that side merges. A job that went red for it would be
@@ -117,9 +117,10 @@ jobs:
       - name: GameCore schema drift (report only)
         run: |
           python3 ppuc/tools/check-gamecore-drift.py \
-            --ppuc ppuc --config-tool config-tool | tee drift.txt
+            --ppuc ppuc --config-tool config-tool-qt | tee drift.txt
           if grep -q DRIFT drift.txt; then
-            echo "::warning::GameCore schema drift between ppuc and config-tool; see the log"
+            grep DRIFT drift.txt | sed 's/^ */::warning title=GameCore schema drift::/'
+            echo "::warning::GameCore schema drift between ppuc and config-tool-qt; see the log"
           fi
 
   build:

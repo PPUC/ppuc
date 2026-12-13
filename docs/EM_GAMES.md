@@ -547,17 +547,18 @@ Blockly gains two toolbox categories, *Game (ROM-less)* and *Display*, for the
 
 ### Keeping the two sides in step
 
-The schema lives in two repositories that cannot see each other: the exporter in
-`config-tool` writes it, and `ppuc-pinmame` reads it. A key added to one and not
+The schema lives in two repositories that cannot see each other: config-tool-qt
+writes it (its `gameYaml.emGame…`, `gameYaml.tilt…` and `gameYaml.ballSave…`
+fields), and `ppuc-pinmame` reads it. A key added to one and not
 the other fails silently. `ppuc/tools/check-gamecore-drift.py` compares the two:
 
 ```
-python3 tools/check-gamecore-drift.py --config-tool ../config-tool --strict
+python3 tools/check-gamecore-drift.py --config-tool ../config-tool-qt --strict
 ```
 
 It lives in `ppuc` rather than in `libppuc` because libppuc sits *below* ppuc in
 the stack and knows nothing about either side of this schema — the parser is
-ppuc's own source, and the exporter belongs to config-tool.
+ppuc's own source, and the exporter belongs to config-tool-qt.
 
 ppuc CI runs it **report-only**, and deliberately so. config-tool's main branch
 moves independently, so a pull request here that adds a parser key is

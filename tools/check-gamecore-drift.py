@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
-"""Checks that config-tool and ppuc-pinmame agree on the GameCore schema.
+"""Checks that config-tool-qt and ppuc-pinmame agree on the GameCore schema.
 
 The `emGame:`, `tilt:` and `ballSave:` blocks are described in two places that
 cannot see each other:
 
-  * the exporter, config-tool/.../GamesController.php, which writes them
+  * the exporter, config-tool-qt's fields (core/model/Schema.cpp and the rest of
+    core/), which write them into a variant's game.yaml as gameYaml.<block>.<key>
   * the parser, ppuc/src/game/GameConfigYaml.cpp, which reads them
 
 A key added to one and not the other fails silently: the exporter writes
@@ -18,13 +19,14 @@ is ppuc's own source, and the exporter belongs to config-tool. A libppuc CI job
 that cloned both to compare them would invert the dependency and, worse, would
 be red for the whole of any coordinated change.
 
-Run it from a directory holding the ppuc checkout, with config-tool beside it:
+Run it from a directory holding the ppuc checkout, with config-tool-qt beside
+it:
 
     python3 ppuc/tools/check-gamecore-drift.py [--strict]
 
-or from inside a ppuc checkout, pointing at config-tool:
+or from inside a ppuc checkout, pointing at config-tool-qt:
 
-    python3 tools/check-gamecore-drift.py --config-tool ../config-tool
+    python3 tools/check-gamecore-drift.py --config-tool ../config-tool-qt
 
 Without --strict it reports and exits 0. That is the right default for CI here,
 because the exporter lives in another repository whose main branch moves
@@ -75,20 +77,20 @@ KNOWN_UNEXPORTED = {
 }
 
 CPP_RELATIVE = "src/game/GameConfigYaml.cpp"
-PHP_RELATIVE = "web/modules/custom/ppuc_games/src/Controller/GamesController.php"
+EXPORTER_RELATIVE = "core"
 
-# Each block: the C++ function and local it is read from, and the PHP function
-# that writes it.
+# Each block: the C++ function and local it is read from, and the field prefix
+# config-tool-qt writes it under.
 #
 # The C++ function matters: `tilt` is a local in BOTH ParseGameConfig (the
 # GameCore-only emGame.tilt sub-block) and ParsePlayfieldAssist (the shared
 # top-level tilt block). Comparing them against each other would report
 # drift that does not exist and hide drift that does.
 BLOCKS = {
-    "emGame": ("ParseGameConfig", "em", "buildEmGameYaml"),
-    "emGame.tilt": ("ParseGameConfig", "tilt", "buildEmGameYaml:tilt"),
-    "tilt": ("ParsePlayfieldAssist", "tilt", "buildTiltYaml"),
-    "ballSave": ("ParsePlayfieldAssist", "save", "buildBallSaveYaml"),
+    "emGame": ("ParseGameConfig", "em", "gameYaml.emGame"),
+    "emGame.tilt": ("ParseGameConfig", "tilt", "gameYaml.emGame.tilt"),
+    "tilt": ("ParsePlayfieldAssist", "tilt", "gameYaml.tilt"),
+    "ballSave": ("ParsePlayfieldAssist", "save", "gameYaml.ballSave"),
 }
 
 # Sub-blocks the exporter builds inline. Their keys are read from a different
@@ -130,41 +132,23 @@ def parser_keys(source: str, function: str, local: str) -> set[str]:
     return keys
 
 
-def php_function_body(source: str, name: str) -> str:
-    start = source.index(f"protected function {name}(")
-    i = source.index("{", start)
-    depth, j = 0, i
-    while True:
-        if source[j] == "{":
-            depth += 1
-        elif source[j] == "}":
-            depth -= 1
-            if depth == 0:
-                return source[i : j + 1]
-        j += 1
+def exporter_sources(root: str) -> str:
+    """config-tool-qt's core sources, where its fields are named."""
+    texts = []
+    for folder, _dirs, files in os.walk(os.path.join(root, EXPORTER_RELATIVE)):
+        for name in sorted(files):
+            if name.endswith((".cpp", ".h")):
+                with open(os.path.join(folder, name), encoding="utf-8") as f:
+                    texts.append(f.read())
+    return "\n".join(texts)
 
 
-def exporter_keys(source: str, spec: str) -> set[str]:
-    """Keys the exporter writes, in either array style.
-
-    Both `'key' => value` inside an array literal and `$block['key'] = value`
-    assignment are used in the exporter, and missing the second form would make
-    this check silently pass for whole blocks.
-    """
-    # "function:local" narrows to a sub-array built inside that function, for a
-    # nested block such as emGame.tilt.
-    function, _, local = spec.partition(":")
-    body = php_function_body(source, function)
-    if local:
-        start = body.index(f"${local} = [")
-        end = body.index("];", start)
-        sub = body[start:end]
-        keys = set(re.findall(r"'([a-zA-Z][A-Za-z0-9_]*)'\s*=>", sub))
-        keys.update(re.findall(rf"\${local}\['([a-zA-Z][A-Za-z0-9_]*)'\]\s*=", body))
-        return keys
-    keys = set(re.findall(r"'([a-zA-Z][A-Za-z0-9_]*)'\s*=>", body))
-    keys.update(re.findall(r"\$[A-Za-z_][A-Za-z0-9_]*\['([a-zA-Z][A-Za-z0-9_]*)'\]\s*=", body))
-    return keys
+def exporter_keys(source: str, prefix: str) -> set[str]:
+    """The keys config-tool-qt writes directly under a block: for gameYaml.emGame,
+    gameYaml.emGame.ballsPerGame gives ballsPerGame and gameYaml.emGame.trough.switches
+    gives trough (a sub-block, which NESTED leaves out of the comparison)."""
+    pattern = rf'"{re.escape(prefix)}\.([A-Za-z][A-Za-z0-9_]*)'
+    return set(re.findall(pattern, source))
 
 
 def main() -> int:
@@ -174,32 +158,32 @@ def main() -> int:
     parser.add_argument("--ppuc", default=None,
                         help="the ppuc checkout (default: the one this script lives in)")
     parser.add_argument("--config-tool", default=None, dest="config_tool",
-                        help="the config-tool checkout (default: beside the ppuc checkout)")
+                        help="the config-tool-qt checkout (default: beside the ppuc checkout)")
     args = parser.parse_args()
 
     # This script ships inside ppuc, so the parser is found without being told.
     ppuc_root = args.ppuc or os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    config_tool_root = args.config_tool or os.path.join(os.path.dirname(ppuc_root), "config-tool")
+    config_tool_root = args.config_tool or os.path.join(os.path.dirname(ppuc_root), "config-tool-qt")
 
     cpp_path = os.path.join(ppuc_root, CPP_RELATIVE)
-    php_path = os.path.join(config_tool_root, PHP_RELATIVE)
+    exporter_path = os.path.join(config_tool_root, EXPORTER_RELATIVE)
 
     if not os.path.exists(cpp_path):
         print(f"not found: {cpp_path}", file=sys.stderr)
         print("pass --ppuc to point at a ppuc checkout", file=sys.stderr)
         return 2
-    if not os.path.exists(php_path):
-        print(f"not found: {php_path}", file=sys.stderr)
-        print("pass --config-tool to point at a config-tool checkout", file=sys.stderr)
+    if not os.path.isdir(exporter_path):
+        print(f"not found: {exporter_path}", file=sys.stderr)
+        print("pass --config-tool to point at a config-tool-qt checkout", file=sys.stderr)
         return 2
 
     cpp = open(cpp_path).read()
-    php = open(php_path).read()
+    exporter = exporter_sources(config_tool_root)
 
     problems = 0
-    for block, (cpp_function, local, php_spec) in BLOCKS.items():
+    for block, (cpp_function, local, prefix) in BLOCKS.items():
         read = parser_keys(cpp, cpp_function, local)
-        written = exporter_keys(php, php_spec)
+        written = exporter_keys(exporter, prefix)
 
         # Written but never read: an operator sets it and nothing happens.
         orphans = sorted(k for k in written - read if k not in NESTED)
@@ -223,7 +207,7 @@ def main() -> int:
         print("Add the key to the other side, or record it in KNOWN_UNEXPORTED with a reason.")
         return 1 if args.strict else 0
 
-    print("config-tool and ppuc-pinmame agree on the GameCore schema.")
+    print("config-tool-qt and ppuc-pinmame agree on the GameCore schema.")
     return 0
 
 

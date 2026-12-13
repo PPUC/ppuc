@@ -113,7 +113,10 @@ set(PPUC_STAGED_INCLUDE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/third-party/include")
 set(PPUC_STAGED_BUILD_LIB_DIR "${CMAKE_CURRENT_SOURCE_DIR}/third-party/build-libs/${PLATFORM}-${ARCH}")
 set(PPUC_STAGED_RUNTIME_LIB_DIR "${CMAKE_CURRENT_SOURCE_DIR}/third-party/runtime-libs/${PLATFORM}-${ARCH}")
 
-if(PPUC_USE_KMSDMD)
+if(PPUC_ONLY_VPX_PLUGIN)
+   # The plugin draws with VPX's SDL; libsdldmd and libkmsdmd are the
+   # executables'.
+elseif(PPUC_USE_KMSDMD)
    find_path(PPUC_KMSDMD_INCLUDE_DIR
       NAMES KMSDMD/KMSDMD.h
       PATHS "${PPUC_STAGED_INCLUDE_DIR}"
