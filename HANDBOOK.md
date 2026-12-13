@@ -698,8 +698,16 @@ uses them like this:
 
 That is the classic three-screen cabinet: playfield, backglass, scoreboard.
 On a desktop, turn on both windows in VPX's display settings (embedded in the
-playfield window, or windows of their own), or put the scoreboard on the
-backglass with the plugin's setting **Scoreboard Place**:
+playfield window, or windows of their own).
+
+**Give ScoreView the scoreboard's shape.** VPX makes the ScoreView window a
+DMD's shape, 4:1 (768 x 192). The 16:9 scoreboard is drawn as large as fits,
+so there it is a small box with black at its sides. Make the window 16:9, at
+least as large as the Backglass window: 800 x 450 embedded, or the whole
+screen on a cabinet (`ScoreViewWidth` and `ScoreViewHeight` in `[ScoreView]`).
+
+Or put the scoreboard on the backglass with the plugin's setting
+**Scoreboard Place**:
 
 - **Automatic** (the default): as in the table above.
 - **Scoreboard screen (ScoreView):** the scoreboard on ScoreView, also without
