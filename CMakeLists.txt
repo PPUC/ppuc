@@ -1148,6 +1148,14 @@ if(PPUC_BUILD_TESTS)
       add_dependencies(ppuc_vpx_plugin_smoke PpucVpxPlugin)
       add_test(NAME ppuc_vpx_plugin_smoke
          COMMAND ppuc_vpx_plugin_smoke "${CMAKE_BINARY_DIR}/plugins")
+      if(PLATFORM STREQUAL "linux")
+         # dlopen resolves the plugin's own dependencies (VPX's SDL) only
+         # through the plugin's RUNPATH, $ORIGIN and $ORIGIN/../.. as in VPX's
+         # folder, never through this executable's. In the build tree SDL is in
+         # the staged runtime libraries.
+         set_tests_properties(ppuc_vpx_plugin_smoke PROPERTIES
+            ENVIRONMENT "LD_LIBRARY_PATH=${CMAKE_CURRENT_SOURCE_DIR}/third-party/runtime-libs/${PLATFORM}-${ARCH}")
+      endif()
    endif()
    set(PPUC_FAKECTL_DIR "${CMAKE_BINARY_DIR}/plugins/fakectl")
    add_custom_command(TARGET FakeCtlPlugin POST_BUILD

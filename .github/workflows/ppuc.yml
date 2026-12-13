@@ -275,7 +275,13 @@ jobs:
             -DPPUC_BUILD_BACKBOX=OFF \
             -B build-tests
           cmake --build build-tests --target ppuc_test_binaries -- -j${NUM_PROCS}
-          ctest --test-dir build-tests --output-on-failure
+          # The log needs a sign-in; what failed goes into annotations too.
+          set -o pipefail
+          if ! ctest --test-dir build-tests --output-on-failure 2>&1 | tee ctest.log; then
+            grep -E "ERROR: |FATAL ERROR|TEST CASE:|FAIL|failed: |not found|cannot open shared" ctest.log | head -30 \
+              | sed -e 's/%/%25/g' -e 's/^/::error title=Unit tests (${{ matrix.platform }}-${{ matrix.arch }})::/'
+            exit 1
+          fi
       - if: (matrix.platform == 'linux' && matrix.arch == 'x64')
         name: Rebuild must be a no-op
         run: |
