@@ -5,8 +5,15 @@ Status: **phase 2 done, the scoreboard shown in VPX; AltSound and PUP wired; Tri
 **Releases.** `build.sh` stages the plugin into `ppuc/vpx-plugins/ppuc/`
 (`ppuc_stage_vpx_plugin`): the plugin, `plugin.cfg`, yaml-cpp beside it, the
 game kit in `lua/kit` and the license texts. A tagged CI run also releases it
-as `ppuc-vpx-plugin-<tag>-<platform>-<arch>.zip`, which unzips to `ppuc/` for
-VPX's `plugins` folder. `plugin.cfg`'s version is ppuc's
+as `ppuc-vpx-plugin-<tag>-<platform>-<arch>.zip`, which unzips to `ppuc/` and
+the installer for its platform (`src/vpxplugin/install/`: `install.command`,
+`install.sh`, or `install.bat` with `install.ps1`). The installer, like
+config-tool-qt's `Run -> Install PPUC Plugin Into Visual Pinball X...`, copies
+`ppuc/` into `plugins/` of VPX's settings folder, never into VPX's signed app,
+switches PPUC, PUP and AltSound on in its `VPinballX.ini`, and on macOS takes
+the quarantine off. Checked 2026-12-13 with VPX 10.9.0's nightly
+`VPinballX_BGFX.app`: the plugin loads from
+`~/Library/Application Support/VPinballX/10.9/plugins/ppuc`. `plugin.cfg`'s version is ppuc's
 (`src/ppuc_version.h`). SDL3, SDL3_image and SDL3_ttf are VPX's, so the plugin
 needs a VPX at least as new as the `VPINBALL_SHA` ppuc builds against. On
 Windows the plugin is a MinGW build that has not been loaded in the MSVC-built

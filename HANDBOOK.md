@@ -632,17 +632,33 @@ ppuc-scoreboard-preview <game folder> door.png --set language=de --notice door
 
 PPUC's plugin comes with every ppuc release: in the package as
 `vpx-plugins/ppuc/`, and on its own as `ppuc-vpx-plugin-<version>-<platform>.zip`.
-Put its `ppuc` folder into VPX's `plugins` folder (beside VPX's own plugins, or
-in the `plugins` folder of the settings folder VPX is started with, its
-`-PrefPath`), and switch it on in `VPinballX.ini`:
+
+**Installing it.** Start Visual Pinball X once and quit it, so it has its
+settings folder. Then either:
+
+- run the installer beside the `ppuc` folder: `install.command` on macOS
+  (double-click it; the first time, right-click it and choose Open),
+  `install.bat` on Windows, `sh install.sh` on Linux; or
+- in the PPUC Config Tool, `Run -> Install PPUC Plugin Into Visual Pinball X...`
+  and choose the zip.
+
+Both copy the plugin into `plugins/ppuc` of VPX's settings folder
+(`~/Library/Application Support/VPinballX/10.9` on macOS,
+`%APPDATA%\VPinballX\10.9` on Windows, `~/.local/share/VPinballX/10.9` on
+Linux) and switch it on in that folder's `VPinballX.ini`, with VPX's own PUP and
+AltSound plugins, which PPUC games use. The previous `VPinballX.ini` is kept as
+`VPinballX.ini.bak`. VPX's own app is left alone: on macOS it is signed, and a
+plugin put into it would break that.
+
+For a VPX started with another settings folder (`-PrefPath`), give that folder
+to the installer (`sh install.sh <folder>`, `install.bat <folder>`), or set it as
+the VPX settings folder in the Config Tool. By hand, it is the same: the `ppuc`
+folder into that folder's `plugins`, and in its `VPinballX.ini`:
 
 ```
 [Plugin.PPUC]
 Enable = 1
 ```
-
-PUP and AltSound are VPX's own plugins; switch them on as well for a game that
-uses them.
 
 A game played in VPX through PPUC's plugin (`plugin-ppuc`) has the same tools,
 drawn over its scoreboard, with the same coin door. On a WPC table the coin door

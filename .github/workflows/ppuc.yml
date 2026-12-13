@@ -422,13 +422,20 @@ jobs:
             fi
             zip -r "release/${artifact}.zip" "${artifact}"
           done
-          # The VPX plugin: unzips to ppuc/, to put into VPX's plugins folder.
+          # The VPX plugin: unzips to ppuc/ and the installer for its platform,
+          # which puts ppuc/ into VPX's settings folder.
           for artifact in ppuc-vpx-plugin-${{ needs.version.outputs.tag }}-*; do
             if [ ! -f "${artifact}/ppuc/plugin.cfg" ]; then
               echo "::error::${artifact} has no ppuc/plugin.cfg"
               exit 1
             fi
-            (cd "${artifact}" && zip -r "../release/${artifact}.zip" ppuc)
+            if ! ls "${artifact}"/install.* >/dev/null 2>&1; then
+              echo "::error::${artifact} has no installer"
+              exit 1
+            fi
+            # Artifacts lose the executable bit.
+            chmod +x "${artifact}"/install.command "${artifact}"/install.sh 2>/dev/null || true
+            (cd "${artifact}" && zip -r "../release/${artifact}.zip" .)
           done
           # Loose as well, for flashing over USB without unpacking a platform
           # build.

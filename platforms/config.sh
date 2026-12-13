@@ -1141,6 +1141,22 @@ ppuc_stage_vpx_plugin() {
    mkdir -p "${PPUC_SOURCE_ROOT}/ppuc/vpx-plugins"
    cp -RP "${source_dir}" "${target_dir}"
    cp "${PPUC_SOURCE_ROOT}/LICENSE" "${PPUC_SOURCE_ROOT}/THIRD-PARTY-NOTICES.md" "${target_dir}/"
+   # Beside the ppuc folder, the installer for this platform: it copies the
+   # folder into VPX's settings folder and switches the plugin on.
+   local install_dir="${PPUC_SOURCE_ROOT}/src/vpxplugin/install"
+   case "$(uname -s)" in
+      Darwin)
+         cp "${install_dir}/install.sh" "${PPUC_SOURCE_ROOT}/ppuc/vpx-plugins/install.command"
+         chmod +x "${PPUC_SOURCE_ROOT}/ppuc/vpx-plugins/install.command"
+         ;;
+      MINGW*|MSYS*|CYGWIN*)
+         cp "${install_dir}/install.bat" "${install_dir}/install.ps1" "${PPUC_SOURCE_ROOT}/ppuc/vpx-plugins/"
+         ;;
+      *)
+         cp "${install_dir}/install.sh" "${PPUC_SOURCE_ROOT}/ppuc/vpx-plugins/install.sh"
+         chmod +x "${PPUC_SOURCE_ROOT}/ppuc/vpx-plugins/install.sh"
+         ;;
+   esac
 }
 
 ppuc_stage_license_notices() {
