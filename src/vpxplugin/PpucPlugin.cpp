@@ -12,6 +12,7 @@
 #include <array>
 #include <atomic>
 #include <climits>
+#include <cstdarg>  // va_start in ScriptablePlugin.h's PSC_ERROR_IMPLEMENT
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
