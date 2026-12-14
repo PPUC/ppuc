@@ -2755,6 +2755,9 @@ static int MeasureWrappedTextHeight(const char* text, TTF_Font* font, int maxWid
 
 #else
 static void EnsureFirmwareFont() {}
+// SDL_ttf's own measure, for the panels that size themselves to their text:
+// without SDL_ttf there is no text, so nothing to measure.
+static bool TTF_GetStringSize(TTF_Font*, const char*, size_t, int*, int*) { return false; }
 static void DrawFirmwareTextWrapped(const char*, TTF_Font*, int, int, int, SDL_Color) {}
 static int MeasureWrappedTextHeight(const char*, TTF_Font*, int) { return 0; }
 static void MeasureWrappedText(const char*, TTF_Font*, int, int* w, int* h)
@@ -11899,7 +11902,11 @@ int main(int argc, char** argv)
   {
     printf("PPUC: powering off\n");
     fflush(stdout);
+#if !defined(_WIN32) && !defined(_WIN64)
+    // The machine's filesystems flushed before the power goes; Windows has no
+    // sync() and is not a machine image.
     sync();
+#endif
     if (std::system("poweroff") != 0)
     {
       // Busybox on the image provides poweroff; a desktop may not, and a
