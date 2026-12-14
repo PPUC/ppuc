@@ -12,12 +12,15 @@
 #   2. VPX at VPINBALL_SHA is unpacked into external/wasm-wasm64/vpinball, a
 #      tree of its own: VPX's web dependencies stage into its third-party/,
 #      which must not mix with the tree the other builds use.
-#   3. vpinball-ppuc.patch registers PPUC beside VPX's own plugins.
+#   3. vpinball-ppuc.patch adds VPX_EXTRA_STATIC_PLUGINS, a configure-time
+#      list of plugins from outside VPX's tree, until VPX has it.
+#      (Proposed upstream; once merged and pinned, the patch goes.)
 #   4. VPX's platforms/wasm-wasm64/external.sh builds its web dependencies
 #      (SDL, FFmpeg, PinMAME, ...); the first run takes long, later runs are
 #      cached by VPX's own revision checks.
-#   5. VPX is configured with vpinball-ppuc.cmake, which links plugin-ppuc.a
-#      and libyaml-cpp.a and preloads the Lua game kit, and built.
+#   5. VPX is configured with vpinball-ppuc.cmake, an initial cache script
+#      that lists PPUC, plugin-ppuc.a, libyaml-cpp.a and the Lua game kit's
+#      preload in those variables, and built.
 #
 # The result is VPX's web folder in external/wasm-wasm64/vpinball/build/
 # wasm-wasm64 (vpinball.html, .js, .wasm, .data and the rest), served by any
@@ -61,6 +64,9 @@ echo "  emcc: $(emcc -dumpversion)"
 if [ ! -f "${PLUGIN_DIR}/plugin-ppuc.a" ] || [ "${PPUC_REBUILD_PLUGIN:-0}" = "1" ]; then
    BUILD_TYPE="${BUILD_TYPE}" platforms/vpx-plugin.sh wasm wasm64
 fi
+# The plugin folder carries them for VPX builds of others; a plugin built
+# before they changed would carry old ones.
+cp platforms/wasm/wasm64/vpinball-ppuc.cmake platforms/wasm/wasm64/vpinball-ppuc.patch "${PLUGIN_DIR}/"
 
 # VPX's sources, patched. The key includes the patch, so a changed patch
 # unpacks a fresh tree.
@@ -103,8 +109,7 @@ fi
       -DPLATFORM=wasm \
       -DARCH=wasm64 \
       -DCMAKE_BUILD_TYPE="${BUILD_TYPE}" \
-      -DCMAKE_PROJECT_vpinball_INCLUDE="${PLUGIN_DIR}/vpinball-ppuc.cmake" \
-      -DPPUC_WASM_PLUGIN_DIR="${PLUGIN_DIR}" \
+      -C "${PLUGIN_DIR}/vpinball-ppuc.cmake" \
       -B build/wasm-wasm64
    cmake --build build/wasm-wasm64 -- -j"${NUM_PROCS}"
 )

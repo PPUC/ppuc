@@ -1006,7 +1006,8 @@ if(PPUC_BUILD_VPX_PLUGIN)
       src/scoreboard/ScoreboardYaml.cpp
    )
    # VPX's web build loads no libraries at run time: there every plugin is a
-   # static library linked into VPX (platforms/wasm/wasm64/vpinball-ppuc.cmake).
+   # static library linked into VPX (VPX_EXTRA_STATIC_PLUGINS, set by
+   # platforms/wasm/wasm64/vpinball-ppuc.cmake).
    set(PPUC_VPX_PLUGIN_LIBRARY_TYPE MODULE)
    if(PLATFORM STREQUAL "wasm")
       set(PPUC_VPX_PLUGIN_LIBRARY_TYPE STATIC)

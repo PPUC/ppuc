@@ -48,12 +48,18 @@ VPX built with it.
 `build/wasm-wasm64` and stages `ppuc/vpx-plugins/ppuc-wasm/`:
 `plugin-ppuc.a`, `libyaml-cpp.a` (built with `emcmake` at libppuc's
 `YAML_CPP_SHA`), the game kit in `lua/kit`, and what VPX's build needs to take
-them in. That is `vpinball-ppuc.cmake`, given to VPX's configure as
-`-DCMAKE_PROJECT_vpinball_INCLUDE`, which links both libraries into VPX's
-`vpinball` target and preloads the kit to `/plugins/ppuc/lua/kit` in VPX's
-virtual file system (`PPUC_LUA_KIT_DIR` on the web). It also needs
-`vpinball-ppuc.patch`, three lines that add `PPUC` to VPX's list under
-`VPX_STATIC_PLUGIN_PPUC`. SDL3, SDL3_image and SDL3_ttf are VPX's: the script
+them in. That is `vpinball-ppuc.cmake`, an initial cache script for VPX's
+configure (`-C`), which sets `VPX_EXTRA_STATIC_PLUGINS=PPUC`, the two
+libraries in `VPX_EXTRA_STATIC_PLUGIN_LIBS`, and in
+`VPX_EXTRA_STATIC_PLUGIN_LINK_OPTIONS` the preload of the kit to
+`/plugins/ppuc/lua/kit` in VPX's virtual file system (`PPUC_LUA_KIT_DIR` on
+the web). Those variables are a generic hook for static plugins from outside
+VPX's tree: VPX links the libraries and registers each id's
+`<Id>PluginLoad`/`<Id>PluginUnload` after its own plugins. VPX does not have
+them yet; `vpinball-ppuc.patch` adds them (`make/CMakeLists_app.txt` and
+`src/core/player.cpp`) and is proposed to vpinball as is. Once VPX has merged
+it and `VPINBALL_SHA` includes it, the patch and its step in
+`build-vpinball.sh` go. SDL3, SDL3_image and SDL3_ttf are VPX's: the script
 fetches only their headers at VPX's pins, into
 `third-party/build-libs/wasm-wasm64/include`. Everything the web build
 fetches goes there, searched before `third-party/include`, so it never
