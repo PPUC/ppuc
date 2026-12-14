@@ -58,6 +58,23 @@ remove it, delete the `ppuc` folder in the settings folder's `plugins`
 (`~/Library/Application Support/VPinballX/10.9/plugins` on macOS,
 `%APPDATA%\VPinballX\10.9\plugins` on Windows, `~/.local/share/VPinballX/10.9/plugins` on Linux).
 
+**In a browser.** Visual Pinball X also runs in a web browser, but its web version loads no
+plugins: PPUC plays there only in a VPX built with it. The release's `ppuc-vpx-web-<version>.zip`
+is that VPX.
+
+- Unzip it and serve the folder from your computer: in a terminal in that folder,
+  `python3 -m http.server 8000`, then open `http://localhost:8000/vpinball.html` in Chrome or
+  Edge. The page reloads itself once at the first start; that is VPX's service worker switching
+  on what it needs for threads. Opening `vpinball.html` as a file does not work.
+- Click **Open table folder** and pick the table's folder: the `.vpx` with its `ppuc` folder and
+  the rest the author publishes beside it.
+- The table's own `.ini` beside the `.vpx` switches PPUC on when the author put
+  `[Plugin.PPUC]` `Enable = 1` there. If not, add it (and `[Plugin.PUP]`, `[Plugin.AltSound]`,
+  `[Plugin.B2S]` as the table needs) with **Edit settings (VPinballX.ini)**, available after a
+  table has started once.
+- Chrome and Edge save high scores and settings back into the table folder; other browsers keep
+  them only until the page is closed.
+
 More for players is in the [handbook](HANDBOOK.md#in-visual-pinball-x), more about the plugin in
 [docs/VPX_PLUGIN.md](docs/VPX_PLUGIN.md).
 

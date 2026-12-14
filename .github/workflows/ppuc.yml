@@ -373,6 +373,103 @@ jobs:
           path: ppuc/vpx-plugins
           if-no-files-found: error
 
+  # VPX's web version (WebAssembly) with PPUC's plugin linked in. VPX's web
+  # build loads no plugins at run time, so the plugin reaches the browser only
+  # in a VPX built with it: platforms/wasm/wasm64/build-vpinball.sh builds the
+  # plugin, patches VPX at VPINBALL_SHA and builds VPX's web folder. Modelled on
+  # VPX's own job (build-wasm in its .github/workflows/vpinball.yml).
+  vpx-web:
+    name: Build VPX's web version with PPUC
+    runs-on: ubuntu-26.04
+    needs: [ version ]
+    steps:
+      - uses: actions/checkout@v6
+      - id: pins
+        name: Read the pins
+        run: |
+          source platforms/config.sh
+          echo "vpinball=${VPINBALL_SHA}" >> "$GITHUB_OUTPUT"
+          echo "emscripten=${EMSCRIPTEN_VERSION}" >> "$GITHUB_OUTPUT"
+          # VPX's own cache key: its config.sh and its web external.sh, here
+          # at the revision ppuc pins. A VPX bump that changes neither keeps
+          # the cache.
+          KEY=$( {
+            curl -sfL "https://raw.githubusercontent.com/PPUC/vpinball/${VPINBALL_SHA}/platforms/config.sh"
+            curl -sfL "https://raw.githubusercontent.com/PPUC/vpinball/${VPINBALL_SHA}/platforms/wasm-wasm64/external.sh"
+            echo "${EMSCRIPTEN_VERSION}"
+          } | sha256sum | cut -c1-12 )
+          echo "key=${KEY}" >> "$GITHUB_OUTPUT"
+      - name: Install Emscripten ${{ steps.pins.outputs.emscripten }}
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y bison libx11-dev libgl1-mesa-dev libglu1-mesa-dev
+          git clone --depth 1 https://github.com/emscripten-core/emsdk.git ${{ runner.temp }}/emsdk
+          ${{ runner.temp }}/emsdk/emsdk install ${{ steps.pins.outputs.emscripten }}
+          ${{ runner.temp }}/emsdk/emsdk activate ${{ steps.pins.outputs.emscripten }}
+      # VPX's web dependencies (SDL, FFmpeg, PinMAME, ...), what its
+      # platforms/wasm-wasm64/external.sh builds into the patched tree. Its
+      # third-party/ is not cached: external.sh stages it again every run.
+      - name: Restore VPX's web dependencies
+        id: cache
+        uses: actions/cache/restore@v5
+        with:
+          path: external/wasm-wasm64/vpinball/external
+          key: ppuc-vpx-web-external-${{ steps.pins.outputs.key }}
+          # A partial hit is still worth a lot: external.sh rebuilds only the
+          # dependencies whose cache.txt no longer matches.
+          restore-keys: |
+            ppuc-vpx-web-external-
+      - name: Patch SHA into ppuc_version.h
+        run: |
+          GIT_SHA=$(git rev-parse --short HEAD)
+          sed -i 's/^#define PPUC_EXECUTABLE_SHA .*/#define PPUC_EXECUTABLE_SHA "'$GIT_SHA'"/' src/ppuc_version.h
+      # The log needs a sign-in to read; its error lines go into annotations,
+      # which the run's page and the public API show without one.
+      - name: Build
+        run: |
+          source ${{ runner.temp }}/emsdk/emsdk_env.sh > /dev/null
+          set -o pipefail
+          if ! ./platforms/wasm/wasm64/build-vpinball.sh 2>&1 | tee vpx-web.log; then
+            grep -E "error:|Error [0-9]+|CMake Error|undefined symbol|FAILED|No such file|curl: |tar: " vpx-web.log \
+              | head -20 | sed -e 's/%/%25/g' -e 's/^/::error title=VPX web build::/'
+            tail -n 5 vpx-web.log | sed -e 's/%/%25/g' -e 's/^/::error title=VPX web build (end of log)::/'
+            exit 1
+          fi
+      # Saved only when the build succeeded: a cache saved half built would
+      # be an exact hit from then on and never saved again. Not from pull
+      # requests, whose caches other branches cannot use. Slimmed as VPX
+      # slims its own.
+      - if: github.event_name != 'pull_request' && steps.cache.outputs.cache-hit != 'true'
+        name: Clean VPX's web dependencies
+        run: |
+          cd external/wasm-wasm64/vpinball
+          find external -type d -name ".git" -exec rm -rf {} + 2>/dev/null || true
+          find external -name "*.tar.gz" -delete 2>/dev/null || true
+          find external \( -name "*.o" -o -name "*.obj" \) -delete 2>/dev/null || true
+      - if: github.event_name != 'pull_request' && steps.cache.outputs.cache-hit != 'true'
+        name: Save VPX's web dependencies
+        uses: actions/cache/save@v5
+        with:
+          path: external/wasm-wasm64/vpinball/external
+          key: ppuc-vpx-web-external-${{ steps.pins.outputs.key }}
+      # VPX's web folder, as VPX's own job stages it, and the licences.
+      - name: Stage the web folder
+        run: |
+          BUILD=external/wasm-wasm64/vpinball/build/wasm-wasm64
+          mkdir stage
+          cp ${BUILD}/vpinball.{html,js,wasm,data} ${BUILD}/{favicon,vpinball-logo}.png ${BUILD}/{sw,monaco-editor}.js \
+             ${BUILD}/{blankTable,strippedTable,exampleTable,lightSeqTable}.zip stage
+          cp -r ${BUILD}/monaco stage
+          cp LICENSE THIRD-PARTY-NOTICES.md stage
+          cp external/wasm-wasm64/vpinball/LICENSE stage/LICENSE-vpinball
+          ls -l stage
+      - name: Upload the web folder
+        uses: actions/upload-artifact@v7
+        with:
+          name: ppuc-vpx-web-${{ needs.version.outputs.tag }}
+          path: stage
+          if-no-files-found: error
+
   firmware:
     name: Build board firmware
     runs-on: ubuntu-24.04
@@ -460,7 +557,7 @@ jobs:
 
   post-build:
     runs-on: macos-latest
-    needs: [ version, build, vpx-plugin, firmware ]
+    needs: [ version, build, vpx-plugin, vpx-web, firmware ]
     name: Release ppuc
     permissions:
       contents: write
@@ -502,6 +599,13 @@ jobs:
             chmod +x "${artifact}"/install.command "${artifact}"/install.sh 2>/dev/null || true
             (cd "${artifact}" && zip -r "../release/${artifact}.zip" .)
           done
+          # VPX's web version with PPUC: the folder a web server serves.
+          WEB="ppuc-vpx-web-${{ needs.version.outputs.tag }}"
+          if [ ! -f "${WEB}/vpinball.html" ] || [ ! -f "${WEB}/vpinball.wasm" ] || [ ! -f "${WEB}/sw.js" ]; then
+            echo "::error::${WEB} has no vpinball.html, vpinball.wasm or sw.js"
+            exit 1
+          fi
+          (cd "${WEB}" && zip -r "../release/${WEB}.zip" .)
           # Loose as well, for flashing over USB without unpacking a platform
           # build.
           cp "${FIRMWARE_DIR}"/*.uf2 release/ 2>/dev/null || true

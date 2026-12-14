@@ -70,8 +70,36 @@ plus `vpinball-ppuc.cmake`. The result is VPX's web folder in
 `build/wasm-wasm64` of that tree. In the browser a table folder is
 copied to `/tables/<folder>/`, so `<table>.ppuc.yaml` and `ppuc/` beside the
 table are found as on the desktop. The plugin is off until
-`[Plugin.PPUC] Enable = 1`, as with VPX's own plugins. CI does not build the
-web plugin.
+`[Plugin.PPUC] Enable = 1`, as with VPX's own plugins.
+CI builds it in the `vpx-web` job of `.github/workflows/ppuc.yml`, modelled
+on VPX's own `build-wasm`: Emscripten `EMSCRIPTEN_VERSION` from emsdk on
+`ubuntu-26.04`, then `build-vpinball.sh`. VPX's web dependencies
+(`external/wasm-wasm64/vpinball/external`) are cached under VPX's own key, a
+hash of its `platforms/config.sh` and `platforms/wasm-wasm64/external.sh` at
+`VPINBALL_SHA` (plus the Emscripten version), and saved slimmed only after a
+successful build and not from pull requests. The job stages VPX's web folder
+as VPX's job does (`vpinball.html`, `.js`, `.wasm`, `.data`, `sw.js`, the
+Monaco editor and the table templates) with the licences, uploads it as
+`ppuc-vpx-web-<tag>`, and the release job zips it as
+`ppuc-vpx-web-<tag>.zip`. Its build errors become `::error` annotations.
+
+Playing it: unzip `ppuc-vpx-web-<tag>.zip` and serve the folder over
+`https://` or from `localhost` (a service worker needs one of them), for
+example `python3 -m http.server 8000` in it and
+`http://localhost:8000/vpinball.html` in Chrome or Edge. Threads need the
+page to be cross-origin isolated; `sw.js`, VPX's service worker, adds the
+`Cross-Origin-Opener-Policy` and `Cross-Origin-Embedder-Policy` headers,
+and the page reloads itself once when it starts without them. Then
+**Open table folder** and pick the folder with the `.vpx`, its
+`<table>.ppuc.yaml` and `ppuc/` (and `pupvideos/`, `altsound/` and so on
+if the table has them); it is copied to `/tables/<folder>/`. PPUC is on
+when the table's own `.ini` beside the `.vpx` has `[Plugin.PPUC]
+Enable = 1` (Trinity's `ppuc_trinity.ini` has, with PUP and B2S); else
+add it, with `[Plugin.PUP]`, `[Plugin.B2S]` and `[Plugin.AltSound]` as the
+table needs, with **Edit settings (VPinballX.ini)** after a first start.
+Chrome and Edge save NVRAM, high scores and table settings back into the
+folder; other browsers keep them until the page closes. No table ships with
+the build.
 Checked 2026-12-13 with Emscripten 6.0.13 and the in-app Chromium browser,
 from a local server sending the cross-origin isolation headers threads need.
 The test copied Trinity's table folder without `pupvideos/`, `pinmame/` and
