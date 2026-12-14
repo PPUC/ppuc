@@ -37,7 +37,11 @@ std::string Library()
 
 struct LibraryHarness
 {
-  explicit LibraryHarness(const std::string& game) : rules(Library() + game)
+  // The games deal their pieces, food and targets with math.random, which Lua
+  // seeds afresh for every state: unseeded, a demo plays another game on every
+  // run, and now and then one that scores nothing (it failed so on CI). Seeded,
+  // each test plays the same game everywhere.
+  explicit LibraryHarness(const std::string& game) : rules("math.randomseed(1)\n" + Library() + game)
   {
     rules.engine().SetScoreboardFeed(&feed);
     rules.LoadOrFail();
