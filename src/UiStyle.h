@@ -23,6 +23,11 @@ inline const char* const kFontCandidates[] = {
     "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
     "/System/Library/Fonts/Supplemental/Arial Bold.ttf",
     "/System/Library/Fonts/Helvetica.ttc",
+#ifdef __EMSCRIPTEN__
+    // VPX's web build has no system fonts; its own assets are preloaded at
+    // /assets in its virtual file system.
+    "/assets/LiberationSans-Regular.ttf",
+#endif
 };
 
 // Point sizes on a 1080-line screen.

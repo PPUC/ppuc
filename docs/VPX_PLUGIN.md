@@ -80,8 +80,24 @@ side-loads Trinity, finds the kit at `/plugins/ppuc/lua/kit`, hosts the B2S
 and draws the scoreboard. A coin and start begin a game (BALL 1, PLAYER 1 on
 the DMD). None of the plugin's or yaml-cpp's strong symbols is defined
 elsewhere in VPX's web link, which matters because VPX links there with
-`--allow-multiple-definition`. Not yet checked: sound (`playSound` and the
-tones open SDL audio streams), PUP videos and AltSound, a full game.
+`--allow-multiple-definition`.
+Sound and PUP, checked 2026-12-14 the same way with the whole table folder
+(PUP videos and AltSound pack included), the page's Web Audio output tapped
+and measured:
+- PUP's scene videos play, with their sound. With `[Backglass]
+  BackglassOutput = 2` and `Priority.PPUC_Scoreboard` above PUP and B2S in
+  `[Backglass]` and `[ScoreView]` (as on a cabinet, see the handbook), the
+  Backglass window shows the B2S art and ScoreView shows the scoreboard with
+  the scene video in its window.
+- AltSound: with PUP off, the attract mode is silent and the game start
+  sounds through the pack.
+- `ppuc.playSound` (dr_mp3 and an SDL audio stream of the plugin's own) plays
+  an MP3 at the moment the rules ask for it, and the coin door's warning tone
+  sounds every 6 s while the door is open in a game.
+- The service tools and the coin door notice draw their text with VPX's
+  `/assets/LiberationSans-Regular.ttf`: the browser has no system font
+  (`uistyle::kFontCandidates`).
+Not yet checked: a full game.
 
 **Goal of the first milestone:** Trinity playable in VPX on the Dirty Harry
 table as it looks today, with Trinity's Full HD scoreboard on a VPX window.
