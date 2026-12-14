@@ -534,8 +534,8 @@ static bool PlayFile(const std::string& path)
     it = fileCache.emplace(path, std::make_pair(spec, std::move(pcm))).first;
   }
   const SDL_AudioSpec& spec = it->second.first;
-  if (fileStream != nullptr && (spec.format != fileSpec.format || spec.channels != fileSpec.channels ||
-                                spec.freq != fileSpec.freq))
+  if (fileStream != nullptr &&
+      (spec.format != fileSpec.format || spec.channels != fileSpec.channels || spec.freq != fileSpec.freq))
   {
     SDL_DestroyAudioStream(fileStream);
     fileStream = nullptr;
@@ -1743,6 +1743,10 @@ static void AddRenderer(GetAncillaryRendererMsg* msg, const AncillaryRendererDef
 // Both renderers are offered while there is something they may draw; each
 // decides per frame (a changed ScoreboardPlace takes effect at once) and
 // draws nothing where it has nothing, which leaves the window to the next.
+// A game with a scoreboard has no DMD window: its scoreboard is where the game
+// shows what a DMD would (its video modes among it), and a DMD standing in
+// while the scoreboard is elsewhere or not drawn yet would show a game that
+// is not there.
 static void MSGPIAPI OnGetAuxRenderer(const unsigned int, void*, void* msgData)
 {
   auto* msg = static_cast<GetAncillaryRendererMsg*>(msgData);
@@ -1757,11 +1761,7 @@ static void MSGPIAPI OnGetAuxRenderer(const unsigned int, void*, void* msgData)
 #endif
   if (msg->window == VPXWINDOW_ScoreView)
   {
-    if (scoreboard)
-    {
-      AddRenderer(msg, scoreViewRenderer);
-    }
-    AddRenderer(msg, dmdRenderer);
+    AddRenderer(msg, scoreboard ? scoreViewRenderer : dmdRenderer);
   }
   else if (msg->window == VPXWINDOW_Backglass && (scoreboard || B2SHosted()))
   {

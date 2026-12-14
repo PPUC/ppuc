@@ -691,10 +691,13 @@ uses them like this:
 
 | game has | Backglass window | ScoreView window |
 |---|---|---|
-| a scoreboard, no B2S | the scoreboard, with the PUP scene | the DMD |
+| a scoreboard, no B2S | the scoreboard, with the PUP scene | nothing |
 | a scoreboard and a B2S | the B2S | the scoreboard, with the PUP scene |
-| a B2S whose game puts the scoreboard on it (`backglass:`) | the B2S, with the scoreboard on it | the DMD |
+| a B2S whose game puts the scoreboard on it (`backglass:`) | the B2S, with the scoreboard on it | nothing |
 | a B2S, no scoreboard | the B2S | the DMD |
+
+A game with a scoreboard, such as Trinity, has no DMD in VPX: everything a
+DMD would show, its video modes included, is on the scoreboard.
 
 That is the classic three-screen cabinet: playfield, backglass, scoreboard.
 On a desktop, turn on both windows in VPX's display settings (embedded in the

@@ -97,6 +97,15 @@ and measured:
 - The service tools and the coin door notice draw their text with VPX's
   `/assets/LiberationSans-Regular.ttf`: the browser has no system font
   (`uistyle::kFontCandidates`).
+- On the web every file read from a thread other than the browser's main
+  thread waits for it. The scoreboard opened its font by name for every
+  size, so FreeType read glyph data from the file as it drew: with the page
+  in front, the first picture took 107 s. The board and the tools now read
+  the font and pictures whole, once, and decode them from memory
+  (`Scoreboard.cpp`, `LoadTexture`): 0.5 s.
+- VPX places an embedded window in pixels of the playfield window. Trinity's
+  `ppuc_trinity.ini` places ScoreView for a 2560-pixel-wide screen, which
+  in a browser window is off the side: set `ScoreViewWndX` for the window.
 Not yet checked: a full game.
 
 **Goal of the first milestone:** Trinity playable in VPX on the Dirty Harry
@@ -385,7 +394,10 @@ before the plugin depends on it. The PinMAME engine path stays in `ppuc.cpp`.
   The plugin offers `PPUC_Scoreboard` on both windows (VPX keeps a priority
   per window) while it has something to draw there. Each draws per frame
   what its place says and nothing otherwise, which leaves the window to the
-  next renderer (`PPUC_DMD` on ScoreView). On the Backglass window it draws
+  next renderer. A game with a scoreboard offers no `PPUC_DMD`: its
+  scoreboard shows what a DMD would, video modes included, and a DMD in
+  ScoreView while the scoreboard is on the backglass or not drawn yet showed
+  a picture that is not the game's. On the Backglass window it draws
   the B2S first, as large as fits, by running B2S's own renderer
   (`RenderInto`: a copy of the render context whose `DrawImage`,
   `DrawDisplay` and `DrawSegDisplay` are moved and scaled from the surface B2S

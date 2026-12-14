@@ -57,8 +57,7 @@ class Board
   // StartCallout was given.
   // `video`: a running video mode's frame, drawn in the window under the
   // frame picture (or over the whole board, the brand still on top).
-  void Draw(int w, int h, const Snapshot& snapshot, bool fillWindow, uint64_t nowMs,
-            const VideoFrame* video = nullptr);
+  void Draw(int w, int h, const Snapshot& snapshot, bool fillWindow, uint64_t nowMs, const VideoFrame* video = nullptr);
   // The board in exactly (x, y, w, h) of the render target, whose shape the
   // caller made the board's (BackglassBoardRect): over a B2S backglass, which
   // shows around it. No bars.
@@ -126,6 +125,9 @@ class Board
   Layout m_layout;
   std::string m_folder;
   std::string m_fontPath;
+  // The font file, read once; every face reads it from here (Scoreboard.cpp,
+  // LoadTexture). Freed after the faces.
+  std::vector<uint8_t> m_fontData;
   SDL_Renderer* m_renderer = nullptr;
   SDL_Texture* m_frame = nullptr;
   uint64_t m_drawCount = 0;  // Draw calls, for spacing glyph retries

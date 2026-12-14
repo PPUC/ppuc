@@ -35,15 +35,26 @@ bool ToolsFonts::Open()
   {
     return false;
   }
+  const auto open = [this](float pt) -> TTF_Font*
+  { return TTF_OpenFontIO(SDL_IOFromConstMem(data.data(), data.size()), true, pt); };
   for (const char* path : uistyle::kFontCandidates)
   {
-    large = TTF_OpenFont(path, uistyle::kFontLargePt);
+    size_t size = 0;
+    void* file = SDL_LoadFile(path, &size);
+    if (file == nullptr)
+    {
+      continue;
+    }
+    data.assign(static_cast<const uint8_t*>(file), static_cast<const uint8_t*>(file) + size);
+    SDL_free(file);
+    large = open(uistyle::kFontLargePt);
     if (large != nullptr)
     {
-      small = TTF_OpenFont(path, uistyle::kFontSmallPt);
-      compact = TTF_OpenFont(path, uistyle::kFontCompactPt);
+      small = open(uistyle::kFontSmallPt);
+      compact = open(uistyle::kFontCompactPt);
       return true;
     }
+    data.clear();
   }
 #endif
   return false;
@@ -61,6 +72,7 @@ void ToolsFonts::Close()
     }
   }
 #endif
+  data.clear();  // after the fonts that read it
 }
 
 // ---- Text -------------------------------------------------------------------
@@ -346,8 +358,8 @@ void ToolsCanvas::DrawNotice(const Notice& notice, const std::vector<std::string
   constexpr int kSmallLine = 48;
   constexpr int kMargin = 40;
   const bool volume = notice.kind == Notice::Kind::Volume;
-  const bool numericVolume = volume && lines.size() > 1 && !lines[1].empty() &&
-                             lines[1].find_first_not_of("0123456789") == std::string::npos;
+  const bool numericVolume =
+      volume && lines.size() > 1 && !lines[1].empty() && lines[1].find_first_not_of("0123456789") == std::string::npos;
 
   // Which font each line takes: the headline and the second line large, the
   // hint small.

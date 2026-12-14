@@ -33,6 +33,7 @@ void Board::Unload()
 #endif
   }
   m_faces.clear();
+  m_fontData.clear();  // after the faces that read it
   for (auto& [name, texture] : m_pictures)
   {
     if (texture) SDL_DestroyTexture(texture);
@@ -58,9 +59,18 @@ int Board::PixelSize(int layoutSize) const
   return std::max(4, static_cast<int>(std::lround(static_cast<float>(layoutSize) * scale)));
 }
 
+// Pictures and the font are read whole, in one go, and decoded from memory.
+// Read through a file they cost many small reads (SDL_image's chunks,
+// FreeType's glyph data as glyphs are drawn); in VPX's web build each read
+// from the painter's thread waits for the browser's main thread, which made a
+// board's first picture take minutes there instead of a second.
 static SDL_Texture* LoadTexture(SDL_Renderer* renderer, const std::string& path, std::string* pError)
 {
-  SDL_Texture* texture = IMG_LoadTexture(renderer, path.c_str());
+  size_t size = 0;
+  void* data = SDL_LoadFile(path.c_str(), &size);
+  SDL_IOStream* io = data != nullptr ? SDL_IOFromConstMem(data, size) : nullptr;
+  SDL_Texture* texture = io != nullptr ? IMG_LoadTexture_IO(renderer, io, true) : nullptr;
+  SDL_free(data);
   if (texture == nullptr && pError) *pError = path + ": " + SDL_GetError();
   return texture;
 }
@@ -138,8 +148,20 @@ Board::Face* Board::GetFace(const std::string& style, int pixelSize)
   const auto key = std::make_pair(style, pixelSize);
   auto it = m_faces.find(key);
   if (it != m_faces.end()) return &it->second;
+  if (m_fontData.empty())
+  {
+    size_t size = 0;
+    void* data = SDL_LoadFile(m_fontPath.c_str(), &size);
+    if (data != nullptr)
+    {
+      m_fontData.assign(static_cast<const uint8_t*>(data), static_cast<const uint8_t*>(data) + size);
+      SDL_free(data);
+    }
+  }
   Face face;
-  face.font = TTF_OpenFont(m_fontPath.c_str(), static_cast<float>(pixelSize));
+  // Every face reads the one copy in memory (see LoadTexture).
+  SDL_IOStream* io = m_fontData.empty() ? nullptr : SDL_IOFromConstMem(m_fontData.data(), m_fontData.size());
+  face.font = io != nullptr ? TTF_OpenFontIO(io, true, static_cast<float>(pixelSize)) : nullptr;
   if (face.font == nullptr)
   {
     Warn("Scoreboard: " + m_fontPath + " at " + std::to_string(pixelSize) + " px: " + SDL_GetError());
@@ -584,7 +606,8 @@ void Board::DrawVideo(const VideoFrame& video, const SDL_FRect& area)
   SDL_SetRenderDrawColor(m_renderer, 0, 0, 0, 255);
   SDL_RenderFillRect(m_renderer, &area);
   const SDL_Rect clip{static_cast<int>(std::floor(ox)), static_cast<int>(std::floor(oy)),
-                      static_cast<int>(std::ceil(video.width * scale)), static_cast<int>(std::ceil(video.height * scale))};
+                      static_cast<int>(std::ceil(video.width * scale)),
+                      static_cast<int>(std::ceil(video.height * scale))};
   SDL_SetRenderClipRect(m_renderer, &clip);
   const auto X = [&](float x) { return ox + x * scale; };
   const auto Y = [&](float y) { return oy + y * scale; };
@@ -642,10 +665,9 @@ void Board::DrawVideo(const VideoFrame& video, const SDL_FRect& area)
         }
         else
         {
-          const SDL_FColor color{static_cast<float>((c.rgba >> 24) & 0xff) / 255.0f,
-                                 static_cast<float>((c.rgba >> 16) & 0xff) / 255.0f,
-                                 static_cast<float>((c.rgba >> 8) & 0xff) / 255.0f,
-                                 static_cast<float>(c.rgba & 0xff) / 255.0f};
+          const SDL_FColor color{
+              static_cast<float>((c.rgba >> 24) & 0xff) / 255.0f, static_cast<float>((c.rgba >> 16) & 0xff) / 255.0f,
+              static_cast<float>((c.rgba >> 8) & 0xff) / 255.0f, static_cast<float>(c.rgba & 0xff) / 255.0f};
           std::vector<SDL_Vertex> vertices(static_cast<size_t>(sides) + 1);
           std::vector<int> indices;
           indices.reserve(static_cast<size_t>(sides) * 3);
@@ -653,7 +675,8 @@ void Board::DrawVideo(const VideoFrame& video, const SDL_FRect& area)
           for (int i = 0; i < sides; ++i)
           {
             const float t = 6.2831853f * static_cast<float>(i) / static_cast<float>(sides);
-            vertices[static_cast<size_t>(i) + 1] = {{cx + std::cos(t) * radius, cy + std::sin(t) * radius}, color, {0, 0}};
+            vertices[static_cast<size_t>(i) + 1] = {
+                {cx + std::cos(t) * radius, cy + std::sin(t) * radius}, color, {0, 0}};
             indices.push_back(0);
             indices.push_back(i + 1);
             indices.push_back(i + 1 < sides ? i + 2 : 1);
@@ -769,8 +792,7 @@ void Board::DrawAt(int x, int y, int w, int h, const Snapshot& snapshot, bool fi
   SDL_SetRenderViewport(m_renderer, nullptr);
 }
 
-void Board::DrawBoard(int w, int h, const Snapshot& snapshot, bool fillWindow, uint64_t nowMs,
-                      const VideoFrame* video)
+void Board::DrawBoard(int w, int h, const Snapshot& snapshot, bool fillWindow, uint64_t nowMs, const VideoFrame* video)
 {
   m_clampTextAlpha = m_softwareRenderer && !fillWindow;
   if (w != m_outputW || h != m_outputH)

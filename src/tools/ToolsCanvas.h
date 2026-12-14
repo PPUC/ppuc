@@ -1,6 +1,8 @@
 #pragma once
 
+#include <cstdint>
 #include <string>
+#include <vector>
 
 #include "SDL3/SDL.h"
 #include "tools/ServiceNotice.h"
@@ -32,6 +34,10 @@ struct ToolsFonts
   // TTF_Init. False when none does: the tools then draw without text.
   bool Open();
   void Close();
+
+  // The font file, read once; the three sizes read it from here, not through
+  // the file (see Scoreboard.cpp's LoadTexture for why).
+  std::vector<uint8_t> data;
 };
 
 class ToolsCanvas
