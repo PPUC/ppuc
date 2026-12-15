@@ -27,6 +27,17 @@ using namespace std::string_literals;
 
 #include "pinmame/PinMAMEPlugin.h"
 #include "plugins/ControllerPlugin.h"
+
+// Announced on a pause (vpinball's ControllerPlugin.h has it since the
+// altsound-pause change; defined here for a VPX without it)
+#ifndef CTLPI_ON_PAUSE_CHG_MSG
+#define CTLPI_ON_PAUSE_CHG_MSG "OnPauseChanged:1"
+typedef struct ControllerPauseMsg
+{
+  uint32_t endpointId;
+  int paused;
+} ControllerPauseMsg;
+#endif
 #include "plugins/LoggingPlugin.h"
 #include "plugins/MsgPlugin.h"
 #include "plugins/ScriptablePlugin.h"
@@ -56,6 +67,22 @@ namespace PPUCPlugin
 static const MsgPluginAPI* msgApi = nullptr;
 static ScriptablePluginAPI* scriptApi = nullptr;
 static uint32_t endpointId = 0;
+
+// The table paused or resumed the game (Controller.Pause, e.g. when the
+// playfield window loses the focus): the media plugins bound to this
+// controller pause with it. AltSound would otherwise play on while the
+// game's clock stands still.
+static void AnnouncePause(bool paused)
+{
+  if (msgApi == nullptr)
+  {
+    return;
+  }
+  const unsigned int onPauseChgId = msgApi->GetMsgID(CTLPI_NAMESPACE, CTLPI_ON_PAUSE_CHG_MSG);
+  ControllerPauseMsg msg{.endpointId = endpointId, .paused = paused ? 1 : 0};
+  msgApi->BroadcastMsg(endpointId, onPauseChgId, &msg);
+  msgApi->ReleaseMsgID(onPauseChgId);
+}
 static unsigned int getScriptApiMsgId = 0;
 static unsigned int getVpxApiMsgId = 0;
 static unsigned int onPluginLoadedMsgId = 0;
@@ -166,7 +193,15 @@ class Controller
   ScoreboardPainter& Scoreboard() { return m_scoreboard; }
 #endif
   bool GetPause() const { return m_game.IsPaused(); }
-  void SetPause(bool pause) { m_game.SetPaused(pause); }
+  void SetPause(bool pause)
+  {
+    const bool wasPaused = m_game.IsPaused();
+    m_game.SetPaused(pause);
+    if (wasPaused != pause)
+    {
+      AnnouncePause(pause);
+    }
+  }
   void SetTimeFence(double) {}  // the game keeps its own time
 
   // Machine state
