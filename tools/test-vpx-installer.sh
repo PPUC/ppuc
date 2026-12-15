@@ -26,12 +26,18 @@ check() {
    fi
 }
 
-# The value of Enable in an INI section ("" when there is none).
-enable_of() {
-   tr -d '\r' <"$1" | awk -v section="[$2]" '
+# The value of a key in an INI section ("" when there is none).
+value_of() { # $1 INI, $2 section, $3 key
+   tr -d '\r' <"$1" | awk -v section="[$2]" -v key="$3" '
       /^\[/ { inside = ($0 == section); next }
-      inside && /^[ \t]*Enable[ \t]*=/ { sub(/^[^=]*=[ \t]*/, ""); print; exit }'
+      inside {
+         name = $0
+         sub(/=.*/, "", name)
+         gsub(/^[ \t]+|[ \t]+$/, "", name)
+         if (name == key && index($0, "=") > 0) { sub(/^[^=]*=[ \t]*/, ""); print; exit }
+      }'
 }
+enable_of() { value_of "$1" "$2" Enable; }
 
 if [ -f "${STAGED}/install.ps1" ]; then
    kind=windows
@@ -81,7 +87,7 @@ settings_of() {
 echo "- VPX's usual settings folder, the newest of 10.8 and 10.9"
 home="${WORK}/usual"
 mkdir -p "${home}/VPinballX/10.8" "${home}/VPinballX/10.9"
-printf '[Player]\nSound = 1\n\n[Plugin.PUP]\n; Enable: ...\nEnable = \nBGPadLeft = \n' \
+printf '[Player]\nSound = 1\n\n[Plugin.PUP]\n; Enable: ...\nEnable = \nBGPadLeft = \n\n[Backglass]\nPriority.PUP = 50\nPriority.PPUC_Scoreboard = \n' \
    >"${home}/VPinballX/10.9/VPinballX.ini"
 run_installer "${home}" >"${WORK}/out.txt" 2>&1
 status=$?
@@ -93,6 +99,11 @@ check "nothing went into 10.8" '[ ! -e "$(settings_of "${home}" 10.8)/plugins" ]
 for section in Plugin.PPUC Plugin.PUP Plugin.AltSound; do
    check "${section} is switched on" '[ "$(enable_of "${settings}/VPinballX.ini" "${section}")" = 1 ]'
 done
+for section in Backglass ScoreView; do
+   check "PPUC's scoreboard comes first in [${section}]" \
+      '[ "$(value_of "${settings}/VPinballX.ini" "${section}" Priority.PPUC_Scoreboard)" = 100 ]'
+done
+check "PUP's priority stays" '[ "$(value_of "${settings}/VPinballX.ini" Backglass Priority.PUP)" = 50 ]'
 check "the other settings stay" 'tr -d "\r" <"${settings}/VPinballX.ini" | grep -q "^BGPadLeft = $"'
 check "the old INI is kept as .bak" 'tr -d "\r" <"${settings}/VPinballX.ini.bak" | grep -q "^Enable = $"'
 cp "${settings}/VPinballX.ini" "${WORK}/first.ini"

@@ -435,8 +435,26 @@ before the plugin depends on it. The PinMAME engine path stays in `ppuc.cpp`.
   without a B2S the Backglass window, as before; with a B2S and a place on it
   in the layout (`backglass: [x, y, w, h]` in percent of the B2S picture) over
   the B2S there; with a B2S and no place the ScoreView window, the cabinet's
-  third screen, with the B2S on the Backglass window. *On the backglass*
-  without a place in the layout: half the backglass's size, at the bottom.
+  third screen, with the B2S on the Backglass window, when that window is a
+  screen for the board: VPX asks the plugin to draw there (within the last
+  2 s) and its shape is within 1.6 times the board's either way (a 16:9 board
+  suits 4:3 and 21:9). A cabinet whose ScoreView is a DMD strip (jsm174's:
+  1360x339 under a 1024x768 backglass) or that has none gets the board on the
+  backglass, over the B2S. The plugin logs its choice (`PPUC: scoreboard on
+  the Backglass window (ScoreboardPlace Automatic; ScoreView 1360x339, a
+  B2S)`). *On the backglass* without a place in the layout: half the
+  backglass's size, at the bottom.
+
+  The settings, in `VPinballX.ini` or a table's own `<Table>.ini`:
+
+  ```ini
+  [Plugin.PPUC]
+  ScoreboardPlace = 0            ; 0 Automatic, 1 ScoreView, 2 On the backglass
+  [Backglass]
+  Priority.PPUC_Scoreboard = 100 ; above PUP's and B2S's renderers
+  [ScoreView]
+  Priority.PPUC_Scoreboard = 100
+  ```
   The plugin offers `PPUC_Scoreboard` on both windows (VPX keeps a priority
   per window) while it has something to draw there. Each draws per frame
   what its place says and nothing otherwise, which leaves the window to the
@@ -462,7 +480,40 @@ before the plugin depends on it. The PinMAME engine path stays in `ppuc.cpp`.
   Backglass renderer, `[Backglass] Priority.PPUC_Scoreboard` picks (higher
   wins): give it more than `Priority.PUP`, since VPX draws the first
   renderer that draws and PUP's would take the window without the
-  scoreboard.
+  scoreboard. Every renderer's priority is 0 until set, and for a tie VPX
+  keeps the order the plugins answered in, which is the order it found
+  their folders in (`directory_iterator`, unsorted): on Linux (ext4) PUP's
+  often comes first, and the window shows PUP's videos and none of the
+  scoreboard. The installer (`src/vpxplugin/install/`) sets
+  `Priority.PPUC_Scoreboard = 100`, VPX's highest, in `[Backglass]` and
+  `[ScoreView]`.
+
+  **The scoreboard does not show.** VPX logs to `vpinball.log` in its
+  settings folder (`[Global] EnableLog`, on by default;
+  `~/.local/share/VPinballX/10.9/` on Linux). The lines to send:
+
+  ```sh
+  grep -E "PPUC|Scoreboard|Service tools" vpinball.log
+  ```
+
+  with the `[Backglass]` and `[ScoreView]` sections of `VPinballX.ini`. In
+  the order they come:
+  - `Scoreboard: <folder>/scoreboard.yaml, 1920x1080, N fields`: the layout
+    was found and read. Missing: the game folder has no `scoreboard/`.
+  - `Scoreboard not loaded: ...` or `Scoreboard not shown: ...`: the layout,
+    its frame or idle picture, or its font did not load; the game plays
+    without it.
+  - `Scoreboard: <file>: <SDL's reason>`: a picture of a field that did not
+    load (said once per file); that field stays empty.
+  - `Scoreboard: 1920x1080, first frame drawn in N ms`: the board draws.
+  - `Scoreboard: shown on VPX's Backglass window` (or ScoreView): VPX shows
+    it.
+  - `Scoreboard drawn but not shown: ...` (15 s after the first frame): VPX
+    did not ask the plugin to draw on either window (another renderer is
+    ahead of it: the priorities above, or no such window), or asked on a
+    window that is not the scoreboard's place (`ScoreboardPlace`).
+  - `PPUC: PUP's videos show through the scoreboard's window`: PUP's scene
+    is drawn under it.
 
   Checked in VPX 10.8.1 (macOS arm64) on the Dirty Harry table with
   Trinity's scoreboard, embedded: live scores, ball and player. The first

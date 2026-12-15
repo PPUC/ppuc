@@ -22,6 +22,20 @@ uint64_t SteadyMs()
 constexpr auto kFramePeriod = std::chrono::milliseconds(16);
 }  // namespace
 
+namespace
+{
+// How long a drawn board may go unshown before the painter says why.
+constexpr uint64_t kUnseenAfterMs = 15'000;
+
+std::string WindowNames(int windows)
+{
+  std::string names;
+  if (windows & ScoreboardPainter::kBackglass) names = "Backglass";
+  if (windows & ScoreboardPainter::kScoreView) names += names.empty() ? "ScoreView" : " and ScoreView";
+  return names;
+}
+}  // namespace
+
 ScoreboardPainter::ScoreboardPainter(LogFn log) : m_log(std::move(log)) {}
 
 ScoreboardPainter::~ScoreboardPainter() { Stop(); }
@@ -49,6 +63,8 @@ void ScoreboardPainter::Start(const scoreboard::Layout& layout, const std::strin
     std::lock_guard<std::mutex> lock(m_wakeMutex);
     m_stop = false;
   }
+  m_asked.store(0, std::memory_order_relaxed);
+  m_shown.store(0, std::memory_order_relaxed);
   m_thread = std::thread(&ScoreboardPainter::ThreadMain, this, layout, folder, &feed, tools, notice);
 }
 
@@ -140,6 +156,11 @@ void ScoreboardPainter::ThreadMain(scoreboard::Layout layout, std::string folder
       // What drawing costs, said every 30 s while the board changes.
       uint64_t statsSinceMs = SteadyMs();
       unsigned int statsFrames = 0;
+      // Where the board is shown, said once; or, drawn and shown nowhere for
+      // a while, why that likely is.
+      uint64_t firstAtMs = 0;
+      bool saidShown = false;
+      bool saidUnseen = false;
       uint64_t statsTotalUs = 0;
       uint64_t statsMaxUs = 0;
       for (;;)
@@ -220,6 +241,7 @@ void ScoreboardPainter::ThreadMain(scoreboard::Layout layout, std::string folder
           if (first)
           {
             first = false;
+            firstAtMs = SteadyMs();
             Log(false, "Scoreboard: " + std::to_string(w) + "x" + std::to_string(h) + ", first frame drawn in " +
                            std::to_string(us / 1000) + " ms, " + std::to_string(board.GlyphCount()) + " glyphs");
           }
@@ -228,6 +250,34 @@ void ScoreboardPainter::ThreadMain(scoreboard::Layout layout, std::string folder
             ++statsFrames;
             statsTotalUs += us;
             statsMaxUs = std::max(statsMaxUs, us);
+          }
+        }
+        const int shown = m_shown.load(std::memory_order_relaxed);
+        if (shown != 0 && !saidShown)
+        {
+          saidShown = true;
+          Log(false, "Scoreboard: shown on VPX's " + WindowNames(shown) + " window");
+        }
+        else if (shown == 0 && !first && !saidUnseen && !saidShown && nowMs - firstAtMs >= kUnseenAfterMs)
+        {
+          saidUnseen = true;
+          const int asked = m_asked.load(std::memory_order_relaxed);
+          if (asked == 0)
+          {
+            Log(true, "Scoreboard drawn but not shown: in " + std::to_string(kUnseenAfterMs / 1000) +
+                          " s VPX did not ask PPUC_Scoreboard to draw on its Backglass or ScoreView window. Another "
+                          "plugin's renderer is ahead of it there (PUP's, B2S's: with equal priorities VPX keeps the "
+                          "order it found the plugins in), or VPX shows no such window. Set "
+                          "Priority.PPUC_Scoreboard = 100 in [Backglass] and in [ScoreView] of VPinballX.ini (the "
+                          "plugin's installer does), and a BackglassOutput or ScoreViewOutput");
+          }
+          else
+          {
+            Log(true, "Scoreboard drawn but not shown: VPX asked PPUC_Scoreboard to draw on its " +
+                          WindowNames(asked) +
+                          " window, which is not the scoreboard's place (the plugin's setting ScoreboardPlace; "
+                          "Automatic: the Backglass window without a B2S, with a B2S on it where the layout has a "
+                          "place there, else the ScoreView window)");
           }
         }
         if (statsFrames > 0 && nowMs - statsSinceMs >= 30'000)

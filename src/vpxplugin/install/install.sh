@@ -77,13 +77,22 @@ if [ -f "${ini}" ]; then
 else
    : >"${ini}.bak"
 fi
-# Enable = 1 in each section, the section added where it is missing. VPX
-# writes every setting it knows with an empty value for its default, so the
-# line is usually there already.
-awk -v sections="Plugin.PPUC Plugin.PUP Plugin.AltSound" '
-   BEGIN { n = split(sections, list, " "); for (i = 1; i <= n; i++) want[list[i]] = 1 }
-   function close_section() {
-      if (current in want && !done[current]) { print "Enable = 1"; done[current] = 1 }
+# The settings, each set in its section, the section added where it is
+# missing. VPX writes every setting it knows with an empty value for its
+# default, so the line is usually there already.
+# - PPUC, PUP and AltSound switched on.
+# - PPUC's scoreboard drawn before PUP's and B2S's renderers on the Backglass
+#   and ScoreView windows. VPX gives every renderer priority 0 and keeps the
+#   order the plugins answered in for a tie, which is the order it found their
+#   folders in: on Linux PUP's often comes first, and its scene takes the
+#   window without the scoreboard (docs/VPX_PLUGIN.md). 100 is VPX's highest.
+awk -v settings="Plugin.PPUC|Enable|1;Plugin.PUP|Enable|1;Plugin.AltSound|Enable|1;Backglass|Priority.PPUC_Scoreboard|100;ScoreView|Priority.PPUC_Scoreboard|100" '
+   BEGIN {
+      n = split(settings, list, ";")
+      for (i = 1; i <= n; i++) { split(list[i], part, "|"); sec[i] = part[1]; key[i] = part[2]; val[i] = part[3] }
+   }
+   function close_section(   i) {
+      for (i = 1; i <= n; i++) if (sec[i] == current && !done[i]) { print key[i] " = " val[i]; done[i] = 1 }
    }
    /^\[[^]]*\][ \t\r]*$/ {
       close_section()
@@ -94,19 +103,34 @@ awk -v sections="Plugin.PPUC Plugin.PUP Plugin.AltSound" '
       print
       next
    }
-   (current in want) && /^[ \t]*Enable[ \t]*=/ {
-      if (!done[current]) { print "Enable = 1"; done[current] = 1 }
-      next
+   {
+      name = $0
+      if (index(name, "=") > 0) {
+         sub(/=.*/, "", name)
+         gsub(/^[ \t]+|[ \t]+$/, "", name)
+         for (i = 1; i <= n; i++) {
+            if (sec[i] == current && key[i] == name) {
+               if (!done[i]) { print key[i] " = " val[i]; done[i] = 1 }
+               next
+            }
+         }
+      }
+      print
    }
-   { print }
    END {
       close_section()
       for (i = 1; i <= n; i++) {
-         if (!(list[i] in seen)) { print ""; print "[" list[i] "]"; print "Enable = 1" }
+         if (!(sec[i] in seen)) {
+            print ""
+            print "[" sec[i] "]"
+            for (j = i; j <= n; j++) if (sec[j] == sec[i]) { print key[j] " = " val[j]; done[j] = 1 }
+            seen[sec[i]] = 1
+         }
       }
    }' "${ini}.bak" >"${ini}.new"
 mv "${ini}.new" "${ini}"
 echo "  switched on the PPUC, PUP and AltSound plugins in ${ini}"
+echo "  and put PPUC's scoreboard first on the Backglass and ScoreView windows"
 
 echo ""
 echo "Done. Start Visual Pinball X and play a table with PPUC."

@@ -1537,7 +1537,9 @@ static void FindAuxRenderers()
 //   leaves for it, or a smaller board over the art;
 // - a B2S, and no place on it: the ScoreView window, the cabinet's third
 //   screen (playfield, backglass, scoreboard), and the B2S keeps the
-//   Backglass window.
+//   Backglass window -- when VPX asks the plugin to draw there and the window
+//   has about the board's shape; a DMD strip as the ScoreView, or none, leaves
+//   the board on the backglass, over the B2S.
 // With a B2S, this plugin's Backglass renderer draws it (RenderInto), so a
 // cabinet only gives Priority.PPUC_Scoreboard the top priority on both
 // windows, above PUP and B2S, which offer renderers on both.
@@ -1551,8 +1553,8 @@ static void FindAuxRenderers()
 static const char* scoreboardPlaceValues[] = {"Automatic", "Scoreboard screen (ScoreView)", "On the backglass"};
 MSGPI_ENUM_VAL_SETTING(scoreboardPlaceProp, "ScoreboardPlace", "Scoreboard Place",
                        "Where a PPUC game's scoreboard shows with a B2S backglass: automatic (on the B2S where the "
-                       "game's layout has a place for it, else on the ScoreView screen), the ScoreView screen, or "
-                       "on the backglass",
+                       "game's layout has a place for it, else on the ScoreView screen when that has about the "
+                       "board's shape, else on the backglass), the ScoreView screen, or on the backglass",
                        true, 0, 3, scoreboardPlaceValues, 0);
 
 enum class BoardPlace
@@ -1647,6 +1649,39 @@ static bool DrawScoreboardIn(VPXRenderContext2D* ctx, float x, float y, float w,
 }
 #endif
 
+#ifdef PPUC_VPX_SCOREBOARD
+// The ScoreView window as VPX last asked the plugin to draw on it: its size,
+// and when (SDL_GetTicks). VPX asks a renderer only when none ahead of it drew,
+// so a ScoreView taken by another renderer, or none at all, is never seen.
+static uint64_t scoreViewAskedMs = 0;
+static float scoreViewW = 0.f;
+static float scoreViewH = 0.f;
+// How recently ScoreView must have asked to count as there.
+static constexpr uint64_t kScoreViewSeenMs = 2000;
+// How far the ScoreView window's shape may be from the board's (either way)
+// to show the board: a 16:9 board suits 4:3 and 21:9, not a 4:1 DMD strip.
+static constexpr float kScoreViewShapeTolerance = 1.6f;
+
+// A ScoreView window the scoreboard can go to: VPX asks the plugin to draw
+// there, and the window has about the board's shape.
+static bool ScoreViewSuitsBoard()
+{
+  if (scoreViewAskedMs == 0 || SDL_GetTicks() - scoreViewAskedMs > kScoreViewSeenMs || scoreViewW <= 0.f ||
+      scoreViewH <= 0.f)
+  {
+    return false;
+  }
+  const scoreboard::Layout& layout = controller->GameController().ScoreboardLayout();
+  if (layout.width <= 0 || layout.height <= 0)
+  {
+    return false;
+  }
+  const float window = scoreViewW / scoreViewH;
+  const float board = static_cast<float>(layout.width) / static_cast<float>(layout.height);
+  return std::max(window / board, board / window) <= kScoreViewShapeTolerance;
+}
+#endif
+
 static BoardPlace ScoreboardPlace()
 {
 #ifdef PPUC_VPX_SCOREBOARD
@@ -1663,12 +1698,29 @@ static BoardPlace ScoreboardPlace()
     default:
       break;
   }
-  if (!B2SHosted())
+  // Automatic. Without a B2S, or with a place for the board on it, the
+  // backglass. With a B2S and no place, the ScoreView window when it is a
+  // screen for the board (VPX asks there, about the board's shape: a desktop's
+  // embedded ScoreView, a cabinet's third screen), the B2S keeping the
+  // backglass; otherwise over the B2S on the backglass (a cabinet with a DMD
+  // strip as its ScoreView, or none).
+  BoardPlace place = BoardPlace::Backglass;
+  if (B2SHosted() && !controller->GameController().ScoreboardLayout().hasBackglassPlace && ScoreViewSuitsBoard())
   {
-    return BoardPlace::Backglass;
+    place = BoardPlace::ScoreView;
   }
-  return controller->GameController().ScoreboardLayout().hasBackglassPlace ? BoardPlace::Backglass
-                                                                           : BoardPlace::ScoreView;
+  static BoardPlace said = BoardPlace::None;
+  if (place != said)
+  {
+    said = place;
+    LPI_LOGI_CPP("PPUC: scoreboard on the "s + (place == BoardPlace::ScoreView ? "ScoreView"s : "Backglass"s) +
+                 " window (ScoreboardPlace Automatic; ScoreView " +
+                 (scoreViewAskedMs == 0 ? "not seen"s
+                                        : std::to_string(static_cast<int>(scoreViewW)) + "x" +
+                                              std::to_string(static_cast<int>(scoreViewH))) +
+                 (B2SHosted() ? ", a B2S"s : ", no B2S"s) + ")");
+  }
+  return place;
 #else
   return BoardPlace::None;
 #endif
@@ -1685,10 +1737,18 @@ static int MSGPIAPI RenderBackglass(VPXRenderContext2D* ctx, void*)
   const BoardPlace place = ScoreboardPlace();
   ctx->srcWidth = ctx->outWidth;
   ctx->srcHeight = ctx->outHeight;
+#ifdef PPUC_VPX_SCOREBOARD
+  controller->Scoreboard().NoteAsked(ScoreboardPainter::kBackglass);
+#endif
   if (!B2SHosted())
   {
 #ifdef PPUC_VPX_SCOREBOARD
-    return place == BoardPlace::Backglass && DrawScoreboardIn(ctx, 0.f, 0.f, ctx->outWidth, ctx->outHeight) ? 1 : 0;
+    if (place == BoardPlace::Backglass && DrawScoreboardIn(ctx, 0.f, 0.f, ctx->outWidth, ctx->outHeight))
+    {
+      controller->Scoreboard().NoteShown(ScoreboardPainter::kBackglass);
+      return 1;
+    }
+    return 0;
 #else
     return 0;
 #endif
@@ -1737,6 +1797,10 @@ static int MSGPIAPI RenderBackglass(VPXRenderContext2D* ctx, void*)
     const float pw = named ? layout.backglassW : 50.f;
     const float ph = named ? layout.backglassH : 50.f;
     boardDrawn = DrawScoreboardIn(ctx, bx + bw * px / 100.f, by + bh * py / 100.f, bw * pw / 100.f, bh * ph / 100.f);
+    if (boardDrawn)
+    {
+      controller->Scoreboard().NoteShown(ScoreboardPainter::kBackglass);
+    }
   }
 #endif
   return b2sDrawn || boardDrawn ? 1 : 0;
@@ -1746,13 +1810,25 @@ static int MSGPIAPI RenderBackglass(VPXRenderContext2D* ctx, void*)
 static int MSGPIAPI RenderScoreView(VPXRenderContext2D* ctx, void*)
 {
 #ifdef PPUC_VPX_SCOREBOARD
+  if (ScoreboardRunning())
+  {
+    controller->Scoreboard().NoteAsked(ScoreboardPainter::kScoreView);
+    scoreViewAskedMs = SDL_GetTicks();
+    scoreViewW = ctx->outWidth;
+    scoreViewH = ctx->outHeight;
+  }
   if (ScoreboardPlace() != BoardPlace::ScoreView || ctx->outWidth <= 0.f || ctx->outHeight <= 0.f)
   {
     return 0;
   }
   ctx->srcWidth = ctx->outWidth;
   ctx->srcHeight = ctx->outHeight;
-  return DrawScoreboardIn(ctx, 0.f, 0.f, ctx->outWidth, ctx->outHeight) ? 1 : 0;
+  if (!DrawScoreboardIn(ctx, 0.f, 0.f, ctx->outWidth, ctx->outHeight))
+  {
+    return 0;
+  }
+  controller->Scoreboard().NoteShown(ScoreboardPainter::kScoreView);
+  return 1;
 #else
   (void)ctx;
   return 0;

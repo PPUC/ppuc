@@ -72,18 +72,33 @@ if (Test-Path $ini) {
    $lines = [System.IO.File]::ReadAllLines($ini)
 }
 
-# Enable = 1 in each section, the section added where it is missing. VPX
-# writes every setting it knows with an empty value for its default, so the
-# line is usually there already.
-$want = @("Plugin.PPUC", "Plugin.PUP", "Plugin.AltSound")
+# The settings, each set in its section, the section added where it is
+# missing. VPX writes every setting it knows with an empty value for its
+# default, so the line is usually there already.
+# - PPUC, PUP and AltSound switched on.
+# - PPUC's scoreboard drawn before PUP's and B2S's renderers on the Backglass
+#   and ScoreView windows. VPX gives every renderer priority 0 and keeps the
+#   order the plugins answered in for a tie, which is the order it found their
+#   folders in, so PUP's may come first and its scene take the window without
+#   the scoreboard (docs/VPX_PLUGIN.md). 100 is VPX's highest.
+$settings = @(
+   @("Plugin.PPUC", "Enable", "1"),
+   @("Plugin.PUP", "Enable", "1"),
+   @("Plugin.AltSound", "Enable", "1"),
+   @("Backglass", "Priority.PPUC_Scoreboard", "100"),
+   @("ScoreView", "Priority.PPUC_Scoreboard", "100")
+)
 $done = @{}
 $seen = @{}
 $current = ""
 $out = New-Object System.Collections.Generic.List[string]
 function Close-Section {
-   if ($want -contains $script:current -and -not $script:done[$script:current]) {
-      $script:out.Add("Enable = 1")
-      $script:done[$script:current] = $true
+   for ($i = 0; $i -lt $script:settings.Count; $i++) {
+      $s = $script:settings[$i]
+      if ($s[0] -eq $script:current -and -not $script:done[$i]) {
+         $script:out.Add("$($s[1]) = $($s[2])")
+         $script:done[$i] = $true
+      }
    }
 }
 foreach ($line in $lines) {
@@ -94,26 +109,42 @@ foreach ($line in $lines) {
       $out.Add($line)
       continue
    }
-   if ($want -contains $current -and $line -match '^\s*Enable\s*=') {
-      if (-not $done[$current]) {
-         $out.Add("Enable = 1")
-         $done[$current] = $true
+   $handled = $false
+   $eq = $line.IndexOf("=")
+   if ($eq -gt 0) {
+      $name = $line.Substring(0, $eq).Trim()
+      for ($i = 0; $i -lt $settings.Count; $i++) {
+         if ($settings[$i][0] -eq $current -and $settings[$i][1] -eq $name) {
+            if (-not $done[$i]) {
+               $out.Add("$name = $($settings[$i][2])")
+               $done[$i] = $true
+            }
+            $handled = $true
+            break
+         }
       }
-      continue
    }
-   $out.Add($line)
+   if (-not $handled) { $out.Add($line) }
 }
 Close-Section
-foreach ($section in $want) {
+for ($i = 0; $i -lt $settings.Count; $i++) {
+   $section = $settings[$i][0]
    if (-not $seen[$section]) {
       $out.Add("")
       $out.Add("[$section]")
-      $out.Add("Enable = 1")
+      for ($k = $i; $k -lt $settings.Count; $k++) {
+         if ($settings[$k][0] -eq $section) {
+            $out.Add("$($settings[$k][1]) = $($settings[$k][2])")
+            $done[$k] = $true
+         }
+      }
+      $seen[$section] = $true
    }
 }
 # UTF-8 without a byte order mark, as VPX writes it.
 [System.IO.File]::WriteAllLines($ini, $out, (New-Object System.Text.UTF8Encoding $false))
 Write-Host "  switched on the PPUC, PUP and AltSound plugins in $ini"
+Write-Host "  and put PPUC's scoreboard first on the Backglass and ScoreView windows"
 
 Write-Host ""
 Write-Host "Done. Start Visual Pinball X and play a table with PPUC."

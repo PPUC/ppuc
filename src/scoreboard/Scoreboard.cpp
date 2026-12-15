@@ -82,7 +82,16 @@ SDL_Texture* Board::Picture(const std::string& name)
   if (it != m_pictures.end()) return it->second;
   std::string error;
   SDL_Texture* texture = LoadTexture(m_renderer, (std::filesystem::path(m_folder) / name).string(), &error);
-  if (texture == nullptr) SDL_Log("Scoreboard: %s", error.c_str());  // before a board has its warning hook
+  // To the host's log (VPX's), where a board has its warning hook: a picture
+  // that does not load leaves its field empty, and SDL's own log does not
+  // reach vpinball.log. Said once, the name is remembered as missing.
+  if (texture == nullptr)
+  {
+    if (m_warn)
+      Warn("Scoreboard: " + error);
+    else
+      SDL_Log("Scoreboard: %s", error.c_str());
+  }
   m_pictures[name] = texture;
   return texture;
 }

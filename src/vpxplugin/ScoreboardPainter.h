@@ -65,6 +65,16 @@ class ScoreboardPainter
   // be drawn under it. Thread safe.
   bool VideoActive() const { return m_videoActive.load(std::memory_order_acquire); }
 
+  // Which of VPX's windows asked the plugin to draw, and on which it drew the
+  // board, noted by the renderers. The painter says once where the board is
+  // shown, or, when it is drawn but nowhere shown after 15 s, why that likely
+  // is: on a cabinet another plugin's renderer (PUP's) took the window. Thread
+  // safe.
+  static constexpr int kBackglass = 1;
+  static constexpr int kScoreView = 2;
+  void NoteAsked(int window) { m_asked.fetch_or(window, std::memory_order_relaxed); }
+  void NoteShown(int window) { m_shown.fetch_or(window, std::memory_order_relaxed); }
+
  private:
   void ThreadMain(scoreboard::Layout layout, std::string folder, scoreboard::Feed* feed, const tools::PageFeed* tools,
                   const tools::ServiceNotice* notice);
@@ -77,6 +87,8 @@ class ScoreboardPainter
   bool m_stop = false;
   std::atomic<bool> m_fillWindow{true};
   std::atomic<bool> m_videoActive{false};
+  std::atomic<int> m_asked{0};
+  std::atomic<int> m_shown{0};
 
   int m_width = 0;
   int m_height = 0;
