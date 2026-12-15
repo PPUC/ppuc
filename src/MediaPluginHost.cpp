@@ -9,6 +9,17 @@
 #endif
 #include "ScriptObject.h"
 
+// vpinball's pause message (ControllerPlugin.h, altsound-pause); defined here
+// for VPX headers without it
+#ifndef CTLPI_ON_PAUSE_CHG_MSG
+#define CTLPI_ON_PAUSE_CHG_MSG "OnPauseChanged:1"
+typedef struct ControllerPauseMsg
+{
+  uint32_t endpointId;
+  int paused;
+} ControllerPauseMsg;
+#endif
+
 #include <algorithm>
 #include <array>
 #include <atomic>
@@ -537,6 +548,7 @@ public:
   void OnSoundCommand(int boardNo, int cmd);
   bool SendSoundCommand(int boardNo, uint32_t cmd, std::string* error);
   void Process();
+  void SetGamePaused(bool paused) { pendingPause_.store(paused ? 1 : 0); }
 
 private:
   static void HostPluginLoad(uint32_t, const MsgPluginAPI*) {}
@@ -700,6 +712,9 @@ private:
   std::string controllerGameId_;
   unsigned int b2sStateChangeId_ = 0;
   unsigned int serumTriggerSceneId_ = 0;
+  unsigned int onPauseChgId_ = 0;
+  std::atomic<int> pendingPause_{-1};  // -1 none, else 0/1 to send
+  bool gamePaused_ = false;
 
   AudioSrcId pinmameAudioSrc_ = {};
   ScriptObject b2sServer_;
@@ -801,6 +816,7 @@ bool MediaPluginHost::Impl::Initialize(const Options& options,
   // because PPUC is what publishes those -- nothing in vpinball does, so the
   // colorizer heard nothing in any other host.
   serumTriggerSceneId_ = api.GetMsgID("Serum", "TriggerScene:1");
+  onPauseChgId_ = api.GetMsgID(CTLPI_NAMESPACE, CTLPI_ON_PAUSE_CHG_MSG);
 
   // Overriding is declared source to source, so the host has to see the whole
   // published topology to know which lanes AltSound (or anything else) is
@@ -935,6 +951,11 @@ void MediaPluginHost::Impl::Shutdown()
   {
     api.ReleaseMsgID(serumTriggerSceneId_);
     serumTriggerSceneId_ = 0;
+  }
+  if (onPauseChgId_ != 0)
+  {
+    api.ReleaseMsgID(onPauseChgId_);
+    onPauseChgId_ = 0;
   }
   if (onAudioCmdId_ != 0)
   {
@@ -1303,6 +1324,13 @@ void MediaPluginHost::Impl::Process()
   if (!initialized_)
   {
     return;
+  }
+  // A pause or its end, on the thread the bus belongs to.
+  if (const int pause = pendingPause_.exchange(-1); pause >= 0 && (pause != 0) != gamePaused_ && onPauseChgId_ != 0)
+  {
+    gamePaused_ = pause != 0;
+    ControllerPauseMsg msg{.endpointId = bus_.HostEndpointId(), .paused = pause};
+    bus_.Api().BroadcastMsg(bus_.HostEndpointId(), onPauseChgId_, &msg);
   }
   // Before anything draws this frame.
   DestroyDeadTextures();
@@ -2239,6 +2267,8 @@ void MediaPluginHost::SetGameInfo(const char* gameId, uint64_t hardwareGen)
 void MediaPluginHost::OnGameStart() { impl_->OnGameStart(); }
 
 void MediaPluginHost::OnGameEnd() { impl_->OnGameEnd(); }
+
+void MediaPluginHost::SetGamePaused(bool paused) { impl_->SetGamePaused(paused); }
 
 void MediaPluginHost::QueueEvent(char source, int id, int value)
 {

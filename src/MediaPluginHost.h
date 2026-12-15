@@ -72,6 +72,10 @@ class MediaPluginHost
   void OnGameStart();
   void OnGameEnd();
   void QueueEvent(char source, int id, int value);
+  // The game was frozen or given back (a service test): AltSound and PUP
+  // pause with it and resume what they paused (vpinball's OnPauseChanged,
+  // as VPX's controllers send it). Any thread; sent on the next Process().
+  void SetGamePaused(bool paused);
 
   // A ROM-less game's lamps, solenoids and GI strings as the boards are told
   // them. With Options::provideController they are published, from game start

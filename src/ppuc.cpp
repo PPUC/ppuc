@@ -3453,6 +3453,11 @@ static void CloseServiceTest()
     {
         g_pauseEngine(false);
         g_serviceTest.enginePaused = false;
+        // AltSound and PUP resume what they paused with the game
+        if (pMediaPluginHost != nullptr)
+        {
+            pMediaPluginHost->SetGamePaused(false);
+        }
     }
     // Back to whatever the game is doing: playing if a game is running, silent
     // if the machine is in attract.
@@ -3481,6 +3486,12 @@ static bool OpenServiceTest(TestKind kind)
     if (g_pauseEngine)
     {
         g_serviceTest.enginePaused = g_pauseEngine(true);
+        // AltSound and PUP pause with the game: a mode's film and its music
+        // stand still while the test runs and go on where they were
+        if (g_serviceTest.enginePaused && pMediaPluginHost != nullptr)
+        {
+            pMediaPluginHost->SetGamePaused(true);
+        }
     }
 
     if (kind != TestKind::Switches)
