@@ -1685,9 +1685,23 @@ static bool ScoreViewSuitsBoard()
 static BoardPlace ScoreboardPlace()
 {
 #ifdef PPUC_VPX_SCOREBOARD
+  // The automatic choice, made once per game: at the first time VPX asked the
+  // plugin to draw on ScoreView, or after kScoreViewSeenMs without it. VPX's
+  // windows can change while it runs (its in-game display settings put the
+  // embedded ScoreView back to VPinballX.ini's 768x192 over the table's own
+  // 800x450), and the board does not move when they do.
+  static BoardPlace decided = BoardPlace::None;
+  static uint64_t runningSinceMs = 0;
   if (!ScoreboardRunning())
   {
+    decided = BoardPlace::None;
+    runningSinceMs = 0;
+    scoreViewAskedMs = 0;
     return BoardPlace::None;
+  }
+  if (runningSinceMs == 0)
+  {
+    runningSinceMs = SDL_GetTicks();
   }
   switch (scoreboardPlaceProp_Get())
   {
@@ -1704,15 +1718,22 @@ static BoardPlace ScoreboardPlace()
   // embedded ScoreView, a cabinet's third screen), the B2S keeping the
   // backglass; otherwise over the B2S on the backglass (a cabinet with a DMD
   // strip as its ScoreView, or none).
+  if (decided != BoardPlace::None)
+  {
+    return decided;
+  }
   BoardPlace place = BoardPlace::Backglass;
   if (B2SHosted() && !controller->GameController().ScoreboardLayout().hasBackglassPlace && ScoreViewSuitsBoard())
   {
     place = BoardPlace::ScoreView;
   }
-  static BoardPlace said = BoardPlace::None;
-  if (place != said)
+  // Decided once ScoreView was seen, or once it had the time to be; until
+  // then the backglass stands in (the board has no frame yet anyway).
+  const bool settled = scoreViewAskedMs != 0 || SDL_GetTicks() - runningSinceMs > kScoreViewSeenMs ||
+                       controller->GameController().ScoreboardLayout().hasBackglassPlace;
+  if (settled)
   {
-    said = place;
+    decided = place;
     LPI_LOGI_CPP("PPUC: scoreboard on the "s + (place == BoardPlace::ScoreView ? "ScoreView"s : "Backglass"s) +
                  " window (ScoreboardPlace Automatic; ScoreView " +
                  (scoreViewAskedMs == 0 ? "not seen"s

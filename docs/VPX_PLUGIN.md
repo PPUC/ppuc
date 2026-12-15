@@ -436,9 +436,13 @@ before the plugin depends on it. The PinMAME engine path stays in `ppuc.cpp`.
   in the layout (`backglass: [x, y, w, h]` in percent of the B2S picture) over
   the B2S there; with a B2S and no place the ScoreView window, the cabinet's
   third screen, with the B2S on the Backglass window, when that window is a
-  screen for the board: VPX asks the plugin to draw there (within the last
-  2 s) and its shape is within 1.6 times the board's either way (a 16:9 board
-  suits 4:3 and 21:9). A cabinet whose ScoreView is a DMD strip (jsm174's:
+  screen for the board: VPX asks the plugin to draw there and its shape is
+  within 1.6 times the board's either way (a 16:9 board suits 4:3 and
+  21:9). The choice is made once per game, at the first time VPX asks on
+  ScoreView (or after 2 s without), and kept: VPX's in-game display
+  settings put an embedded ScoreView back to `VPinballX.ini`'s size (768x192)
+  over the table's own `<Table>.ini` (800x450 for Trinity), which moved the
+  board to the backglass mid-game before. A cabinet whose ScoreView is a DMD strip (jsm174's:
   1360x339 under a 1024x768 backglass) or that has none gets the board on the
   backglass, over the B2S. The plugin logs its choice (`PPUC: scoreboard on
   the Backglass window (ScoreboardPlace Automatic; ScoreView 1360x339, a
