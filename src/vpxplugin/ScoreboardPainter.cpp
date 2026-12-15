@@ -258,7 +258,10 @@ void ScoreboardPainter::ThreadMain(scoreboard::Layout layout, std::string folder
           saidShown = true;
           Log(false, "Scoreboard: shown on VPX's " + WindowNames(shown) + " window");
         }
-        else if (shown == 0 && !first && !saidUnseen && !saidShown && nowMs - firstAtMs >= kUnseenAfterMs)
+        // nowMs is from before this pass drew, firstAtMs from after its first
+        // frame: the time since is read now, not as nowMs - firstAtMs (which
+        // wraps on the pass that drew the first frame and fired at once).
+        else if (shown == 0 && !first && !saidUnseen && !saidShown && SteadyMs() - firstAtMs >= kUnseenAfterMs)
         {
           saidUnseen = true;
           const int asked = m_asked.load(std::memory_order_relaxed);
@@ -275,9 +278,9 @@ void ScoreboardPainter::ThreadMain(scoreboard::Layout layout, std::string folder
           {
             Log(true, "Scoreboard drawn but not shown: VPX asked PPUC_Scoreboard to draw on its " +
                           WindowNames(asked) +
-                          " window, which is not the scoreboard's place (the plugin's setting ScoreboardPlace; "
-                          "Automatic: the Backglass window without a B2S, with a B2S on it where the layout has a "
-                          "place there, else the ScoreView window)");
+                          " window, and the board was drawn on none of them. Its place (the plugin's setting "
+                          "ScoreboardPlace, logged as \"PPUC: scoreboard on the ... window\") is a window VPX "
+                          "did not ask on");
           }
         }
         if (statsFrames > 0 && nowMs - statsSinceMs >= 30'000)

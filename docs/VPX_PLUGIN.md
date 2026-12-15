@@ -510,8 +510,9 @@ before the plugin depends on it. The PinMAME engine path stays in `ppuc.cpp`.
     it.
   - `Scoreboard drawn but not shown: ...` (15 s after the first frame): VPX
     did not ask the plugin to draw on either window (another renderer is
-    ahead of it: the priorities above, or no such window), or asked on a
-    window that is not the scoreboard's place (`ScoreboardPlace`).
+    ahead of it: the priorities above, or no such window), or asked only on
+    windows that are not the scoreboard's place (`ScoreboardPlace`, logged
+    as `PPUC: scoreboard on the ... window`).
   - `PPUC: PUP's videos show through the scoreboard's window`: PUP's scene
     is drawn under it.
 
