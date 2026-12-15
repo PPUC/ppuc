@@ -84,8 +84,11 @@ if [ "${expected}" != "${found}" ] || [ ! -f "${VPX_DIR}/CMakeLists.txt" ]; then
    if [ -n "${source_dir}" ]; then
       echo "Copying VPINBALL_SOURCE_DIR: ${source_dir}"
       mkdir -p "${VPX_DIR}"
-      rsync -a --exclude .git --exclude /external --exclude /build --exclude /third-party/build-libs \
-         --exclude /third-party/runtime-libs "${source_dir}/" "${VPX_DIR}/"
+      # Not what a build of that checkout made, but its folders per platform:
+      # VPX's external.sh copies its libraries into them.
+      rsync -a --exclude .git --exclude /external --exclude /build \
+         --exclude '/third-party/build-libs/*/**' --exclude '/third-party/runtime-libs/*/**' \
+         "${source_dir}/" "${VPX_DIR}/"
    else
       (
          cd "${VPX_CACHE_DIR}"
