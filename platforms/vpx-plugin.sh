@@ -20,9 +20,11 @@
 # Linux. VPX ships them as DLLs (SDL364.dll, SDL3_image64.dll, SDL3_ttf64.dll on
 # x64, SDL3.dll and so on on x86), and the plugin links to those DLLs by name:
 # their headers come from the revisions VPX pins, and their import libraries
-# are made from the export lists in the same sources (src/*.sym), so SDL itself
-# is never built here. At run time Windows finds them in VPX's folder, where VPX
-# has already loaded them.
+# are made from the export lists in the same sources (src/*.sym). At run time
+# Windows finds SDL3 and SDL3_ttf in VPX's folder, where VPX has already loaded
+# them. SDL3_image is not there: VPX ships it only in the folders of the plugins
+# that use it (PUP, FlexDMD). So the plugin brings its own SDL3_image DLL, built
+# here as VPX builds it, from VPX's revisions of SDL and SDL_image.
 
 set -e
 
@@ -180,6 +182,58 @@ stage_vpx_sdl_library() {
 stage_vpx_sdl_library SDL "${VPX_SDL_SHA}" src/dynapi/SDL_dynapi.sym SDL3 "SDL3${DLL_SUFFIX}"
 stage_vpx_sdl_library SDL_image "${VPX_SDL_IMAGE_SHA}" src/SDL_image.sym SDL3_image "SDL3_image${DLL_SUFFIX}"
 stage_vpx_sdl_library SDL_ttf "${VPX_SDL_TTF_SHA}" src/SDL_ttf.sym SDL3_ttf "SDL3_ttf${DLL_SUFFIX}"
+
+# SDL3_image's DLL, which goes beside the plugin. VPX keeps SDL3 and SDL3_ttf
+# in its own folder, but SDL3_image only in the folders of the plugins that use
+# it (plugins/pup, plugins/flexdmd), so without a copy of its own the plugin
+# loads only where PUP or FlexDMD has loaded theirs first. Built as VPX builds
+# it (its platforms/windows-<arch>/external.sh): VPX's revisions of SDL and
+# SDL_image, the same names and options, so that it imports VPX's SDL3 DLL.
+# SDL is built only for SDL_image to link against; VPX's own is used. One
+# difference: the C runtime is linked in, as for the plugin, so that it needs
+# no Visual C++ Redistributable either.
+SDL_IMAGE_DLL="SDL3_image${DLL_SUFFIX}.dll"
+SDL_IMAGE_KEY="${VPX_SDL_SHA}-${VPX_SDL_IMAGE_SHA}-${PLATFORM}-${ARCH}-${BUILD_TYPE}-mt"
+if [ "$(cat SDL3_image_dll/cache.txt 2>/dev/null)" != "${SDL_IMAGE_KEY}" ] ||
+   [ ! -f "SDL3_image_dll/SDL_image/build/${BUILD_TYPE}/${SDL_IMAGE_DLL}" ]; then
+   echo "Building ${SDL_IMAGE_DLL} (SDL ${VPX_SDL_SHA}, SDL_image ${VPX_SDL_IMAGE_SHA})"
+   rm -rf SDL3_image_dll
+   mkdir SDL3_image_dll
+   (
+      cd SDL3_image_dll
+      curl -sfL "https://github.com/libsdl-org/SDL/archive/${VPX_SDL_SHA}.tar.gz" -o SDL.tar.gz
+      tar xzf SDL.tar.gz --exclude='*/Xcode/*'
+      mv "SDL-${VPX_SDL_SHA}" SDL
+      if [ "${ARCH}" = "x64" ]; then
+         sed -i.bak 's/OUTPUT_NAME "SDL3"/OUTPUT_NAME "SDL364"/g' SDL/CMakeLists.txt
+      fi
+      cmake "${GENERATOR_ARGS[@]}" -A "${GENERATOR_ARCH}" -S SDL -B SDL/build \
+         -DSDL_SHARED=ON -DSDL_STATIC=OFF -DSDL_TEST_LIBRARY=OFF
+      cmake --build SDL/build --config "${BUILD_TYPE}"
+
+      curl -sfL "https://github.com/libsdl-org/SDL_image/archive/${VPX_SDL_IMAGE_SHA}.tar.gz" -o SDL_image.tar.gz
+      tar xzf SDL_image.tar.gz --exclude='*/Xcode/*'
+      mv "SDL_image-${VPX_SDL_IMAGE_SHA}" SDL_image
+      if [ "${ARCH}" = "x64" ]; then
+         sed -i.bak 's/OUTPUT_NAME "SDL3_image"/OUTPUT_NAME "SDL3_image64"/g' SDL_image/CMakeLists.txt
+      fi
+      ( cd SDL_image && ./external/download.sh )
+      cmake "${GENERATOR_ARGS[@]}" -A "${GENERATOR_ARCH}" -S SDL_image -B SDL_image/build \
+         -DBUILD_SHARED_LIBS=ON \
+         -DSDLIMAGE_SAMPLES=OFF \
+         -DSDLIMAGE_DEPS_SHARED=ON \
+         -DSDLIMAGE_VENDORED=ON \
+         -DSDLIMAGE_AVIF=OFF \
+         -DSDLIMAGE_WEBP=OFF \
+         -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded \
+         -DSDL3_DIR="$(pwd)/SDL/build"
+      cmake --build SDL_image/build --config "${BUILD_TYPE}"
+      rm -f SDL.tar.gz SDL_image.tar.gz
+   )
+   echo "${SDL_IMAGE_KEY}" > SDL3_image_dll/cache.txt
+fi
+rm -f "${RUNTIME_LIBS}"/SDL3_image*.dll
+cp "SDL3_image_dll/SDL_image/build/${BUILD_TYPE}/${SDL_IMAGE_DLL}" "${RUNTIME_LIBS}/"
 fi
 
 # dr_mp3, for the MP3 sounds of ppuc.playSound (a video mode's): one header of
@@ -207,7 +261,8 @@ if [ -z "${YAML_CPP_SHA}" ]; then
 fi
 echo "  YAML_CPP_SHA: ${YAML_CPP_SHA} (libppuc's)"
 
-YAML_CPP_KEY="${YAML_CPP_SHA}-${PLATFORM}-${ARCH}-${BUILD_TYPE}"
+# -mt: the static C runtime on Windows (YAML_MSVC_SHARED_RT=OFF below).
+YAML_CPP_KEY="${YAML_CPP_SHA}-${PLATFORM}-${ARCH}-${BUILD_TYPE}-mt"
 if [ "${WASM}" = "1" ]; then
    YAML_CPP_LIB="libyaml-cpp.a"
 else
@@ -237,7 +292,9 @@ if [ "$(cat yaml-cpp/cache.txt 2>/dev/null)" != "${YAML_CPP_KEY}" ] ||
             -DCMAKE_BUILD_TYPE="${BUILD_TYPE}" -B build
          cmake --build build -- -j"${NUM_PROCS}"
       else
-         cmake "${GENERATOR_ARGS[@]}" -A "${GENERATOR_ARCH}" "${YAML_CPP_OPTIONS[@]}" -B build
+         # The C runtime linked in, as the plugin links it (CMakeLists.txt).
+         cmake "${GENERATOR_ARGS[@]}" -A "${GENERATOR_ARCH}" "${YAML_CPP_OPTIONS[@]}" \
+            -DYAML_MSVC_SHARED_RT=OFF -B build
          cmake --build build --config "${BUILD_TYPE}"
       fi
    )

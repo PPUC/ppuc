@@ -121,6 +121,14 @@ set(PPUC_STAGED_INCLUDE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/third-party/include")
 set(PPUC_STAGED_BUILD_LIB_DIR "${CMAKE_CURRENT_SOURCE_DIR}/third-party/build-libs/${PLATFORM}-${ARCH}")
 set(PPUC_STAGED_RUNTIME_LIB_DIR "${CMAKE_CURRENT_SOURCE_DIR}/third-party/runtime-libs/${PLATFORM}-${ARCH}")
 
+if(PPUC_ONLY_VPX_PLUGIN AND MSVC)
+   # The C and C++ runtime linked in, as VPX and its own plugins link it
+   # (MSVC_RUNTIME_LIBRARY in its make/CMakeLists_*.txt): the plugin then needs
+   # no Visual C++ Redistributable on the player's computer. yaml-cpp is built
+   # the same way (platforms/vpx-plugin.sh, YAML_MSVC_SHARED_RT=OFF).
+   set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+endif()
+
 if(PPUC_ONLY_VPX_PLUGIN)
    # The plugin draws with VPX's SDL; libsdldmd and libkmsdmd are the
    # executables'.
@@ -1041,8 +1049,9 @@ if(PPUC_BUILD_VPX_PLUGIN)
    # The scoreboard on VPX's Backglass window, drawn with SDL3, SDL3_image and
    # SDL3_ttf. Those are VPX's own: the plugin is linked against the staged
    # headers and libraries, but finds the ones in VPX at run time (rpath below)
-   # and so shares them with VPX and its plugins, PUP among them. None of them
-   # is copied beside the plugin.
+   # and so shares them with VPX and its plugins, PUP among them. SDL3_image
+   # goes beside the plugin on Linux and Windows, where VPX has it only in its
+   # plugins' folders (below).
    # On Windows only the MSVC plugin (platforms/vpx-plugin.sh), which links to
    # VPX's DLLs by their names there through import libraries made from SDL's
    # export lists; Windows finds them in VPX's folder.
@@ -1131,6 +1140,37 @@ if(PPUC_BUILD_VPX_PLUGIN)
          COMMAND "${CMAKE_COMMAND}" -E copy "${PPUC_YAML_CPP_RUNTIME_LIB}" "${PPUC_VPX_PLUGIN_DIR}"
       )
    endforeach()
+   # SDL3_image beside the plugin where VPX does not have it in its own folder.
+   # VPX keeps SDL3 and SDL3_ttf beside its executable on Linux and Windows, but
+   # SDL3_image only in the folders of the plugins that use it (plugins/pup,
+   # plugins/flexdmd), as each of those ships its own copy; macOS's app bundle
+   # has it in Contents/Frameworks, where the rpath above finds it. The loader
+   # shares one copy by its name (soname, DLL name) with any other plugin.
+   # Linux: ppuc's own build of it (external.sh), against VPX's SDL3; Windows:
+   # VPX's revision, built by platforms/vpx-plugin.sh with VPX's DLL names.
+   if(PPUC_HAVE_SDL3_TTF AND PPUC_VPX_SCOREBOARD_PLATFORM AND
+      (PLATFORM STREQUAL "linux" OR (PLATFORM STREQUAL "win" AND PPUC_ONLY_VPX_PLUGIN)))
+      if(PLATFORM STREQUAL "linux")
+         file(GLOB PPUC_SDL3_IMAGE_RUNTIME_LIBS "${PPUC_STAGED_RUNTIME_LIB_DIR}/libSDL3_image.so*")
+      else()
+         file(GLOB PPUC_SDL3_IMAGE_RUNTIME_LIBS "${PPUC_STAGED_RUNTIME_LIB_DIR}/SDL3_image*.dll")
+      endif()
+      if(NOT PPUC_SDL3_IMAGE_RUNTIME_LIBS)
+         message(FATAL_ERROR "plugin-ppuc: no SDL3_image in ${PPUC_STAGED_RUNTIME_LIB_DIR} to ship beside the plugin")
+      endif()
+      foreach(PPUC_SDL3_IMAGE_RUNTIME_LIB IN LISTS PPUC_SDL3_IMAGE_RUNTIME_LIBS)
+         # cp -a on Linux: libSDL3_image.so and .so.0 are links to the library.
+         if(PLATFORM STREQUAL "linux")
+            add_custom_command(TARGET PpucVpxPlugin POST_BUILD
+               COMMAND cp -a "${PPUC_SDL3_IMAGE_RUNTIME_LIB}" "${PPUC_VPX_PLUGIN_DIR}/"
+            )
+         else()
+            add_custom_command(TARGET PpucVpxPlugin POST_BUILD
+               COMMAND "${CMAKE_COMMAND}" -E copy "${PPUC_SDL3_IMAGE_RUNTIME_LIB}" "${PPUC_VPX_PLUGIN_DIR}"
+            )
+         endif()
+      endforeach()
+   endif()
 endif()
 
 # A plugin that observes the bus and logs what it sees. Built with the tests

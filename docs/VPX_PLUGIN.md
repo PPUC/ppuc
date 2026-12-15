@@ -15,8 +15,15 @@ switches PPUC, PUP and AltSound on in its `VPinballX.ini`, and on macOS takes
 the quarantine off. Checked 2026-12-13 with VPX 10.9.0's nightly
 `VPinballX_BGFX.app`: the plugin loads from
 `~/Library/Application Support/VPinballX/10.9/plugins/ppuc`. `plugin.cfg`'s version is ppuc's
-(`src/ppuc_version.h`). SDL3, SDL3_image and SDL3_ttf are VPX's, so the plugin
+(`src/ppuc_version.h`). SDL3 and SDL3_ttf are VPX's, so the plugin
 needs a VPX at least as new as the `VPINBALL_SHA` ppuc builds against.
+SDL3_image is VPX's on macOS (`Contents/Frameworks`). On Linux and Windows VPX
+ships it only in the folders of the plugins that use it (`plugins/pup`,
+`plugins/flexdmd`), so it goes beside the PPUC plugin as well; a tester on
+Linux found the plugin loading only with a copy taken from PUP's folder.
+`tools/check-vpx-plugin-deps.sh`, run by CI on every staged plugin, fails
+when the plugin or a library beside it needs one that is neither beside it,
+nor in VPX's own folder, nor the system's.
 
 **Windows** has no ppuc build with MSVC, VPX's own toolchain there, so the
 plugin is built on its own: `platforms/vpx-plugin.sh win x64|x86` stages only
@@ -31,9 +38,13 @@ found too: VPX loads a plugin with its folder as the DLL directory,
 plugin links to VPX's DLLs by their names (`SDL364.dll`, `SDL3_image64.dll`,
 `SDL3_ttf64.dll`; `SDL3.dll` and so on for x86) through import libraries the
 script makes with `lib.exe` from the export lists (`src/*.sym`) of the SDL
-sources at vpinball's own pins, which also give the headers. SDL is not built,
-and nothing of it ships with the plugin: Windows finds the DLLs in VPX's
-folder, already loaded by VPX. Not yet loaded in VPX on Windows.
+sources at vpinball's own pins, which also give the headers. Windows finds
+`SDL364.dll` and `SDL3_ttf64.dll` in VPX's folder, already loaded by VPX.
+`SDL3_image64.dll` is not there, so the script builds it as VPX does (VPX's
+revisions of SDL and SDL_image, its DLL names and options) and it goes beside
+the plugin. The plugin, yaml-cpp and that DLL link the C runtime in, as VPX
+and its own plugins do (`MSVC_RUNTIME_LIBRARY`), so none of them needs the
+Visual C++ Redistributable. Not yet loaded in VPX on Windows.
 
 **The web** (VPX's WebAssembly build, `PLATFORM=wasm`, `ARCH=wasm64`) loads
 no plugins at run time: VPX builds every plugin there as a static library,
@@ -412,10 +423,11 @@ before the plugin depends on it. The PinMAME engine path stays in `ppuc.cpp`.
 
   SDL3, SDL3_image and SDL3_ttf are VPX's own. The plugin is linked against
   the staged headers and libraries by their `@rpath` names, like VPX's PUP
-  plugin, and none of them is copied beside it: its rpath finds VPX's
-  `Contents/Frameworks` both from `Contents/PlugIns/ppuc` and from a plugins
-  folder elsewhere (`@executable_path/../Frameworks`). On Linux, `$ORIGIN/../..`
-  is VPX's folder. Windows has no scoreboard yet (the plugin builds without
+  plugin: its rpath finds VPX's `Contents/Frameworks` both from
+  `Contents/PlugIns/ppuc` and from a plugins folder elsewhere
+  (`@executable_path/../Frameworks`). On Linux, `$ORIGIN/../..` is VPX's
+  folder, which has SDL3 and SDL3_ttf but not SDL3_image: that one is
+  copied beside the plugin (`$ORIGIN`), as PUP and FlexDMD carry theirs. Windows has no scoreboard yet (the plugin builds without
   it there, and wherever SDL3_ttf is not staged).
 
   **Its place, and the B2S.** The setting `ScoreboardPlace` (*Automatic*,

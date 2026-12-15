@@ -571,7 +571,9 @@ freely, subject to the following restrictions:
 - License: Zlib. Its decoders include stb_image (public domain or MIT) and nanosvg (Zlib), which
   are part of SDL_image's own source.
 - Use: shared library `libSDL3_image` (`SDL3_image64.dll`). Its vendored image libraries are
-  built as separate libraries and are not shipped.
+  built as separate libraries and are not shipped. The VPX plugin carries a copy beside itself
+  on Linux (this revision) and on Windows (`SDL3_image64.dll`, `SDL3_image.dll` for x86, built
+  by `platforms/vpx-plugin.sh` at vpinball's `SDL_IMAGE_SHA`, same license).
 
 ```text
 Copyright (C) 1997-2026 Sam Lantinga <slouken@libsdl.org>

@@ -319,6 +319,12 @@ jobs:
         name: Test the VPX plugin installer
         shell: bash
         run: tools/test-vpx-installer.sh ppuc/vpx-plugins
+      # Every library the staged plugin needs is beside it, VPX's or the
+      # system's: nothing that only the build machine has.
+      - if: (matrix.platform != 'win-mingw')
+        name: Check the VPX plugin's libraries
+        shell: bash
+        run: tools/check-vpx-plugin-deps.sh ppuc/vpx-plugins
       # The VPX plugin on its own as well (ppuc_stage_vpx_plugin), for VPX
       # users who do not run ppuc. Its folder is vpx-plugins/ppuc, so the
       # artifact unpacks to ppuc/, the folder VPX's plugins folder wants.
@@ -366,6 +372,9 @@ jobs:
       - name: Test the VPX plugin installer
         shell: bash
         run: tools/test-vpx-installer.sh ppuc/vpx-plugins
+      - name: Check the VPX plugin's libraries
+        shell: bash
+        run: tools/check-vpx-plugin-deps.sh ppuc/vpx-plugins
       - name: Upload the VPX plugin
         uses: actions/upload-artifact@v7
         with:
