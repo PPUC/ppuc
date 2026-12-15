@@ -73,6 +73,8 @@
 #include "scoreboard/ScoreboardYaml.h"
 #include "HealthLog.h"
 #include "SwitchHold.h"
+#include "PausableClock.h"
+#include "PausedSwitches.h"
 #include "ThreadHandoff.h"
 #include "LedStringWalk.h"
 #include "LedStringWalkYaml.h"
@@ -702,6 +704,15 @@ bool g_playfieldAssistEnabled = false;
 // never calls out, it queues actions and events that are taken out under the
 // lock and acted on after it.
 std::mutex g_playfieldAssistMutex;
+// The game's time: GameCore, the rules, the playfield assist and the
+// interceptor's blinks all read it, so a service test that freezes the game
+// stops it for all of them at once (see PausableClock.h). The interceptor's
+// pulses stay on real time: a coil's on-time is physical.
+PausableClock g_gameClock;
+// True while a service test has the game frozen: the switch thread holds the
+// game's switches back (g_pausedSwitches), and the rules, the assist, the ball
+// search and the trough watch rest. Set by the main thread, read everywhere.
+std::atomic<bool> g_gamePaused{false};
 // Non-null only under engine: script. The ROM path needs no back-reference: the
 // tilting bob hit is forwarded to PinMAME like any other switch.
 GameCore* g_pGameCore = nullptr;
@@ -1476,7 +1487,8 @@ static void ServiceBallSearchRunner(PPUC* pPpuc, BallSearchRunner& runner, bool 
   // A rule is holding it off. Any round already running is stopped rather than
   // left mid-sequence, and the idle timer is pushed out so releasing the hold
   // does not immediately trip a search that was due while it was held.
-  if (g_ballSearchHeld.load(std::memory_order_acquire))
+  // A frozen game is held the same way: the test owns the coils.
+  if (g_ballSearchHeld.load(std::memory_order_acquire) || g_gamePaused.load(std::memory_order_acquire))
   {
     CancelActiveBallSearch(pPpuc, runner);
     ResetBallSearchIdle(runner, delayMs);
@@ -3443,6 +3455,12 @@ static void CloseServiceTest()
 {
     AllTestOutputsOff();
     g_serviceTest.walking = false;
+    // The test left every lamp it lit off, whatever the game had there. Back
+    // to what the game and the rules show, before the game runs again.
+    if (g_serviceTest.enginePaused)
+    {
+        g_interceptorOutputs.Reassert(g_ppucSink);
+    }
 
     if (g_serviceTest.gameOnRaised && pPpuc != nullptr)
     {
@@ -5957,7 +5975,8 @@ static void ServiceSwitchHold(GameEngine* pEngine)
 
 static void ServiceBallTroughWatch(GameEngine* pEngine)
 {
-    if (opt_ball_trough_switch == 0 || pEngine == nullptr || !pEngine->IsReady())
+    if (opt_ball_trough_switch == 0 || pEngine == nullptr || !pEngine->IsReady() ||
+        g_gamePaused.load(std::memory_order_acquire))
     {
         return;
     }
@@ -8389,6 +8408,9 @@ static void HandleSwitchOnMainThread(int number, uint8_t newSwitchState, bool fo
   NoteSongPickerSwitch(number, newSwitchState);
 }
 
+// What a frozen game was not told. Switch thread only.
+static PausedSwitches g_pausedSwitches;
+
 // The switch thread's half of a switch change: tilt and ball save, the rules,
 // the engine, the ball search and the trough watch.
 static void HandleSwitchOnSwitchThread(GameEngine* pEngine, BallSearchRunner& ballSearchRunner,
@@ -8401,6 +8423,22 @@ static void HandleSwitchOnSwitchThread(GameEngine* pEngine, BallSearchRunner& ba
     BallTroughWatch::NoteSwitch(g_troughWatch, newSwitchState != 0, SDL_GetTicks());
   }
   NoteBallSearchSwitchUpdate(pPpuc, ballSearchRunner, number, newSwitchState, ballSearchDelayMs);
+
+  // A service test has the game frozen: the jet the coil test fires and the
+  // rollover the switch test is pressing are not play. Neither the assist, nor
+  // the rules, nor the engine, nor the media hear of it now; the game gets the
+  // net change when it goes on (PausedSwitches.h).
+  if (g_gamePaused.load(std::memory_order_acquire))
+  {
+    g_pausedSwitches.Hold(number, newSwitchState);
+    if (opt_debug || opt_debug_switches)
+    {
+      printf("[%10.3f] Switch updated: #%d, %d (held: the game is paused)\n", DebugTimestampMs(), number,
+             newSwitchState);
+    }
+    return;
+  }
+  g_pausedSwitches.NoteForwarded(number, newSwitchState);
 
   // Tilt warnings, ball save and the rules decide whether the engine sees it
   // at all, under either engine.
@@ -8631,16 +8669,36 @@ static void RunSwitchThread(GameEngine* pEngine, BallSearchRunner& ballSearchRun
   std::vector<GameEngineOutputChange> giChanges;
   std::vector<std::pair<int, uint8_t>> injected;
   std::vector<std::pair<int, uint8_t>> benchSwitches;
+  bool wasPaused = false;
 
   while (running.load(std::memory_order_acquire) && !stop.load(std::memory_order_acquire))
   {
     std::this_thread::sleep_for(std::chrono::microseconds(SWITCH_LOOP_SLEEP_US));
     LoopStallWatch stallWatch(opt_debug_audio, "Switch loop");
 
+    // The game goes on: first what changed on the playfield while it was
+    // frozen, as if it had just happened, then everything new.
+    const bool paused = g_gamePaused.load(std::memory_order_acquire);
+    if (wasPaused && !paused)
+    {
+      for (const auto& [number, state] : g_pausedSwitches.TakeNetChanges())
+      {
+        printf("PPUC: switch %d changed while the game was paused; the game is told now\n", number);
+        HandleSwitchOnSwitchThread(pEngine, ballSearchRunner, ballSearchDelayMs, number, state);
+      }
+    }
+    wasPaused = paused;
+
     // From the keyboard, on the main thread.
     g_injectedSwitches.TakeAll(injected);
     for (const auto& [number, state] : injected)
     {
+      if (g_gamePaused.load(std::memory_order_acquire))
+      {
+        g_pausedSwitches.Hold(number, state);
+        continue;
+      }
+      g_pausedSwitches.NoteForwarded(number, state);
       SendSwitchToEngine(pEngine, number, state);
     }
 
@@ -8726,7 +8784,11 @@ static void RunSwitchThread(GameEngine* pEngine, BallSearchRunner& ballSearchRun
     {
       PollEngineOutputs(pEngine, lampChanges, giChanges, pollGis);
     }
-    if (pLuaRulesEngine)
+    // Frozen, the rules and the assist rest: their clock stands still anyway,
+    // and a tick would only find nothing due. The interceptor still runs, for
+    // the pulses -- the coil test's own among them -- that end on real time.
+    const bool gamePaused = g_gamePaused.load(std::memory_order_acquire);
+    if (pLuaRulesEngine && !gamePaused)
     {
       pLuaRulesEngine->Update();
       if (pLuaRulesEngine->HasFatalError())
@@ -8741,7 +8803,7 @@ static void RunSwitchThread(GameEngine* pEngine, BallSearchRunner& ballSearchRun
     }
     stallWatch.Phase("rules");
 
-    if (ready)
+    if (ready && !gamePaused)
     {
       ServicePlayfieldAssist(CurrentRulesParts());
     }
@@ -9839,6 +9901,14 @@ int main(int argc, char** argv)
     g_benchOn.store(true, std::memory_order_release);
   }
 
+  // Tilt warnings, ball save and the rules' blinks on the game's time, which
+  // a service test stops; the rules' and GameCore's are set where they are
+  // made. Pulses stay on real time (InterceptorOutputs::SetPulseClock).
+  g_playfieldAssist.SetClock(g_gameClock.Fn());
+  g_interceptorOutputs.SetClock(
+      [] { return std::chrono::steady_clock::time_point(std::chrono::milliseconds(g_gameClock.NowMs())); });
+  g_interceptorOutputs.SetPulseClock([] { return std::chrono::steady_clock::now(); });
+
   // Tilt warnings and ball save, for BOTH engines. Giving an early-electronic
   // ROM features it never had is much of the point.
   g_playfieldAssistEnabled = machineBase.playfieldAssist;
@@ -10577,6 +10647,7 @@ int main(int argc, char** argv)
   if (opt_rules_enabled && HasOptionValue(opt_rules))
   {
     pLuaRulesEngine = std::make_unique<LuaRulesEngine>();
+    pLuaRulesEngine->SetClock(g_gameClock.Fn());
     pLuaRulesEngine->SetDebug(opt_debug || opt_debug_effects);
     pLuaRulesEngine->SetAdjustments(&g_adjustments);
     pLuaRulesEngine->SetMachineMemory(&g_machineMemory);
@@ -11098,6 +11169,9 @@ int main(int argc, char** argv)
     };
 
     auto scriptEngine = std::make_unique<ScriptEngine>(std::move(scriptOptions), g_gameConfig, std::move(machineIo));
+    // GameCore and the DMD's pacing on the game's time, which a service test
+    // stops (g_pauseEngine).
+    scriptEngine->SetClock(g_gameClock.Fn());
     // Lets the tilt decision reach GameCore. GameCore does not watch the bob
     // itself; PlayfieldAssist counted the warnings and decided.
     g_pGameCore = &scriptEngine->Game();
@@ -11228,7 +11302,34 @@ int main(int argc, char** argv)
   g_interceptorOutputs.sendSwitch = [&pEngine](int number, uint8_t state)
   { SendSwitchToEngine(pEngine.get(), number, state); };
   // What lets a service test freeze the game and give it back afterwards.
-  g_pauseEngine = [&pEngine](bool paused) { return pEngine && pEngine->SetPaused(paused); };
+  //
+  // The engine is only part of the game. The rules, the assist and the
+  // interceptor's blinks stop with the game clock, and the switches are held
+  // back from the moment before the engine stops until after it runs again:
+  // nothing the test does reaches the game, under either engine. An engine
+  // that cannot pause leaves everything running, and the test screen says so.
+  g_pauseEngine = [&pEngine](bool paused)
+  {
+    if (!pEngine)
+    {
+      return false;
+    }
+    if (paused)
+    {
+      g_gamePaused.store(true, std::memory_order_release);
+      if (!pEngine->SetPaused(true))
+      {
+        g_gamePaused.store(false, std::memory_order_release);
+        return false;
+      }
+      g_gameClock.SetPaused(true);
+      return true;
+    }
+    g_gameClock.SetPaused(false);
+    pEngine->SetPaused(false);
+    g_gamePaused.store(false, std::memory_order_release);
+    return true;
+  };
   if (pPpuc != nullptr)
   {
     for (const auto& ppucSwitch : pPpuc->GetSwitches())

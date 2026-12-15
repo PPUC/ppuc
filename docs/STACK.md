@@ -637,6 +637,13 @@ on the USB stick (adjustments, machine memory, the switch report under the game
 folder's `state/`) are written by the main thread only; a rule's `ppuc.nvSet`
 only changes memory.
 
+A service test freezes the game for every thread at once: the main thread sets
+`g_gamePaused`, pauses the engine and stops `g_gameClock` (`src/PausableClock.h`),
+the one clock GameCore, the rules, PlayfieldAssist and the interceptor's blinks
+read; the switch thread then holds the game's switches back and gives it only
+the net changes when it goes on (`src/PausedSwitches.h`). See
+[EM_GAMES.md](EM_GAMES.md#service-tests-freeze-the-game).
+
 **Effect stack**
 
 WS2812 strips are segmented: `WS2812FXEffect::deviceStackScope()` returns the

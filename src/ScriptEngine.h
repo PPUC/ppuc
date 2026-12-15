@@ -1,5 +1,6 @@
 #pragma once
 
+#include <atomic>
 #include <cstdint>
 #include <functional>
 #include <memory>
@@ -71,6 +72,14 @@ class ScriptEngine final : public GameEngine
   void PollChangedGis(std::vector<GameEngineOutputChange>& changes) override;
   void SendSwitch(int number, uint8_t state) override;
   bool HasCapability(Capability capability) const override;
+  // A service test froze the machine. Update() leaves GameCore alone -- no
+  // timer runs, no action reaches the machine, no event reaches the rules --
+  // and the DMD keeps its last frame, as PinMAME's does. Time stands still
+  // only if the clock does too: the host pauses the clock it gave SetClock
+  // (ppuc-pinmame's PausableClock). Switches are the host's to hold back. Any
+  // thread; takes effect at the next Update().
+  bool SetPaused(bool paused) override;
+  bool IsPaused() const { return m_paused.load(std::memory_order_acquire); }
 
   // Exposed so the Lua layer and the host can reach the game and the display.
   GameCore& Game() { return m_game; }
@@ -117,6 +126,7 @@ class ScriptEngine final : public GameEngine
   std::function<std::string()> m_noticeLanguage;
   bool m_builtinScreen = true;
   bool m_ready = false;
+  std::atomic<bool> m_paused{false};
   bool m_gameRunning = false;
   uint8_t m_lastBall = 0;
   uint8_t m_lastPlayer = 0;

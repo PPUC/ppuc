@@ -325,6 +325,46 @@ own high-power gate, the machine's `gameOnSolenoid`, which has no `pwmOutput`.
 `gameOnCoil` may name it all the same (`gameOnCoil: 31` on Dirty Harry): a game
 without its ROM then switches high power as the ROM did.
 
+## Service tests freeze the game
+
+Opening a coil, lamp, GI, flasher or switch test from the PPUC tools freezes a
+ROM-less game the way it freezes a ROM, and lets it go where it stood when the
+test closes. Under a ROM, PinMAME stops; without one the game is several parts,
+and `ppuc-pinmame` stops all of them:
+
+- **One game clock.** GameCore, the DMD's pacing, the Lua rules, tilt warnings
+  and ball save, and the interceptor's blinks all read `g_gameClock`
+  (`src/PausableClock.h`), which stands still while the test is open. A mode
+  timer, a ball save or a grace period is exactly as long afterwards as it was
+  when the test opened, and a mode timed to a PUP film stays in step with it,
+  since AltSound and PUP pause along (`OnPauseChanged`).
+- **No ticks.** `ScriptEngine::SetPaused` stops GameCore: no timer, no action,
+  no event; the DMD keeps its last frame. The rules' `Update()` and the
+  playfield assist are not called, and ball search and the trough watch rest.
+- **Switches held back.** What the test does to the playfield -- the jet the
+  coil test fires, a rollover pressed in the switch test, a drop target pushed
+  down -- reaches neither the assist, nor the rules, nor GameCore, nor the media.
+  When the game goes on it gets only the **net change**
+  (`src/PausedSwitches.h`): a switch now in a different state than the game
+  last knew, handled as if it had just happened. A jet that fired and opened
+  again is no change and does not score; a drop target left down is, and counts
+  once -- the game has to agree with the playfield, and a ROM's switch matrix
+  reads the same new state when PinMAME runs again. Volume and tools buttons
+  still go to the tools, and the switch test still shows every change.
+- **The test owns the outputs.** Nothing in the game drives a coil or lamp while
+  it is frozen, so the test is not overwritten. Pulses are the exception that
+  keeps running: a coil's on-time is physical and stays on real time
+  (`InterceptorOutputs::SetPulseClock`), so a coil firing as the game froze, and
+  every pulse of the coil test, still ends on time. When the test closes it
+  turns off what it lit, then `InterceptorOutputs::Reassert` puts every lamp
+  back to what the game and the rules show (blinks, rule overrides, the
+  engine's state) and re-drives the coils a rule holds. GI the test changed
+  stays as the test left it until the game next sets it.
+
+The same holding back applies to a ROM game: its Lua rules stop and its switches
+wait too. The VPX plugin pauses the same way on `Controller.Pause`, with its own
+clock (`VpxGameController::SetPaused`).
+
 ## The display
 
 Scores go to the DMD. With no DMD scripting at all, a built-in screen shows the

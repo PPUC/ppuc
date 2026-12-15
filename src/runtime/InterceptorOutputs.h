@@ -39,6 +39,13 @@ class InterceptorOutputs
   // Overrides the clock pulses and blinks are timed against. An empty function
   // restores the steady clock.
   void SetClock(Clock clock);
+  // Overrides the clock pulses alone are timed against; empty: the same clock
+  // as the blinks. A pulse is a coil's on-time, a physical width: a host whose
+  // game clock can pause (ppuc-pinmame, for a service test) keeps pulses on
+  // real time, so a coil that was firing when the game froze -- or that the
+  // coil test itself fires through here -- still ends on time. Blinks belong to
+  // the game and stand still with it.
+  void SetPulseClock(Clock clock);
 
   // Routes a rules-injected switch into whichever engine is running. Keeps this
   // class free of any engine header.
@@ -69,6 +76,12 @@ class InterceptorOutputs
   // Ends expired pulses and steps blinks. Called once per tick.
   void Service(const Sink& sink);
   void HandleAction(const Sink& sink, const RulesAction& action);
+  // Puts every lamp back to what it should show -- a blink's current phase, a
+  // rule's steady state, else the engine's -- and drives every coil a rule holds
+  // on again. For after a service test, which drives lamps and coils behind
+  // this class's back and leaves them off. Coils the engine drives are left
+  // alone: what is recorded for one may be a state a rule kept off the board.
+  void Reassert(const Sink& sink);
 
  private:
   struct CoilPulse
@@ -85,6 +98,7 @@ class InterceptorOutputs
   };
 
   std::chrono::steady_clock::time_point Now() const;
+  std::chrono::steady_clock::time_point PulseNow() const;
   uint8_t EngineCoil(int number) const;
   uint8_t EngineLamp(int number) const;
   // What a lamp shows without a blink: the rule's steady state, else the engine's.
@@ -99,5 +113,6 @@ class InterceptorOutputs
   // Lamps a rule set steady on or off (ppuc.setLamp) until it releases them.
   std::unordered_map<int, uint8_t> m_lampOverrides;
   Clock m_clock;
+  Clock m_pulseClock;
   std::mutex m_mutex;
 };

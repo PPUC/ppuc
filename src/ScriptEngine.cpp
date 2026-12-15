@@ -154,7 +154,7 @@ bool ScriptEngine::TryGetIdentity(Identity* pIdentity) const
 
 void ScriptEngine::Update()
 {
-  if (!m_ready)
+  if (!m_ready || m_paused.load(std::memory_order_acquire))
   {
     return;
   }
@@ -262,6 +262,12 @@ bool ScriptEngine::HasCapability(Capability capability) const
       return false;
   }
   return false;
+}
+
+bool ScriptEngine::SetPaused(bool paused)
+{
+  m_paused.store(paused, std::memory_order_release);
+  return true;
 }
 
 void ScriptEngine::SetClock(std::function<uint64_t()> clock)

@@ -1345,6 +1345,7 @@ if(PPUC_BUILD_TESTS)
       tests/test_ball_trough_watch.cpp
       tests/test_bench_balls.cpp
       tests/test_switch_hold.cpp
+      tests/test_service_test_pause.cpp
       tests/test_led_string_walk.cpp
       tests/test_game_package.cpp
       tests/test_table_folder.cpp

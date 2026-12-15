@@ -8,9 +8,20 @@ void InterceptorOutputs::SetClock(Clock clock)
   m_clock = std::move(clock);
 }
 
+void InterceptorOutputs::SetPulseClock(Clock clock)
+{
+  std::lock_guard<std::mutex> lock(m_mutex);
+  m_pulseClock = std::move(clock);
+}
+
 std::chrono::steady_clock::time_point InterceptorOutputs::Now() const
 {
   return m_clock ? m_clock() : std::chrono::steady_clock::now();
+}
+
+std::chrono::steady_clock::time_point InterceptorOutputs::PulseNow() const
+{
+  return m_pulseClock ? m_pulseClock() : Now();
 }
 
 uint8_t InterceptorOutputs::EngineCoil(int number) const
@@ -39,7 +50,7 @@ void InterceptorOutputs::ApplyEngineCoil(const Sink& sink, int number, uint8_t s
   {
     return;
   }
-  const auto now = Now();
+  const auto now = PulseNow();
   const auto pulseIt = m_coilPulses.find(number);
   if (m_coilHolds.count(number) != 0 || (pulseIt != m_coilPulses.end() && now < pulseIt->second.until))
   {
@@ -63,7 +74,7 @@ void InterceptorOutputs::ApplyEngineLamp(const Sink& sink, int number, uint8_t s
 void InterceptorOutputs::PulseCoil(const Sink& sink, int number, uint32_t durationMs)
 {
   std::lock_guard<std::mutex> lock(m_mutex);
-  const auto now = Now();
+  const auto now = PulseNow();
   auto& pulse = m_coilPulses[number];
   const auto until = now + std::chrono::milliseconds(durationMs == 0 ? 1 : durationMs);
   if (until > pulse.until)
@@ -135,11 +146,12 @@ void InterceptorOutputs::Service(const Sink& sink)
 {
   std::lock_guard<std::mutex> lock(m_mutex);
   const auto now = Now();
+  const auto pulseNow = PulseNow();
 
   auto coilIt = m_coilPulses.begin();
   while (coilIt != m_coilPulses.end())
   {
-    if (now >= coilIt->second.until)
+    if (pulseNow >= coilIt->second.until)
     {
       const int number = coilIt->first;
       coilIt = m_coilPulses.erase(coilIt);
@@ -166,6 +178,33 @@ void InterceptorOutputs::Service(const Sink& sink)
     blink.outputOn = !blink.outputOn;
     blink.nextToggle = now + std::chrono::milliseconds(blink.outputOn ? blink.onMs : blink.offMs);
     sink.SetLamp(entry.first, blink.outputOn ? 1 : 0);
+  }
+}
+
+void InterceptorOutputs::Reassert(const Sink& sink)
+{
+  std::lock_guard<std::mutex> lock(m_mutex);
+  for (const auto& [number, state] : m_engineLamps)
+  {
+    if (m_lampBlinks.find(number) == m_lampBlinks.end() && m_lampOverrides.find(number) == m_lampOverrides.end())
+    {
+      sink.SetLamp(number, state);
+    }
+  }
+  for (const auto& [number, state] : m_lampOverrides)
+  {
+    if (m_lampBlinks.find(number) == m_lampBlinks.end())
+    {
+      sink.SetLamp(number, state);
+    }
+  }
+  for (const auto& [number, blink] : m_lampBlinks)
+  {
+    sink.SetLamp(number, blink.outputOn ? 1 : 0);
+  }
+  for (const int number : m_coilHolds)
+  {
+    sink.DriveSolenoid(number, 1);
   }
 }
 
