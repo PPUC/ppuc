@@ -68,10 +68,9 @@ is that VPX.
   on what it needs for threads. Opening `vpinball.html` as a file does not work.
 - Click **Open table folder** and pick the table's folder: the `.vpx` with its `ppuc` folder and
   the rest the author publishes beside it.
-- The table's own `.ini` beside the `.vpx` switches PPUC on when the author put
-  `[Plugin.PPUC]` `Enable = 1` there. If not, add it (and `[Plugin.PUP]`, `[Plugin.AltSound]`,
-  `[Plugin.B2S]` as the table needs) with **Edit settings (VPinballX.ini)**, available after a
-  table has started once.
+- Or click **Open table file** and pick the table as a `.zip` of that folder.
+- PPUC, B2S, PUP and AltSound are on. `Enable = 0` under `[Plugin.PPUC]` in **Edit settings
+  (VPinballX.ini)** switches PPUC off.
 - Chrome and Edge save high scores and settings back into the table folder; other browsers keep
   them only until the page is closed.
 

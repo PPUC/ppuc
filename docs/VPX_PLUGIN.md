@@ -86,8 +86,11 @@ desktop.
 plus `vpinball-ppuc.cmake`. The result is VPX's web folder in
 `build/wasm-wasm64` of that tree. In the browser a table folder is
 copied to `/tables/<folder>/`, so `<table>.ppuc.yaml` and `ppuc/` beside the
-table are found as on the desktop. The plugin is off until
-`[Plugin.PPUC] Enable = 1`, as with VPX's own plugins.
+table are found as on the desktop. The hook registers an extra static
+plugin's `[Plugin.<id>] Enable` with `true` as its default, as VPX's own
+built-in plugins have it (`Settings_properties.inl`): there is no installer
+on the web to switch it on, and `Enable = 0` in VPinballX.ini or the table's
+`.ini` still switches it off.
 CI builds it in the `vpx-web` job of `.github/workflows/ppuc.yml`, modelled
 on VPX's own `build-wasm`: Emscripten `EMSCRIPTEN_VERSION` from emsdk on
 `ubuntu-26.04`, then `build-vpinball.sh`. VPX's web dependencies
@@ -109,11 +112,9 @@ page to be cross-origin isolated; `sw.js`, VPX's service worker, adds the
 and the page reloads itself once when it starts without them. Then
 **Open table folder** and pick the folder with the `.vpx`, its
 `<table>.ppuc.yaml` and `ppuc/` (and `pupvideos/`, `altsound/` and so on
-if the table has them); it is copied to `/tables/<folder>/`. PPUC is on
-when the table's own `.ini` beside the `.vpx` has `[Plugin.PPUC]
-Enable = 1` (Trinity's `ppuc_trinity.ini` has, with PUP and B2S); else
-add it, with `[Plugin.PUP]`, `[Plugin.B2S]` and `[Plugin.AltSound]` as the
-table needs, with **Edit settings (VPinballX.ini)** after a first start.
+if the table has them); it is copied to `/tables/<folder>/`. **Open
+table file** takes the same folder as a `.zip`, as `ppuc-config table`
+writes it. PPUC, B2S, PUP and AltSound are on by default.
 Chrome and Edge save NVRAM, high scores and table settings back into the
 folder; other browsers keep them until the page closes. No table ships with
 the build.
@@ -126,6 +127,10 @@ and draws the scoreboard. A coin and start begin a game (BALL 1, PLAYER 1 on
 the DMD). None of the plugin's or yaml-cpp's strong symbols is defined
 elsewhere in VPX's web link, which matters because VPX links there with
 `--allow-multiple-definition`.
+Checked again 2026-12-15 with the Pages build of `PPUC/vpinball-web` and
+Trinity's `ppuc_trinity.zip` from `ppuc-config table`, whose `.ini` has no
+`[Plugin.PPUC]`: before the default the log said `Plugin PPUC was found but
+is disabled`, so neither the scoreboard nor a game came up.
 Sound and PUP, checked 2026-12-14 the same way with the whole table folder
 (PUP videos and AltSound pack included), the page's Web Audio output tapped
 and measured:
