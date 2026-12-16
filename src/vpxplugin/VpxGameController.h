@@ -68,6 +68,12 @@ class VpxGameController final : public ScriptRuntimeHost
   // A paused game stands still: no ticks, and its clock does not move.
   void SetPaused(bool paused);
   bool IsPaused() const { return m_paused.load(std::memory_order_acquire); }
+  // VPX's game time, in seconds, that the game may not run past (the table's
+  // Controller.TimeFence, set by core.vbs as PinMAME's is): the game's clock
+  // waits at it, so the game runs on VPX's clock and stands still with it
+  // (pause, lost focus, debugger). 0 or less: no fence, the game keeps its
+  // own time.
+  void SetTimeFence(double seconds);
 
   // ---- The table's side -------------------------------------------------
   void SetSwitch(int number, bool closed);
@@ -237,10 +243,14 @@ class VpxGameController final : public ScriptRuntimeHost
   std::atomic<bool> m_stop{false};
   std::atomic<bool> m_paused{false};
 
-  // The game clock: steady time less the time spent paused.
+  // The game clock: steady time less the time spent paused, and less the
+  // time it waited at the time fence.
   std::mutex m_clockMutex;
   uint64_t m_pausedSinceMs = 0;
   uint64_t m_pausedTotalMs = 0;
+  bool m_hasFence = false;
+  double m_fenceMs = 0.0;  // the fence, in VPX's game time
+  int64_t m_fenceOffsetMs = 0;  // game clock less VPX's game time, set on the first fence
 
   mutable std::mutex m_switchMutex;
   std::vector<std::pair<int, bool>> m_switchQueue;

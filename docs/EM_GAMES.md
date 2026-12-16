@@ -336,8 +336,10 @@ and `ppuc-pinmame` stops all of them:
   and ball save, and the interceptor's blinks all read `g_gameClock`
   (`src/PausableClock.h`), which stands still while the test is open. A mode
   timer, a ball save or a grace period is exactly as long afterwards as it was
-  when the test opened, and a mode timed to a PUP film stays in step with it,
-  since AltSound and PUP pause along (`OnPauseChanged`).
+  when the test opened, and a mode timed to a PUP film stays in step with it:
+  the game time the media plugins follow (`MediaPluginHost`'s `GetGameTime`)
+  stands still too, so AltSound mixes nothing and PUP's videos wait, as they
+  do with VPX's game time in VPX.
 - **No ticks.** `ScriptEngine::SetPaused` stops GameCore: no timer, no action,
   no event; the DMD keeps its last frame. The rules' `Update()` and the
   playfield assist are not called, and ball search and the trough watch rest.

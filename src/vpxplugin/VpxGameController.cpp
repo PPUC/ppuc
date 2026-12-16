@@ -254,6 +254,7 @@ bool VpxGameController::Run(std::string* error)
     std::lock_guard<std::mutex> lock(m_clockMutex);
     m_pausedTotalMs = 0;
     m_pausedSinceMs = 0;
+    m_hasFence = false;
   }
   m_paused.store(false, std::memory_order_release);
   if (!StartRuntime(error, [this] { return GameClockMs(); }))
@@ -334,11 +335,43 @@ void VpxGameController::SetPaused(bool paused)
   m_paused.store(paused, std::memory_order_release);
 }
 
+void VpxGameController::SetTimeFence(double seconds)
+{
+  std::lock_guard<std::mutex> lock(m_clockMutex);
+  if (seconds <= 0.0)
+  {
+    m_hasFence = false;
+    return;
+  }
+  const double fenceMs = seconds * 1000.0;
+  if (!m_hasFence)
+  {
+    // The first fence: the game clock goes on from where it is, VPX's game
+    // time is counted from here
+    const uint64_t now = m_paused.load(std::memory_order_acquire) ? m_pausedSinceMs : SteadyMs();
+    m_fenceOffsetMs = static_cast<int64_t>(now - m_pausedTotalMs) - static_cast<int64_t>(fenceMs);
+    m_hasFence = true;
+  }
+  m_fenceMs = fenceMs;
+}
+
 uint64_t VpxGameController::GameClockMs()
 {
   std::lock_guard<std::mutex> lock(m_clockMutex);
   const uint64_t now = m_paused.load(std::memory_order_acquire) ? m_pausedSinceMs : SteadyMs();
-  return now - m_pausedTotalMs;
+  uint64_t clock = now - m_pausedTotalMs;
+  if (m_hasFence)
+  {
+    // Not past the fence: the time the game would run ahead of VPX is time it
+    // waits, as PinMAME does, so that it goes on smoothly once VPX moves on
+    const int64_t fence = static_cast<int64_t>(m_fenceMs) + m_fenceOffsetMs;
+    if (fence >= 0 && static_cast<int64_t>(clock) > fence)
+    {
+      m_pausedTotalMs += clock - static_cast<uint64_t>(fence);
+      clock = static_cast<uint64_t>(fence);
+    }
+  }
+  return clock;
 }
 
 void VpxGameController::ThreadMain()
