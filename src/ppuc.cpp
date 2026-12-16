@@ -78,6 +78,7 @@
 #include "ThreadHandoff.h"
 #include "LedStringWalk.h"
 #include "LedStringWalkYaml.h"
+#include "PlayfieldMap.h"
 #include "AudioLanes.h"
 #include "AudioOutput.h"
 #include "LuaRulesEngine.h"
@@ -3629,6 +3630,184 @@ static void FireSelectedTestOutput()
     SetTestOutput(index, g_serviceTest.rows[index].state == 0);
 }
 
+// The playfield beside a test's list (playfield/playfield.yaml and its
+// picture, which the config tool writes for a game that has one): where the
+// switch just closed is, which lamp the cursor or the walk is on. Without the
+// file the tests are the list alone, as they always were.
+struct PlayfieldView
+{
+    std::string folder;
+    bool loaded = false;
+    PlayfieldMap::Map map;
+    SDL_Renderer* renderer = nullptr;
+    SDL_Texture* texture = nullptr;
+    float aspect = 0.0f;
+};
+static PlayfieldView g_playfieldView;
+
+// The picture as a texture of the renderer the tests draw with, loaded the
+// first time a test opens and again when the game folder or the renderer
+// changed. False when the game has none.
+static bool EnsurePlayfieldView()
+{
+    const std::string folder = HasOptionValue(opt_game_folder) ? opt_game_folder : "";
+    if (!g_playfieldView.loaded || g_playfieldView.folder != folder)
+    {
+        if (g_playfieldView.texture)
+        {
+            SDL_DestroyTexture(g_playfieldView.texture);
+        }
+        g_playfieldView = PlayfieldView();
+        g_playfieldView.folder = folder;
+        g_playfieldView.loaded = true;
+        std::string error;
+        if (!folder.empty() && !PlayfieldMap::Load(folder, &g_playfieldView.map, &error))
+        {
+            printf("PPUC: playfield map not read: %s\n", error.c_str());
+        }
+    }
+    if (g_playfieldView.map.Empty() || g_uiRenderer == nullptr)
+    {
+        return false;
+    }
+    if (g_playfieldView.texture && g_playfieldView.renderer != g_uiRenderer)
+    {
+        SDL_DestroyTexture(g_playfieldView.texture);
+        g_playfieldView.texture = nullptr;
+    }
+    if (!g_playfieldView.texture)
+    {
+        g_playfieldView.renderer = g_uiRenderer;
+        g_playfieldView.texture = IMG_LoadTexture(g_uiRenderer, g_playfieldView.map.picture.c_str());
+        if (!g_playfieldView.texture)
+        {
+            printf("PPUC: playfield picture %s not loaded: %s\n", g_playfieldView.map.picture.c_str(),
+                   SDL_GetError());
+            // Not again on every frame.
+            g_playfieldView.map.picture.clear();
+            return false;
+        }
+        float tw = 0.0f;
+        float th = 0.0f;
+        SDL_GetTextureSize(g_playfieldView.texture, &tw, &th);
+        g_playfieldView.aspect = th > 0.0f ? tw / th : 0.0f;
+    }
+    return g_playfieldView.aspect > 0.0f;
+}
+
+static std::optional<PlayfieldMap::Kind> PlayfieldKindFor(TestKind kind)
+{
+    switch (kind)
+    {
+        case TestKind::Switches:
+            return PlayfieldMap::Kind::Switch;
+        case TestKind::Coils:
+            return PlayfieldMap::Kind::Coil;
+        case TestKind::Lamps:
+            return PlayfieldMap::Kind::Lamp;
+        case TestKind::Flashers:
+            return PlayfieldMap::Kind::Flasher;
+        case TestKind::Gi:
+            break;
+    }
+    return std::nullopt;
+}
+
+static void FillCircle(float cx, float cy, float radius, SDL_Color colour)
+{
+    constexpr int kSegments = 20;
+    SDL_Vertex vertices[kSegments + 2];
+    const SDL_FColor c{colour.r / 255.0f, colour.g / 255.0f, colour.b / 255.0f, colour.a / 255.0f};
+    vertices[0] = {{cx, cy}, c, {0.0f, 0.0f}};
+    for (int i = 0; i <= kSegments; ++i)
+    {
+        const float angle = 6.2831853f * static_cast<float>(i) / kSegments;
+        vertices[i + 1] = {{cx + radius * std::cos(angle), cy + radius * std::sin(angle)}, c, {0.0f, 0.0f}};
+    }
+    int indices[kSegments * 3];
+    for (int i = 0; i < kSegments; ++i)
+    {
+        indices[i * 3] = 0;
+        indices[i * 3 + 1] = i + 1;
+        indices[i * 3 + 2] = i + 2;
+    }
+    SDL_RenderGeometry(g_uiRenderer, nullptr, vertices, kSegments + 2, indices, kSegments * 3);
+}
+
+// How wide the playfield is drawn in a test area of this size: 0 when the
+// test has nothing to show on it. At most 45 % of the width, so the list
+// keeps room for its descriptions.
+static int PlayfieldWidthFor(TestKind kind, int areaWidth, int areaHeight)
+{
+    const std::optional<PlayfieldMap::Kind> spotKind = PlayfieldKindFor(kind);
+    if (!spotKind || !EnsurePlayfieldView() || !g_playfieldView.map.Has(*spotKind))
+    {
+        return 0;
+    }
+    const int width = static_cast<int>(static_cast<float>(areaHeight) * g_playfieldView.aspect);
+    return std::min(width, areaWidth * 45 / 100);
+}
+
+// The picture in the rectangle (kept in proportion, at its top), a dot on
+// every device of the rows: green while closed or on, the selected one ringed,
+// one that changed in the last second and a half ringed amber.
+static void DrawPlayfieldSpots(TestKind kind, const std::vector<MonitorEntry>& rows, int selected, int x, int y,
+                               int w, int h)
+{
+    const std::optional<PlayfieldMap::Kind> spotKind = PlayfieldKindFor(kind);
+    if (!spotKind || !g_playfieldView.texture)
+    {
+        return;
+    }
+    float pw = static_cast<float>(w);
+    float ph = pw / g_playfieldView.aspect;
+    if (ph > static_cast<float>(h))
+    {
+        ph = static_cast<float>(h);
+        pw = ph * g_playfieldView.aspect;
+    }
+    const SDL_FRect picture{static_cast<float>(x) + (static_cast<float>(w) - pw) / 2.0f, static_cast<float>(y), pw,
+                            ph};
+    SDL_RenderTexture(g_uiRenderer, g_playfieldView.texture, nullptr, &picture);
+
+    const SDL_Color ring{0, 0, 0, 230};
+    const SDL_Color off{150, 150, 160, 255};
+    const SDL_Color on{70, 230, 100, 255};
+    const SDL_Color amber{255, 200, 70, 255};
+    const SDL_Color white{255, 255, 255, 255};
+    const float radius = std::max(4.0f, pw / 60.0f);
+    const uint64_t now = SDL_GetTicks();
+    auto at = [&](const PlayfieldMap::Spot& spot) {
+        return SDL_FPoint{picture.x + PlayfieldMap::PictureX(spot) * picture.w,
+                          picture.y + PlayfieldMap::PictureY(spot) * picture.h};
+    };
+    // The rows not chosen first, so that the chosen one is on top.
+    for (int pass = 0; pass < 2; ++pass)
+    {
+        for (size_t i = 0; i < rows.size(); ++i)
+        {
+            const MonitorEntry& row = rows[i];
+            const bool chosen = static_cast<int>(i) == selected;
+            const bool recent = row.lastChangeMs != 0 && now - row.lastChangeMs < 1500;
+            if ((pass == 1) != (chosen || recent))
+            {
+                continue;
+            }
+            for (const PlayfieldMap::Spot* spot : g_playfieldView.map.Find(*spotKind, row.number))
+            {
+                const SDL_FPoint p = at(*spot);
+                if (chosen || recent)
+                {
+                    FillCircle(p.x, p.y, radius * 2.2f, chosen ? white : amber);
+                    FillCircle(p.x, p.y, radius * 1.6f, ring);
+                }
+                FillCircle(p.x, p.y, radius + 1.5f, ring);
+                FillCircle(p.x, p.y, radius, row.state ? on : off);
+            }
+        }
+    }
+}
+
 static void DrawServiceTestInto(int w, int h)
 {
     EnsureMonitorTables();
@@ -3667,14 +3846,27 @@ static void DrawServiceTestInto(int w, int h)
     const int bottom = h - 78;
     const SDL_Color panel{18, 18, 22, 255};
 
+    // The playfield to the right of the list, when the game has a picture of it.
+    const int playfieldW = PlayfieldWidthFor(g_serviceTest.kind, w - 48, bottom - top);
+    const int listW = playfieldW > 0 ? w - 48 - playfieldW - 16 : w - 48;
     if (g_serviceTest.kind == TestKind::Switches)
     {
-        DrawMonitorSection("Switches", g_switchMonitorEntries, false, 24, top, w - 48, bottom - top, panel);
+        DrawMonitorSection("Switches", g_switchMonitorEntries, false, 24, top, listW, bottom - top, panel);
+        if (playfieldW > 0)
+        {
+            DrawPlayfieldSpots(g_serviceTest.kind, g_switchMonitorEntries, -1, w - 24 - playfieldW, top, playfieldW,
+                               bottom - top);
+        }
     }
     else
     {
-        DrawMonitorSection(definition.label, g_serviceTest.rows, true, 24, top, w - 48, bottom - top, panel,
+        DrawMonitorSection(definition.label, g_serviceTest.rows, true, 24, top, listW, bottom - top, panel,
                            g_serviceTest.selection);
+        if (playfieldW > 0)
+        {
+            DrawPlayfieldSpots(g_serviceTest.kind, g_serviceTest.rows, g_serviceTest.selection, w - 24 - playfieldW,
+                               top, playfieldW, bottom - top);
+        }
     }
 
     const char* legend = g_serviceTest.kind == TestKind::Switches

@@ -73,6 +73,12 @@ Repository-local reference documentation:
   thread), `AdjustmentsTool` (the Adjustments screen; no SDL, in `ppuc_tests`)
   and `ToolsCanvas` (drawing pages, panels, rows and help into any SDL
   renderer). `ppuc.cpp` keeps the machine-only tools and draws them with it.
+- `src/PlayfieldMap.*`: the game folder's `playfield/playfield.yaml` (the config
+  tool writes it beside `playfield/playfield.png`: every switch, lamp, flasher
+  and coil with its position, x across, y from the flipper end). The switch,
+  coil, lamp and flasher tests draw the picture right of their list with a dot
+  per device (`DrawPlayfieldSpots` in `ppuc.cpp`); without the file they are
+  the list alone. yaml-cpp, no SDL, in `ppuc_tests`.
 - `src/GameEngine.h`: the engine seam. `GameEngine` (start/stop/update/poll/
   send-switch) and the `GameEngineHost` sink that everything else hangs off.
   Depends on nothing but the standard library, which is what lets `ppuc_tests`

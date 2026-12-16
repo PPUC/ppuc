@@ -438,6 +438,7 @@ add_executable(ppuc-pinmame
    src/SwitchHold.cpp
    src/LedStringWalk.cpp
    src/LedStringWalkYaml.cpp
+   src/PlayfieldMap.cpp
    src/AttractSlidesLoader.cpp
    src/AudioLanes.cpp
    src/AudioMixer.cpp
@@ -1279,6 +1280,7 @@ if(PPUC_BUILD_TESTS)
       src/BallTroughWatch.cpp
       src/SwitchHold.cpp
       src/LedStringWalk.cpp
+      src/PlayfieldMap.cpp
       src/GamePackage.cpp
       src/TableFolder.cpp
       src/MenuGames.cpp
@@ -1347,6 +1349,7 @@ if(PPUC_BUILD_TESTS)
       tests/test_switch_hold.cpp
       tests/test_service_test_pause.cpp
       tests/test_led_string_walk.cpp
+      tests/test_playfield_map.cpp
       tests/test_game_package.cpp
       tests/test_table_folder.cpp
       tests/test_obsolete_ini_keys.cpp
