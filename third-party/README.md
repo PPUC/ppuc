@@ -69,7 +69,7 @@
 ## io-boards
 
 - Upstream: https://github.com/PPUC/io-boards
-- License: GPL-3.0 license (board firmware in `firmware/`)
+- License: GPL-3.0 license (board firmware in `firmware/`, board simulator in `sim/`)
 
 ## Visual Pinball plugins
 

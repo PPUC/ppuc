@@ -169,7 +169,7 @@ and VPX's plugin alone for win x64 and x86 with MSVC (`platforms/vpx-plugin.sh`)
 macOS x64 and linux aarch64 are currently commented out. CI proves that the
 applications compile; it does not yet run the tests below.
 
-Tests build with `-DPPUC_BUILD_TESTS=ON` and run under `ctest`, in three tiers:
+Tests build with `-DPPUC_BUILD_TESTS=ON` and run under `ctest`, in these tiers:
 
 - `ppuc_tests` — units. Must keep linking without libppuc, libpinmame,
   yaml-cpp, SDL or DMDUtil; when a unit needs one of those, split the
@@ -184,6 +184,23 @@ Tests build with `-DPPUC_BUILD_TESTS=ON` and run under `ctest`, in three tiers:
   poll thread and an idle attract-mode machine both look like silence, so the
   test makes the ROM produce an edge on demand. Skips itself when `ppuc_games`
   is not checked out beside this repo.
+- `ppuc_sim_smoke` (`tests/integration/sim_smoke.sh`) — ppuc-pinmame with a
+  ROM-less Lua game on io-boards' board simulator (`--serial sim:<socket>`):
+  the firmware of every board, built for the host, configured over a
+  simulated RS485 bus. Asserts that every board answers and takes its
+  configuration, no board refuses a setting, crashes or loses bytes, the bus
+  sees no collision, the attract mode shows on the LED strings, and a switch
+  pressed on a board reaches the game; prints the output frames per second and
+  the switch chain's time. Uses Dirty Harry's Lua variant
+  (`../PPUC_Game_Dirty_Harry/out/bench`, `PPUC_SIM_GAME`) and `ppuc/sim` or
+  `PPUC_IO_SIM`; skips without them or with a libppuc that has no `sim:`
+  transport.
+
+`build.sh` packages the board simulator of the pinned io-boards into
+`ppuc/sim/` (`ppuc_build_board_simulator`, after the firmware, macOS and Linux,
+skipped without `pio`, with `PPUC_BUILD_FIRMWARE=0` or
+`PPUC_BUILD_SIMULATOR=0`, and for an io-boards from before it). See io-boards
+`docs/SIMULATOR.md`.
 
 Testing a ROM other than the game folder's own — the way to exercise the DMD,
 since only Time Warp has a complete game folder: point `--game` at a folder whose

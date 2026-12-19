@@ -1435,6 +1435,18 @@ if(PPUC_BUILD_TESTS)
       SKIP_RETURN_CODE 77
       TIMEOUT 60)
 
+   # ppuc-pinmame with a ROM-less Lua game on io-boards' board simulator: every
+   # board configured over the simulated bus, the attract mode on the LED
+   # strings, a switch from a board reaching the game. Skips (77) without the
+   # simulator (ppuc/sim, or PPUC_IO_SIM), without a libppuc that reaches it,
+   # or without the game (Dirty Harry's Lua variant beside this repo, or
+   # PPUC_SIM_GAME). Same packaged-binary rule as above.
+   add_test(NAME ppuc_sim_smoke
+      COMMAND "${CMAKE_CURRENT_SOURCE_DIR}/tests/integration/sim_smoke.sh")
+   set_tests_properties(ppuc_sim_smoke PROPERTIES
+      SKIP_RETURN_CODE 77
+      TIMEOUT 120)
+
    # ppuc-menu's first frame, rendered headless to a PNG and checked for size
    # and content. Same packaged-binary rule as above.
    add_test(NAME ppuc_menu_render

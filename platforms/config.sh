@@ -1238,13 +1238,46 @@ ppuc_build_board_firmware() {
    # All of them or the build fails: the update path silently skips a board it
    # has no image for.
    for board in $(sed -nE 's/^\[env:([^]]+)\].*/\1/p' "${io_boards_dir}/platformio.ini"); do
-      if [ "${board}" = "native" ]; then
-         continue
-      fi
+      # Host builds, not boards: the unit tests and the board simulator
+      # (io-boards docs/SIMULATOR.md), which ppuc_build_board_simulator packages.
+      case "${board}" in
+         native|sim|sim_*) continue ;;
+      esac
       echo "Building firmware for ${board}"
       (cd "${io_boards_dir}" && PLATFORMIO_BUILD_FLAGS="-DPPUC_BUILD_ID=0x${build_id}UL" pio run -s -e "${board}")
       cp "${io_boards_dir}/.pio/build/${board}/firmware.uf2" "${firmware_dir}/${board}-${version}+${build_id}.uf2"
    done
+}
+
+ppuc_build_board_simulator() {
+   # The board simulator of the io-boards this build pinned, into ppuc/sim:
+   # the firmware built for the host, one process per board, behind a
+   # simulated RS485 bus that libppuc reaches as serial port sim:<socket>
+   # (io-boards docs/SIMULATOR.md). config-tool-qt runs a game on it beside
+   # ppuc-pinmame. Needs the PIO headers of a firmware build, so it runs after
+   # ppuc_build_board_firmware; skipped where that was, and for an io-boards
+   # from before the simulator. Not on Windows.
+   local io_boards_dir="${PPUC_SOURCE_ROOT}/external/libppuc/libppuc/external/io-boards/io-boards"
+   local sim_dir="${PPUC_SOURCE_ROOT}/ppuc/sim"
+
+   if [ "${PPUC_BUILD_FIRMWARE:-1}" = "0" ] || [ "${PPUC_BUILD_SIMULATOR:-1}" = "0" ]; then
+      return 0
+   fi
+   if ! command -v pio >/dev/null 2>&1; then
+      echo "WARNING: PlatformIO (pio) not found, ppuc/sim will not be built" >&2
+      return 0
+   fi
+   if [ ! -f "${io_boards_dir}/sim/build.sh" ]; then
+      echo "The pinned io-boards has no board simulator; ppuc/sim not built"
+      return 0
+   fi
+   case "$(uname -s)" in
+      Darwin|Linux) ;;
+      *) return 0 ;;
+   esac
+   echo "Building the board simulator"
+   rm -rf "${sim_dir}"
+   (cd "${io_boards_dir}" && bash sim/build.sh "${sim_dir}")
 }
 
 ppuc_parse_build_args() {

@@ -1310,6 +1310,25 @@ bus. Flash it once over USB; from then on it updates like the others.
 
 ## 10. When something looks wrong
 
+**Is it the boards or the configuration?** A PPUC build carries the board
+simulator in `sim/`: the boards' own firmware, running on the computer instead
+of the boards. Start it for the game, then the game on it:
+
+```
+sim/ppuc-io-sim --config <game>/io-boards.yaml --socket /tmp/ppuc-io-sim.sock
+ppuc-pinmame --game <game> --serial sim:/tmp/ppuc-io-sim.sock
+```
+
+- Every board of the game is there, at its address, with nothing wired.
+- Each board takes the game's configuration as it would in the cabinet, and
+  says so when it refuses a setting.
+- Coils fire for as long as the board lets them, and the LED strings light.
+
+If the game runs on the simulator and not in the cabinet, look at the wiring,
+the power and the bus. If it misbehaves on the simulator too, it is the
+configuration or the game. The config tool shows the simulated machine on its
+playfield picture.
+
 **A board is being flashed and the machine looks dead.** It is not. A firmware
 transfer takes minutes, the screen says so, and a board interrupted mid-write
 has to be recovered over USB. Wait.

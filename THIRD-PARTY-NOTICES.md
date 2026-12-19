@@ -28,6 +28,10 @@ and `linux-x64`. A component that ships on some platforms only says so.
   whole is GPL-3.0 and its complete corresponding source, the io-boards repository at the
   revision below plus the pinned libraries, is public, which is what both LGPL versions ask of
   a statically linked work.
+- The board simulator (`sim/`, macOS and Linux) is the same io-boards firmware built for the
+  host, statically linked with the pinned WS2812FX (MIT) and WavePWM (CC-BY-4.0) and a
+  stand-in for Adafruit_NeoPixel that follows that library's code (LGPL-3.0). GPL-3.0 as a
+  whole, from the same public io-boards source; no arduino-pico, Pico SDK or TinyUSB in it.
 
 ## Where the source is
 
@@ -81,7 +85,7 @@ source of PPUC itself is https://github.com/PPUC/ppuc at the commit a release is
 | GCC runtime libraries | MSYS2 UCRT64 | GPL-3.0-or-later WITH GCC-exception-3.1 | `libgcc_s_seh-1.dll`, `libstdc++-6.dll` (Windows) |
 | winpthreads | MSYS2 UCRT64 | MIT and BSD-3-Clause | `libwinpthread-1.dll` (Windows) |
 | zlib, bzip2, liblzma, libiconv | MSYS2 UCRT64 | Zlib, bzip2-1.0.6, 0BSD, LGPL-2.1-or-later | `plugins/pup/` (Windows) |
-| io-boards firmware | 3b2a9f31 | GPL-3.0 | `firmware/*.uf2` |
+| io-boards firmware | 3b2a9f31 | GPL-3.0 | `firmware/*.uf2`, `sim/` |
 | arduino-pico, Pico SDK, TinyUSB | 6.3.2, 079c6f39, 86ad6e56 | LGPL-2.1-or-later, BSD-3-Clause, MIT | compiled into the firmware |
 | Adafruit_NeoPixel, WS2812FX, Bounce2, WavePWM | b1dc07a3, 0f992434, 6545c10e, 76b1f1fe | LGPL-3.0, MIT, MIT, CC-BY-4.0 | compiled into the firmware |
 
@@ -2125,7 +2129,10 @@ under the same licenses.
 ## Board firmware
 
 `firmware/*.uf2` holds one image per PPUC board type. The images are built with PlatformIO from
-the io-boards revision libppuc pins, and each is a single statically linked program.
+the io-boards revision libppuc pins, and each is a single statically linked program. `sim/`
+holds the board simulator built from the same revision for the host (`ppuc-io-sim` and one
+`ppuc-io-sim-board-<type>` per board type); of the libraries below only WS2812FX and WavePWM
+are in it, and its NeoPixel stand-in is under Adafruit_NeoPixel's LGPL-3.0.
 
 ### io-boards
 

@@ -41,5 +41,6 @@ ppuc_stage_vpx_plugin
 ppuc_build_vpinball_media_plugins macos x64
 
 ppuc_build_board_firmware
+ppuc_build_board_simulator
 
 ppuc_run_host_tests macos x64

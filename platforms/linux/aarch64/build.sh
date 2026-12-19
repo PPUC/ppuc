@@ -34,5 +34,6 @@ ppuc_stage_vpx_plugin
 ppuc_build_vpinball_media_plugins linux aarch64
 
 ppuc_build_board_firmware
+ppuc_build_board_simulator
 
 ppuc_run_host_tests linux aarch64

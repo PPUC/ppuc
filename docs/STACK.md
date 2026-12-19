@@ -203,6 +203,16 @@ Linux targets), `ENABLE_SANITIZERS`.
 `ppuc/firmware`, one snapshot image per board type, when `pio` is installed. The
 C++ build only consumes its protocol headers, via `libppuc`.
 
+The same firmware also builds for macOS and Linux as the **board simulator**
+(`io-boards/sim/`, [`io-boards/docs/SIMULATOR.md`](../../io-boards/docs/SIMULATOR.md)):
+one process per board behind a simulated RS485 bus, which libppuc reaches as
+serial port `sim:<socket>` and which reports every output, LED string and
+finding over a JSON state socket. It tests the libppuc-firmware path - config
+upload, protocol, pulse envelopes, fast flip, debounce, LED effects - without
+hardware: io-boards CI with a host of its own, libppuc's tests through
+`PPUC::Connect()`, ppuc's `ppuc_sim_smoke` with a Lua game. `build.sh` packages
+it into `ppuc/sim`.
+
 ### `libsdldmd`
 
 SDL3 renderer implementing `DMDUtil::RGB24DMD`: windowed/fullscreen DMD,
