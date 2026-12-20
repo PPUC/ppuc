@@ -17,7 +17,7 @@ PINMAME_NVRAM_MAPS_SHA=eba90209c329acaaa129ad8077ef63d8d0c43958
 LIBPPUC_SHA=01b0ae89798a01d3d987f38040a8f7c0ce0c38e2
 DOCTEST_VERSION=2.4.11
 LIBSDLDMD_SHA=33c1f469c438cccdf8e8b96868caa9b695292409
-LIBVPXHOST_SHA=efac0808929c913bbbbb0c3d9907b19ff6e1a4c6
+LIBVPXHOST_SHA=3bfa7f9c54a076bc72dc3d8aa30fea68759bdd42
 VPINBALL_SHA=01908a0fbcfed59c40bb37f69bade2c36c857fe0
 # The Emscripten of VPX's web build (its .github/workflows/vpinball.yml), for
 # the WebAssembly plugin (platforms/vpx-plugin.sh wasm wasm64).
