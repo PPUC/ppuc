@@ -1,0 +1,101 @@
+#!/bin/sh
+# The entry point of the PPUC AppImage (platforms/linux/appimage/build.sh).
+# One file, several programs: the first argument says which, ppuc-pinmame when
+# it names none.
+#
+#   PPUC.AppImage [pinmame] --game <folder> ...   ppuc-pinmame
+#   PPUC.AppImage bus -s /dev/ttyUSB0 scan        ppuc-bus
+#   PPUC.AppImage menu ...                        ppuc-menu
+#   PPUC.AppImage backbox ...                     ppuc-backbox
+#   PPUC.AppImage io-sim --boards 0:IO_16_8_1     the board simulator
+#
+# A link to the AppImage named after a program (ppuc-bus, ppuc-menu, ...) starts
+# that program. The programs find what they ship with beside them, in this
+# folder: the libraries ($ORIGIN), plugins/, pinmame-nvram-maps/, and the board
+# firmware in firmware/, which ppuc-pinmame and ppuc-bus take when no
+# --firmware-path (FirmwarePath) names another.
+
+HERE=$(dirname "$(readlink -f "$0")")
+
+usage() {
+  cat <<EOF
+PPUC $(cat "${HERE}/VERSION" 2>/dev/null)
+
+Usage: ${ARGV0:-PPUC.AppImage} [command] [arguments]
+
+  pinmame        ppuc-pinmame, the game (the default when no command is given)
+  bus            ppuc-bus: scan the boards, update their firmware, bench
+  menu           ppuc-menu, the game launcher
+  backbox        ppuc-backbox, the backbox display client
+  io-sim         ppuc-io-sim, the board simulator (serial port sim:<socket>)
+  firmware-path  print the folder of the bundled board firmware
+  help           this text
+
+'${ARGV0:-PPUC.AppImage} <command> --help' says more about each.
+Without FUSE: add --appimage-extract-and-run, or set APPIMAGE_EXTRACT_AND_RUN=1.
+EOF
+}
+
+# The bundled libstdc++ (the build's GCC is newer than its distribution's) only
+# where the system's is older: a newer system one serves the bundled programs
+# too, and is what the system's own libraries (graphics drivers) were built for.
+if [ -f "${HERE}/compat/libstdc++.so.6" ]; then
+  glibcxx() {
+    grep -aoE 'GLIBCXX_3\.4\.[0-9]+' "$1" 2>/dev/null | sed 's/GLIBCXX_3\.4\.//' | sort -n | tail -n 1
+  }
+  case "$(uname -m)" in
+    x86_64) abi="x86-64" ;;
+    aarch64) abi="AArch64" ;;
+    *) abi="" ;;
+  esac
+  system=$( { /sbin/ldconfig -p 2>/dev/null || ldconfig -p 2>/dev/null; } \
+    | awk -v abi="${abi}" '$1 == "libstdc++.so.6" && index($0, abi) { print $NF; exit }')
+  bundled=$(glibcxx "${HERE}/compat/libstdc++.so.6")
+  installed=$( [ -n "${system}" ] && glibcxx "${system}")
+  if [ -z "${installed}" ] || [ "${installed}" -lt "${bundled:-0}" ]; then
+    LD_LIBRARY_PATH="${HERE}/compat${LD_LIBRARY_PATH:+:${LD_LIBRARY_PATH}}"
+    export LD_LIBRARY_PATH
+  fi
+fi
+
+# Called through a link named after a program, that program.
+command=""
+case "$(basename "${ARGV0:-$0}")" in
+  ppuc-pinmame) command=pinmame ;;
+  ppuc-bus) command=bus ;;
+  ppuc-menu) command=menu ;;
+  ppuc-backbox) command=backbox ;;
+  ppuc-io-sim) command=io-sim ;;
+esac
+if [ -z "${command}" ]; then
+  case "$1" in
+    pinmame|bus|menu|backbox|io-sim|scoreboard-preview|video-play|video-bench|firmware-path|help)
+      command=$1
+      shift
+      ;;
+    *) command=pinmame ;;
+  esac
+fi
+
+case "${command}" in
+  pinmame) program="${HERE}/ppuc-pinmame" ;;
+  bus) program="${HERE}/ppuc-bus" ;;
+  menu) program="${HERE}/ppuc-menu" ;;
+  backbox) program="${HERE}/ppuc-backbox" ;;
+  io-sim) program="${HERE}/sim/ppuc-io-sim" ;;
+  scoreboard-preview|video-play|video-bench) program="${HERE}/ppuc-${command}" ;;
+  firmware-path)
+    echo "${HERE}/firmware"
+    exit 0
+    ;;
+  help)
+    usage
+    exit 0
+    ;;
+esac
+
+if [ ! -x "${program}" ]; then
+  echo "This AppImage has no $(basename "${program}")." >&2
+  exit 127
+fi
+exec "${program}" "$@"

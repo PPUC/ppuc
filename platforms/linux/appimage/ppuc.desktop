@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=PPUC
+Comment=Pinball Power-Up Controller: PinMAME, rules and media for a real pinball machine
+Exec=ppuc
+Icon=ppuc
+Terminal=true
+Categories=Game;

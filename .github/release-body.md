@@ -12,7 +12,10 @@ built in. Unzip it, serve the folder (`python3 -m http.server 8000` in it), open
 [In a browser](https://github.com/PPUC/ppuc#play-a-ppuc-table-in-visual-pinball-x).
 
 The `ppuc-<version>-…` zips are for running a real machine with PPUC's boards, the `.uf2` files
-the boards' firmware.
+the boards' firmware. On Linux, **`PPUC-<version>-x86_64.AppImage`** (PC) or
+**`PPUC-<version>-aarch64.AppImage`** (Raspberry Pi 4/5, 64-bit) is the same as one file, board
+firmware inside: `chmod +x` it and start it, [Run a machine on
+Linux](https://github.com/PPUC/ppuc#run-a-machine-on-linux-the-appimage).
 
 ## Changes
 

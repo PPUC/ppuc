@@ -22,6 +22,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <filesystem>
 #include <iostream>
 #include <map>
 #include <memory>
@@ -45,6 +46,20 @@
 #include "io-boards/PPUCProtocolV2.h"
 #include "ppuc_version.h"
 
+// Last, so that its macros reach nothing but this file's own code.
+#ifdef _WIN32
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#endif
+#ifdef __APPLE__
+#include <mach-o/dyld.h>
+#endif
+
 namespace
 {
 
@@ -58,6 +73,31 @@ constexpr int kDefaultPulseMs = 30;
 constexpr int kCoilRestMs = 500;
 // How long to wait for a board to come back after an update.
 constexpr int kBackWaitMs = 60000;
+
+// The `firmware` folder a build (and the AppImage) puts beside ppuc-bus, as
+// ppuc-pinmame's ResolveFirmwareDir finds it beside ppuc-pinmame. Empty when
+// there is none. Never relative to the current directory: images are what
+// boards get flashed with.
+std::string FirmwareBesideExecutable()
+{
+  std::filesystem::path exe;
+#if defined(_WIN32)
+  wchar_t buffer[32768];
+  const DWORD n = GetModuleFileNameW(nullptr, buffer, static_cast<DWORD>(sizeof(buffer) / sizeof(buffer[0])));
+  if (n > 0 && n < sizeof(buffer) / sizeof(buffer[0])) exe = std::filesystem::path(std::wstring(buffer, n));
+#elif defined(__APPLE__)
+  char buffer[4096];
+  uint32_t size = sizeof(buffer);
+  if (_NSGetExecutablePath(buffer, &size) == 0) exe = buffer;
+#else
+  std::error_code linkError;
+  exe = std::filesystem::read_symlink("/proc/self/exe", linkError);
+#endif
+  if (exe.empty()) return "";
+  std::error_code ec;
+  const std::filesystem::path dir = exe.parent_path() / "firmware";
+  return std::filesystem::is_directory(dir, ec) ? dir.string() : "";
+}
 
 // ---------------------------------------------------------------- output ---
 
@@ -446,17 +486,29 @@ class BusTool
     return rules;
   }
 
+  // The folder images are taken from: the one asked for, else the firmware
+  // folder beside ppuc-bus. Empty when there is neither.
+  static std::string FirmwarePathOf(const YAML::Node& command)
+  {
+    if (command["firmwarePath"])
+    {
+      return command["firmwarePath"].as<std::string>();
+    }
+    return FirmwareBesideExecutable();
+  }
+
   // The image for this board: the chosen file, or the newest of its type in
-  // the folder. An empty, not found Image when neither is given.
+  // the folder. An empty, not found Image when neither is there.
   static firmware::Image ImageFor(const YAML::Node& command, uint8_t boardType)
   {
     if (command["image"])
     {
       return firmware::ImageFromFile(command["image"].as<std::string>());
     }
-    if (command["firmwarePath"])
+    const std::string folder = FirmwarePathOf(command);
+    if (!folder.empty())
     {
-      return firmware::FindNewestImage(command["firmwarePath"].as<std::string>().c_str(), boardType);
+      return firmware::FindNewestImage(folder.c_str(), boardType);
     }
     return {};
   }
@@ -494,9 +546,9 @@ class BusTool
     {
       return false;
     }
-    if (!command["image"] && !command["firmwarePath"])
+    if (!command["image"] && FirmwarePathOf(command).empty())
     {
-      return Error("plan needs firmwarePath or image");
+      return Error("plan needs firmwarePath or image: there is no firmware folder beside ppuc-bus");
     }
     if (command["image"] && !firmware::ImageFromFile(command["image"].as<std::string>()).found)
     {
@@ -988,8 +1040,9 @@ void Usage()
   fprintf(stderr,
           "usage: ppuc-bus -s <serial port | sim:<socket>> --json\n"
           "       ppuc-bus -s <port> scan | stats | diagnostics [--board N]\n"
-          "       ppuc-bus -s <port> plan (--firmware-path DIR | --image FILE.uf2) [allow flags]\n"
-          "       ppuc-bus -s <port> update --board N (--firmware-path DIR | --image FILE.uf2) [allow flags]\n"
+          "       ppuc-bus -s <port> plan [--firmware-path DIR | --image FILE.uf2] [allow flags]\n"
+          "       ppuc-bus -s <port> update --board N [--firmware-path DIR | --image FILE.uf2] [allow flags]\n"
+          "  --firmware-path defaults to the firmware folder beside ppuc-bus.\n"
           "  allow flags: --allow-firmware-downgrade --allow-dev-firmware-update\n"
           "               --allow-unvalidated-firmware-update\n"
           "  --json reads one JSON command per line on stdin (docs/PPUC_BUS.md).\n");

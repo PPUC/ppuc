@@ -8,8 +8,10 @@ from, its license and its copyright notice, followed by the license text from th
 own license file.
 
 The list follows what `platforms/<platform>/<arch>/external.sh`, `platforms/config.sh` and
-`.github/workflows/ppuc.yml` build into the release packages: `win-mingw-x64`, `macos-arm64`
-and `linux-x64`. A component that ships on some platforms only says so.
+`.github/workflows/ppuc.yml` build into the release packages: `win-mingw-x64`, `macos-arm64`,
+`linux-x64` and `linux-aarch64`, and the Linux AppImages (`PPUC-<version>-x86_64.AppImage`,
+`PPUC-<version>-aarch64.AppImage`), which hold the Linux package's files plus the few listed under
+[Linux AppImage](#linux-appimage). A component that ships on some platforms only says so.
 
 ## How the components are linked
 
@@ -85,6 +87,9 @@ source of PPUC itself is https://github.com/PPUC/ppuc at the commit a release is
 | GCC runtime libraries | MSYS2 UCRT64 | GPL-3.0-or-later WITH GCC-exception-3.1 | `libgcc_s_seh-1.dll`, `libstdc++-6.dll` (Windows) |
 | winpthreads | MSYS2 UCRT64 | MIT and BSD-3-Clause | `libwinpthread-1.dll` (Windows) |
 | zlib, bzip2, liblzma, libiconv | MSYS2 UCRT64 | Zlib, bzip2-1.0.6, 0BSD, LGPL-2.1-or-later | `plugins/pup/` (Windows) |
+| AppImage runtime (type2-runtime) | 20251108 | MIT; statically links libfuse 3 (LGPL-2.1), squashfuse (BSD-2-Clause), zstd, zlib, musl | the start of each Linux AppImage |
+| GCC runtime library (libstdc++) | the build's, from Ubuntu's toolchain PPA | GPL-3.0-or-later WITH GCC-exception-3.1 | `compat/libstdc++.so.6` (Linux AppImage) |
+| libgpiod | 1.6.3, Ubuntu 22.04's | LGPL-2.1-or-later | `libgpiod.so.2` (Linux aarch64 AppImage, shared) |
 | io-boards firmware | 3b2a9f31 | GPL-3.0 | `firmware/*.uf2`, `sim/` |
 | arduino-pico, Pico SDK, TinyUSB | 6.3.2, 079c6f39, 86ad6e56 | LGPL-2.1-or-later, BSD-3-Clause, MIT | compiled into the firmware |
 | Adafruit_NeoPixel, WS2812FX, Bounce2, WavePWM | b1dc07a3, 0f992434, 6545c10e, 76b1f1fe | LGPL-3.0, MIT, MIT, CC-BY-4.0 | compiled into the firmware |
@@ -1875,6 +1880,42 @@ The Fraunhofer FDK AAC and OpenSSL libraries are under licenses which are
 incompatible with the GPLv2 and v3. To the best of our knowledge, they are
 compatible with the LGPL.
 ```
+
+## Linux AppImage
+
+The Linux AppImages (`platforms/linux/appimage/build.sh`) are the Linux package's files in one
+file, plus what follows. Each is built on Ubuntu 22.04.
+
+### AppImage runtime
+
+- Upstream: https://github.com/AppImage/type2-runtime
+- Revision: release 20251108 (`APPIMAGE_RUNTIME_VERSION` in `platforms/linux/appimage/build.sh`)
+- License: MIT. The runtime is a static executable; per its upstream it links musl (MIT),
+  libfuse 3 (LGPL-2.1), squashfuse (BSD-2-Clause), zstd (BSD-3-Clause) and zlib (Zlib). Their
+  complete source is that of the upstream repository at this release.
+- Use: the first part of each AppImage, which mounts or unpacks the rest and starts `AppRun`.
+  The AppImage is made by appimagetool (https://github.com/AppImage/appimagetool, release 1.9.1,
+  MIT), which does not ship in it.
+
+### GCC runtime library on Linux
+
+- File: `compat/libstdc++.so.6`
+- Upstream: https://gcc.gnu.org/, as packaged as `libstdc++6` by Ubuntu's toolchain PPA
+  (https://launchpad.net/~ubuntu-toolchain-r/+archive/ubuntu/test), whose GCC 13 builds the
+  Linux packages
+- License: GPL-3.0-or-later WITH GCC-exception-3.1, the text under
+  [GCC runtime libraries](#gcc-runtime-libraries)
+- Use: loaded instead of the system's only where the system's is older (`AppRun`).
+
+### libgpiod
+
+- Upstream: https://git.kernel.org/pub/scm/libs/libgpiod/libgpiod.git
+- Revision: 1.6.3, the `libgpiod2` package of Ubuntu 22.04 for arm64
+- License: LGPL-2.1-or-later (the LGPL version 2.1 at the end of this file)
+- Copyright: Copyright 2017-2020 Bartosz Golaszewski
+- Use: shared library `libgpiod.so.2` in the aarch64 AppImage, loaded by libzedmd for ZeDMD
+  over SPI on a Raspberry Pi. It can be replaced by any compatible build. The `linux-aarch64`
+  zip takes it from the system.
 
 ## Windows runtime libraries
 

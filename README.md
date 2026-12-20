@@ -77,6 +77,26 @@ is that VPX.
 More for players is in the [handbook](HANDBOOK.md#in-visual-pinball-x), more about the plugin in
 [docs/VPX_PLUGIN.md](docs/VPX_PLUGIN.md).
 
+## Run a machine on Linux: the AppImage
+
+For a Linux computer that drives a machine, a release has PPUC as one file:
+`PPUC-<version>-x86_64.AppImage` for a PC, `PPUC-<version>-aarch64.AppImage` for a
+Raspberry Pi 4 or 5 with a 64-bit OS. It holds ppuc-pinmame, ppuc-bus, ppuc-menu,
+ppuc-backbox, the board simulator and the board firmware of the same build, and runs on
+any distribution with glibc 2.35 or newer (Ubuntu 22.04, Debian 12, Raspberry Pi OS
+Bookworm, Fedora 36 and later).
+
+```shell
+chmod +x PPUC-*-x86_64.AppImage
+./PPUC-*-x86_64.AppImage --game /path/to/games/t2      # ppuc-pinmame
+./PPUC-*-x86_64.AppImage bus -s /dev/ttyUSB0 scan      # the boards on the bus
+./PPUC-*-x86_64.AppImage help                          # every command
+```
+
+Installing, updating and flashing the boards' firmware with it: [handbook, section
+1](HANDBOOK.md#ppuc-on-linux-the-appimage). Built by `platforms/linux/appimage/build.sh`
+from a Linux build's `ppuc/` folder.
+
 ## Licences
 
 The code in this directory and all sub-directories is licenced under GPLv3, except if a different license is mentioned
@@ -801,6 +821,22 @@ ppuc/ppuc-menu \
 ```shell
 platforms/linux/aarch64/build.sh
 ```
+
+#### Linux AppImage
+
+After a Linux build, with the board firmware in `ppuc/firmware` (`PPUC_BUILD_FIRMWARE=1`,
+the default where PlatformIO is installed) and the simulator in `ppuc/sim`:
+
+```shell
+platforms/linux/appimage/build.sh x64       # or aarch64
+tools/test-appimage.sh PPUC-*-x86_64.AppImage
+```
+
+The AppImage is the `ppuc/` folder as it is, with `AppRun` choosing the program. Libraries the
+programs need beyond the tree and a desktop's own (glibc, graphics, audio, udev, D-Bus) are
+copied in from the build machine; libstdc++ goes into `compat/` and is used only where the
+system's is older. The script prints the oldest glibc the result runs on: build on the oldest
+distribution you want to support (CI uses Ubuntu 22.04 with GCC 13 from the toolchain PPA).
 
 #### GNOME Autostart on Debian/Linux
 

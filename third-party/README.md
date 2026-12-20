@@ -180,6 +180,20 @@
 - Upstream: https://github.com/USCiLab/cereal
 - License: BSD 3-Clause License
 
+## AppImage runtime and appimagetool
+
+- Upstream: https://github.com/AppImage/type2-runtime, https://github.com/AppImage/appimagetool
+- License: MIT
+- Downloaded, pinned and checked by `platforms/linux/appimage/build.sh`; the runtime ships at
+  the start of each Linux AppImage, appimagetool only builds it.
+
+## libgpiod
+
+- Upstream: https://git.kernel.org/pub/scm/libs/libgpiod/libgpiod.git
+- License: LGPL-2.1-or-later
+- From the build machine's `libgpiod-dev` (libzedmd needs it on aarch64); the aarch64 AppImage
+  bundles the shared library.
+
 ## Notices
 
 `THIRD-PARTY-NOTICES.md` in the repository root lists every component a release package

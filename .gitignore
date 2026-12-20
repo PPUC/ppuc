@@ -15,3 +15,7 @@ third-party/miniz-src
 
 # the kit tests' Lua (lua/test.sh)
 lua/build/
+
+# Linux AppImages (platforms/linux/appimage/build.sh)
+/dist/
+/PPUC-*.AppImage

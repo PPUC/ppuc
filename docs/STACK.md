@@ -547,8 +547,16 @@ build), `MACOSX_DEPLOYMENT_TARGET`.
 ### CI
 
 - `ppuc/.github/workflows/ppuc.yml` — matrix build (win-mingw x64, macOS arm64,
-  linux x64), VPX's plugin alone for win x64 and x86 with MSVC, patches the git SHA into `src/ppuc_version.h`, produces release
-  artifacts. macOS x64 and linux aarch64 are currently commented out.
+  linux x64 and aarch64), VPX's plugin alone for win x64 and x86 with MSVC, patches the git SHA into `src/ppuc_version.h`, produces release
+  artifacts. macOS x64 is commented out. Linux builds on Ubuntu 22.04
+  (`ubuntu-22.04`, `ubuntu-22.04-arm`) with GCC 13 from the toolchain PPA, so
+  the result needs glibc 2.35, not the 2.39 of 24.04; the dependency cache is
+  keyed by runner image for that reason. aarch64 runs natively on GitHub's arm
+  runners; it had been off since it ran Raspberry Pi OS under QEMU. Each Linux
+  job also builds the board simulator (`PPUC_BUILD_SIMULATOR=1`) and packs the
+  staged tree into an AppImage (`platforms/linux/appimage/build.sh`, multi-call
+  `AppRun`, libstdc++ in `compat/`), smoke-tested by `tools/test-appimage.sh`
+  on the runner and in `debian:bookworm-slim`, and attached to the release.
 - `libppuc/.github/workflows/libppuc.yml`, `libsdldmd/.github/workflows/…` —
   library builds.
 - `io-boards/.github/workflows/io-boards.yml` — `pio run` for every board type,

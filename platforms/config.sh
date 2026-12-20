@@ -1256,12 +1256,17 @@ ppuc_build_board_simulator() {
    # simulated RS485 bus that libppuc reaches as serial port sim:<socket>
    # (io-boards docs/SIMULATOR.md). config-tool-qt runs a game on it beside
    # ppuc-pinmame. Needs the PIO headers of a firmware build, so it runs after
-   # ppuc_build_board_firmware; skipped where that was, and for an io-boards
-   # from before the simulator. Not on Windows.
+   # ppuc_build_board_firmware; skipped where that was, unless
+   # PPUC_BUILD_SIMULATOR=1 asks for it anyway (CI, whose firmware job builds
+   # the images: one board's firmware is built here then, for its headers).
+   # Skipped for an io-boards from before the simulator. Not on Windows.
    local io_boards_dir="${PPUC_SOURCE_ROOT}/external/libppuc/libppuc/external/io-boards/io-boards"
    local sim_dir="${PPUC_SOURCE_ROOT}/ppuc/sim"
 
-   if [ "${PPUC_BUILD_FIRMWARE:-1}" = "0" ] || [ "${PPUC_BUILD_SIMULATOR:-1}" = "0" ]; then
+   if [ "${PPUC_BUILD_SIMULATOR:-}" = "0" ]; then
+      return 0
+   fi
+   if [ "${PPUC_BUILD_FIRMWARE:-1}" = "0" ] && [ "${PPUC_BUILD_SIMULATOR:-}" != "1" ]; then
       return 0
    fi
    if ! command -v pio >/dev/null 2>&1; then
@@ -1276,6 +1281,10 @@ ppuc_build_board_simulator() {
       Darwin|Linux) ;;
       *) return 0 ;;
    esac
+   if [ -z "$(find "${io_boards_dir}/src" -name '*.pio.h' -print -quit)" ]; then
+      echo "Building one board's firmware for the simulator's PIO headers"
+      (cd "${io_boards_dir}" && pio run -s -e IO_16_8_1)
+   fi
    echo "Building the board simulator"
    rm -rf "${sim_dir}"
    (cd "${io_boards_dir}" && bash sim/build.sh "${sim_dir}")

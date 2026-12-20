@@ -18,10 +18,15 @@ at startup runs, so both always agree on what may be written to a board.
 ppuc-bus -s /dev/ttyUSB0 scan
 ppuc-bus -s /dev/ttyUSB0 stats --board 1
 ppuc-bus -s /dev/ttyUSB0 diagnostics
-ppuc-bus -s /dev/ttyUSB0 plan --firmware-path firmware
-ppuc-bus -s /dev/ttyUSB0 update --board 1 --firmware-path firmware
+ppuc-bus -s /dev/ttyUSB0 plan
+ppuc-bus -s /dev/ttyUSB0 update --board 1 --firmware-path /path/to/firmware
 ppuc-bus -s /dev/ttyUSB0 update --board 1 --image IO_16_8_1-0.5.12.uf2 --allow-firmware-downgrade
 ```
+
+Without `--firmware-path` or `--image`, `plan` and `update` take the images in
+the `firmware` folder beside `ppuc-bus`, which a build and the AppImage put
+there; ppuc-pinmame does the same with the folder beside it. A JSON command
+without `firmwarePath` or `image` does too.
 
 `-s sim:<socket>` reaches io-boards' board simulator. The exit status is 1
 when the command failed (an update refused or broken off, the port not open).

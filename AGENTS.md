@@ -171,10 +171,17 @@ only by plugins, so vpinball decides. Copies of either kind kept here by hand
 drifted in practice. Changes in `../libppuc` or
 `../io-boards` do not reach a normal build until those pins are bumped.
 
-CI is `.github/workflows/ppuc.yml`: win-mingw x64, macOS arm64, linux x64,
-and VPX's plugin alone for win x64 and x86 with MSVC (`platforms/vpx-plugin.sh`).
-macOS x64 and linux aarch64 are currently commented out. CI proves that the
-applications compile; it does not yet run the tests below.
+CI is `.github/workflows/ppuc.yml`: win-mingw x64, macOS arm64, linux x64 and
+aarch64, and VPX's plugin alone for win x64 and x86 with MSVC
+(`platforms/vpx-plugin.sh`). macOS x64 is commented out. Linux builds on
+`ubuntu-22.04` / `ubuntu-22.04-arm` with GCC 13 from the toolchain PPA, for
+glibc 2.35; do not move it to a newer image without deciding to drop those
+systems. Each Linux job packs its tree into an AppImage
+(`platforms/linux/appimage/build.sh`: the staged `ppuc/` as it is, the
+multi-call `AppRun`, libraries from the build machine beyond an exclude list,
+libstdc++ in `compat/`) and runs `tools/test-appimage.sh` on it, on the runner
+and in `debian:bookworm-slim`. A program or folder added to the staged tree
+that the AppImage should offer needs a command in `AppRun`.
 
 Tests build with `-DPPUC_BUILD_TESTS=ON` and run under `ctest`, in these tiers:
 
@@ -208,7 +215,8 @@ Tests build with `-DPPUC_BUILD_TESTS=ON` and run under `ctest`, in these tiers:
 
 `build.sh` packages the board simulator of the pinned io-boards into
 `ppuc/sim/` (`ppuc_build_board_simulator`, after the firmware, macOS and Linux,
-skipped without `pio`, with `PPUC_BUILD_FIRMWARE=0` or
+skipped without `pio`, with `PPUC_BUILD_FIRMWARE=0` (unless
+`PPUC_BUILD_SIMULATOR=1`, as in CI, whose firmware job builds the images) or
 `PPUC_BUILD_SIMULATOR=0`, and for an io-boards from before it). See io-boards
 `docs/SIMULATOR.md`.
 

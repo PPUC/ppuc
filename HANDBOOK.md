@@ -29,6 +29,99 @@ Three things make up a running machine:
 Everything you configure lives in the game folder. Move that folder to another
 host and you have moved the machine.
 
+### PPUC on Linux: the AppImage
+
+On a Linux host, PPUC can be a single file, the AppImage. It holds everything a
+machine needs from PPUC:
+
+- the programs: the game (`ppuc-pinmame`), the bus tool (`ppuc-bus`), the
+  launcher (`ppuc-menu`) and the backbox client (`ppuc-backbox`)
+- the board simulator
+- the board firmware of the same build (see [section 9](#9-updating-board-firmware))
+
+Your game folders stay outside it, so replacing the file never touches them.
+
+**Which file.** A release has two:
+
+- `PPUC-<version>-x86_64.AppImage` for a PC
+- `PPUC-<version>-aarch64.AppImage` for a Raspberry Pi 4 or 5 with a 64-bit
+  system
+
+Either runs on Ubuntu 22.04, Debian 12, Raspberry Pi OS Bookworm, Fedora 36 or
+anything newer (glibc 2.35 and later). From the system it takes only what every
+desktop and Raspberry Pi OS has: ALSA, libdrm, udev and zlib (on a minimal
+Debian: `sudo apt install libasound2 libdrm2`), and the graphics drivers.
+
+**Installing.**
+
+1. Put the file somewhere it can stay, for example `~/ppuc/`, and make it
+   executable:
+
+   ```
+   chmod +x ~/ppuc/PPUC-*-x86_64.AppImage
+   ```
+
+2. Give a stable name to the one you use, so nothing else has to change when
+   you update:
+
+   ```
+   ln -sf PPUC-1.2.3-x86_64.AppImage ~/ppuc/ppuc.AppImage
+   ```
+
+3. Allow yourself the serial port of the boards. On Debian, Ubuntu and
+   Raspberry Pi OS:
+
+   ```
+   sudo usermod -aG dialout $USER
+   ```
+
+   Then log out and in again. (Arch and Manjaro call the group `uucp`.)
+
+4. Start the game:
+
+   ```
+   ~/ppuc/ppuc.AppImage --game /path/to/flash
+   ```
+
+**One file, several programs.** The first word after the file name says which
+program runs; without one it is the game.
+
+| Command | Runs |
+|---|---|
+| `ppuc.AppImage --game <folder> …` or `ppuc.AppImage pinmame …` | the game, `ppuc-pinmame` |
+| `ppuc.AppImage bus -s /dev/ttyUSB0 scan` | `ppuc-bus`: the boards, their firmware, the bench |
+| `ppuc.AppImage menu --games-dir <folder>` | the launcher, `ppuc-menu` |
+| `ppuc.AppImage backbox …` | the backbox client, `ppuc-backbox` |
+| `ppuc.AppImage io-sim --config <game>/io-boards.yaml` | the board simulator |
+| `ppuc.AppImage firmware-path` | prints where the bundled firmware is |
+| `ppuc.AppImage help` | lists these |
+
+A link named after a program starts that program, which suits scripts that
+expect the old names: `ln -s ppuc.AppImage ~/ppuc/ppuc-bus`.
+
+**Updating.**
+
+1. Download the new AppImage into the same folder and make it executable.
+2. Point the link at it:
+
+   ```
+   ln -sf PPUC-1.2.4-x86_64.AppImage ~/ppuc/ppuc.AppImage
+   ```
+
+3. Keep the old file until the new one has played a game. Going back is
+   pointing the link back.
+
+A new AppImage brings new board firmware with it. It flashes nothing on its
+own; [section 9](#9-updating-board-firmware) says how to let it.
+
+**When it does not start.**
+
+- *"Cannot mount AppImage, please check your FUSE setup"*: install the `fuse3`
+  package, or start it with `--appimage-extract-and-run` as its first argument
+  (or with `APPIMAGE_EXTRACT_AND_RUN=1` set), which unpacks it to `/tmp` for
+  each start instead.
+- *"GLIBC_2.35 not found"*: the system is older than the AppImage supports.
+
 ## 2. The game folder
 
 ```
@@ -1303,6 +1396,43 @@ the machine at its next boot without anyone deciding to.
 |---|---|
 | `--allow-firmware-downgrade` / `AllowFirmwareDowngrade` | flashing a board whose firmware is *newer* than the image, to go back a version |
 | `--allow-dev-firmware-update` / `AllowDevFirmwareUpdate` | reflashing a board whose version matches the image but was built from a different commit — snapshots between releases all carry the same version number |
+
+**With the AppImage** ([section 1](#ppuc-on-linux-the-appimage)) the firmware
+is inside the file: its `firmware` folder is the default for the game and for
+`bus`, and each new AppImage brings the images of its own build. To bring the
+boards up to the AppImage you have just installed:
+
+1. Look first. This scans the boards and says what would happen to each,
+   without writing anything:
+
+   ```
+   ppuc.AppImage bus -s /dev/ttyUSB0 plan
+   ```
+
+2. Put the permission into the game folder's `ppuc.ini`:
+
+   ```ini
+   [Runtime]
+   AllowFirmwareUpdate=true
+   ; only for an AppImage between releases (a snapshot), see below
+   AllowDevFirmwareUpdate=true
+   ```
+
+3. Start the game once. It flashes the boards, stops, and the next start plays.
+4. Take the lines out again.
+
+A *snapshot* is an AppImage built between two releases, from the project's
+build server rather than its release page. Snapshots do not move the firmware
+version, so their images carry a build id beside it
+(`IO_16_8_1-0.5.12+a29cb8d8.uf2`). What a board does with one:
+
+- **an older version on the board**: it is updated with `AllowFirmwareUpdate`
+  alone
+- **the same version from another snapshot**: it is updated only with
+  `AllowDevFirmwareUpdate` as well; this is how a fix reaches the boards before
+  it is released
+- **the same version from a release** (no build id): it keeps its firmware; a
+  snapshot never replaces the release of its own version
 
 **A board that says nothing.** `board N did not report a firmware version`
 means the board is absent, or runs firmware too old to take updates over the
