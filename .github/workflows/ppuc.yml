@@ -548,7 +548,11 @@ jobs:
           else
             SUFFIX="+${BUILD_ID}"
           fi
-          for ENV in $(python3 -c "import re;print(' '.join(e for e in re.findall(r'\[env:([^\]]+)\]', open('platformio.ini').read()) if e != 'native'))"); do
+          # Host builds, not boards, are skipped as in platforms/config.sh
+          # (ppuc_build_firmware): the unit tests, the simulator's tests and
+          # the board simulator, whose sim_<board> environments build a host
+          # program and no firmware.uf2.
+          for ENV in $(python3 -c "import re;print(' '.join(e for e in re.findall(r'\[env:([^\]]+)\]', open('platformio.ini').read()) if not (e in ('native', 'sim') or e.startswith('sim_') or e.endswith('_tests'))))"); do
             echo "building ${ENV}"
             PLATFORMIO_BUILD_FLAGS="-DPPUC_BUILD_ID=0x${BUILD_ID}UL" pio run -e "${ENV}"
             # Named <board type>-<version>[+<build id>].uf2, which is what
