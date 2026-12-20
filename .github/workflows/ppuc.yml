@@ -234,6 +234,8 @@ jobs:
             mingw-w64-ucrt-x86_64-libiconv
             mingw-w64-ucrt-x86_64-libwinpthread
             mingw-w64-ucrt-x86_64-pkg-config
+            # OpenXR, a VPX dependency, generates its dispatch headers with Python.
+            mingw-w64-ucrt-x86_64-python
             mingw-w64-ucrt-x86_64-tools
             mingw-w64-ucrt-x86_64-zlib
       - if: (matrix.platform == 'macos')
