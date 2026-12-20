@@ -93,6 +93,44 @@ chmod +x PPUC-*-x86_64.AppImage
 ./PPUC-*-x86_64.AppImage help                          # every command
 ```
 
+The first argument picks the program; without one it is ppuc-pinmame:
+
+| Command | Program |
+|---|---|
+| *(none)* or `pinmame` | ppuc-pinmame, the game |
+| `bus` | ppuc-bus: scan the boards, update their firmware, bench |
+| `menu` | ppuc-menu, the game launcher |
+| `backbox` | ppuc-backbox, the backbox display client |
+| `io-sim` | ppuc-io-sim, the board simulator |
+| `video-play`, `video-bench`, `scoreboard-preview` | the tools of the same name |
+| `firmware-path` | prints the folder of the bundled board firmware |
+| `help` | lists these commands |
+
+- **Every option works.** Everything after the command goes to the program
+  unchanged, so all [Command Line Options](#command-line-options) apply:
+  `./PPUC-*-x86_64.AppImage --help` is ppuc-pinmame's help,
+  `./PPUC-*-x86_64.AppImage bus --help` ppuc-bus's. The game folder's
+  `ppuc.ini` is read as always.
+- **Links named after a program** start that program, so the AppImage can stand
+  in for the separate binaries:
+
+  ```shell
+  ln -s ~/Apps/PPUC-0.3.0-x86_64.AppImage ~/bin/ppuc-pinmame
+  ln -s ~/Apps/PPUC-0.3.0-x86_64.AppImage ~/bin/ppuc-bus
+  ppuc-bus -s /dev/ttyUSB0 scan
+  ```
+
+- **Board firmware:** ppuc-pinmame and ppuc-bus take the bundled `firmware/`
+  unless `--firmware-path` (`FirmwarePath`) names another folder. A snapshot of
+  the same firmware version only goes onto the boards with
+  `AllowDevFirmwareUpdate`.
+- **Serial port:** the user needs to be in the `dialout` group
+  (`sudo usermod -aG dialout $USER`, then log in again).
+- **Without FUSE** (containers, some minimal systems): add
+  `--appimage-extract-and-run`, or set `APPIMAGE_EXTRACT_AND_RUN=1`.
+- **Updating** is replacing the file. Game folders and their `ppuc.ini` live
+  outside it.
+
 Installing, updating and flashing the boards' firmware with it: [handbook, section
 1](HANDBOOK.md#ppuc-on-linux-the-appimage). Built by `platforms/linux/appimage/build.sh`
 from a Linux build's `ppuc/` folder.
