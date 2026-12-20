@@ -444,6 +444,7 @@ add_executable(ppuc-pinmame
    src/AudioMixer.cpp
    src/AudioOutput.cpp
    src/Uf2Image.cpp
+   src/FirmwarePolicy.cpp
    src/LuaGameApi.cpp
    src/LuaRulesEngine.cpp
    src/LuaVideoApi.cpp
@@ -983,6 +984,33 @@ else()
 endif()
 endif()
 
+# ppuc-bus: the boards on the bus without a game (scan, firmware update,
+# bench), for a person at the machine and for the config tool. libppuc and
+# yaml-cpp only; docs/PPUC_BUS.md.
+add_executable(ppuc-bus
+   src/bus/BusTool.cpp
+   src/FirmwarePolicy.cpp
+   src/Uf2Image.cpp
+)
+target_include_directories(ppuc-bus PUBLIC ${PPUC_INCLUDE_DIRS} src)
+if(PLATFORM STREQUAL "win" OR PLATFORM STREQUAL "win-mingw")
+   target_link_directories(ppuc-bus PUBLIC
+      third-party/build-libs/${PLATFORM}-${ARCH}
+      third-party/runtime-libs/${PLATFORM}-${ARCH}
+   )
+   if(ARCH STREQUAL "x64")
+      target_link_libraries(ppuc-bus LINK_PUBLIC ppuc64 yaml-cpp ws2_32)
+   else()
+      target_link_libraries(ppuc-bus LINK_PUBLIC ppuc yaml-cpp ws2_32)
+   endif()
+else()
+   target_link_directories(ppuc-bus PUBLIC
+      third-party/build-libs/${PLATFORM}-${ARCH}
+      third-party/runtime-libs/${PLATFORM}-${ARCH}
+   )
+   target_link_libraries(ppuc-bus LINK_PUBLIC ppuc ${PPUC_YAML_CPP_LINK_LIBRARY} pthread)
+endif()
+
 endif() # NOT PPUC_ONLY_VPX_PLUGIN: the executables
 
 # The PPUC plugin for Visual Pinball X: a ROM-less game (GameCore and its Lua
@@ -1295,6 +1323,7 @@ if(PPUC_BUILD_TESTS)
       src/ScriptObject.cpp
       src/SegmentDigitDecode.cpp
       src/Uf2Image.cpp
+      src/FirmwarePolicy.cpp
       src/ScriptEngine.cpp
       src/dmd/DmdCanvas.cpp
       src/dmd/DmdDefaultScreen.cpp
@@ -1362,6 +1391,7 @@ if(PPUC_BUILD_TESTS)
       tests/test_segment_digit_decode.cpp
       tests/test_board_type_check.cpp
       tests/test_uf2_image.cpp
+      tests/test_firmware_policy.cpp
       tests/test_scoreboard.cpp
       tests/test_interceptor_outputs.cpp
       tests/test_game_rules_bridge.cpp
@@ -1446,6 +1476,15 @@ if(PPUC_BUILD_TESTS)
    set_tests_properties(ppuc_sim_smoke PROPERTIES
       SKIP_RETURN_CODE 77
       TIMEOUT 120)
+
+   # ppuc-bus on the board simulator: scan, update plan and transfer, the
+   # bench's coil limits (docs/PPUC_BUS.md). Skips (77) without the packaged
+   # ppuc-bus or the simulator.
+   add_test(NAME ppuc_bus_smoke
+      COMMAND "${CMAKE_CURRENT_SOURCE_DIR}/tests/integration/bus_smoke.sh")
+   set_tests_properties(ppuc_bus_smoke PROPERTIES
+      SKIP_RETURN_CODE 77
+      TIMEOUT 180)
 
    # ppuc-menu's first frame, rendered headless to a PNG and checked for size
    # and content. Same packaged-binary rule as above.

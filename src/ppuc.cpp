@@ -49,6 +49,7 @@
 #include "DMDUtil/ConsoleDMD.h"
 #include "DMDUtil/DMDUtil.h"
 #include "DebugTime.h"
+#include "FirmwarePolicy.h"
 #include "Uf2Image.h"
 #include "ToolSounds.h"
 #include "ppuc_version.h"  // <--- HINZUGEFÜGT
@@ -2214,113 +2215,32 @@ static void PrimeBenchSwitchStates(PPUC* pPpuc, BenchTestRunner& runner)
 }
 
 
-// Firmware image found in --firmware-path, named <controller>-<major>.<minor>.<patch>.uf2,
-// which is what the io-boards CI produces.
-struct FirmwareImage
-{
-    std::string path;
-    uint32_t ordinal = 0;
-    std::string version;
-    uint8_t boardType = 0;
-    bool hasBuildId = false;
-    uint32_t buildId = 0;
-    bool found = false;
-};
+// The update rules live in FirmwarePolicy, shared with ppuc-bus.
+using FirmwareImage = firmware::Image;
 
-// Whether this image should replace what the board is running.
-//
-// A higher version always wins - that is the rule for releases and it does not
-// change. The rest exists because the firmware version is maintained by hand
-// and does not move between snapshots: two materially different images
-// routinely call themselves the same version, so version alone cannot answer
-// the question for anything built between releases.
-//
-// Same version with a different build id counts as out of date, but only when
-// explicitly allowed. "Different" is not "newer", and without the opt-in a
-// snapshot pointed at a machine running a release would quietly replace it.
-//
-// A build id of zero means "not recorded" on either side and is never treated
-// as a difference, or a locally built board would look perpetually out of
-// date and be reflashed on every start.
+static firmware::Board BoardFirmwareOf(const PPUCBoardVersion& board)
+{
+    firmware::Board out;
+    out.responded = board.responded;
+    out.boardType = board.boardType;
+    out.ordinal = board.FirmwareOrdinal();
+    out.buildId = board.buildId;
+    return out;
+}
+
 static bool FirmwareIsOutOfDate(const PPUCBoardVersion& board, const FirmwareImage& image, bool allowDev,
                                 bool allowDowngrade)
 {
-    if (board.FirmwareOrdinal() < image.ordinal)
-    {
-        return true;
-    }
-    // Going backwards is never automatic, but it has to be possible: bisecting
-    // a regression, or undoing a bad release, otherwise means a USB cable and
-    // the machine opened up. The image is verified against its announced CRC
-    // before the bootloader is pointed at it either way, so an older image is
-    // no more dangerous to install than a newer one - it is only a decision
-    // nobody should make by accident.
-    if (allowDowngrade && board.FirmwareOrdinal() > image.ordinal)
-    {
-        return true;
-    }
-    if (!allowDev || board.FirmwareOrdinal() != image.ordinal)
-    {
-        return false;
-    }
-    if (!image.hasBuildId || image.buildId == 0 || board.buildId == 0)
-    {
-        return false;
-    }
-    return board.buildId != image.buildId;
+    return firmware::IsOutOfDate(BoardFirmwareOf(board), image, allowDev, allowDowngrade);
 }
 
-// Newest image for one board type.
-//
-// Matching on type is not tidiness: firmware is board-specific, and a
-// directory holding images for several boards would otherwise hand every board
-// whichever file happened to carry the highest version. The name before the
-// version must be a board type the protocol knows; anything else is ignored
-// rather than guessed at.
 static FirmwareImage FindNewestFirmwareImage(const char* directory, uint8_t boardType)
 {
-    FirmwareImage best;
-    if (!directory)
-    {
-        return best;
-    }
-
-    DIR* dir = opendir(directory);
-    if (!dir)
+    const FirmwareImage best = firmware::FindNewestImage(directory, boardType);
+    if (best.folderMissing)
     {
         printf("PPUC: firmware path '%s' cannot be opened; no update will be attempted\n", directory);
-        return best;
     }
-
-    while (struct dirent* entry = readdir(dir))
-    {
-        const uf2::FirmwareFileName parsed = uf2::ParseFirmwareFileName(entry->d_name);
-        if (!parsed.valid)
-        {
-            continue;
-        }
-        if (ppuc::v2::BoardTypeFromName(parsed.boardTypeName.c_str()) != boardType)
-        {
-            continue;
-        }
-
-        // Ordered by version, then by whether a build id is present: given a
-        // release and a snapshot of the same version, the snapshot is the more
-        // specific answer and the one a dev run means to use.
-        const bool better = !best.found || parsed.versionOrdinal > best.ordinal ||
-                            (parsed.versionOrdinal == best.ordinal && parsed.hasBuildId && !best.hasBuildId);
-        if (better)
-        {
-            best.found = true;
-            best.ordinal = parsed.versionOrdinal;
-            best.boardType = boardType;
-            best.version = parsed.version;
-            best.hasBuildId = parsed.hasBuildId;
-            best.buildId = parsed.buildId;
-            best.path = std::string(directory) + "/" + entry->d_name;
-        }
-    }
-    closedir(dir);
     return best;
 }
 
@@ -6950,11 +6870,7 @@ static void FirmwareProgress(uint8_t board, size_t sent, size_t total, void*)
 // not.
 static const char* FirmwareUpdateBlockedReason(const PPUCBoardVersion& board, bool allowUnvalidated)
 {
-    if (allowUnvalidated || ppuc::v2::BoardTypeValidatedOnHardware(board.boardType))
-    {
-        return nullptr;
-    }
-    return "firmware for this board type has never been run on real hardware";
+    return firmware::BlockedReason(board.boardType, allowUnvalidated);
 }
 
 // Whether this board is one of the ones about to be flashed.

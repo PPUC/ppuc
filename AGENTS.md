@@ -8,6 +8,8 @@ This repository contains the PPUC host applications:
   machine integration
 - `ppuc-menu`: SDL3 machine/game launcher
 - `ppuc-backbox`: standalone backbox/DMD display client
+- `ppuc-bus`: the boards on the bus without a game - scan, firmware update,
+  bench (`docs/PPUC_BUS.md`); the config tool's bus access
 
 It sits above `../libppuc` and indirectly above `../io-boards`. It is the
 application layer, **not** the protocol definition. Protocol changes belong in
@@ -98,7 +100,12 @@ Repository-local reference documentation:
   speech audio.
 - `src/SpeechService.*`, `FliteSpeechService.*`, `ESpeakNgSpeechService.*`,
   `SpeechCliSupport.*`: speech callouts.
-- `src/menu.cpp` → `ppuc-menu`; `src/backbox.cpp` → `ppuc-backbox`.
+- `src/menu.cpp` → `ppuc-menu`; `src/backbox.cpp` → `ppuc-backbox`;
+  `src/bus/BusTool.cpp` → `ppuc-bus`.
+- `src/FirmwarePolicy.*`: which firmware image a board may be given
+  (`FirmwareIsOutOfDate`, the newest image of a type, unvalidated board types),
+  shared by ppuc-pinmame's startup update and ppuc-bus. A rule change happens
+  there, with a case in `tests/test_firmware_policy.cpp`.
 - `src/RulesAction.h`, `src/ppuc_version.h` (version macros parsed by CMake and
   CI), `src/xbrz/` (license/changelog only; the scaler itself lives in
   `libsdldmd`).
@@ -184,6 +191,9 @@ Tests build with `-DPPUC_BUILD_TESTS=ON` and run under `ctest`, in these tiers:
   poll thread and an idle attract-mode machine both look like silence, so the
   test makes the ROM produce an edge on demand. Skips itself when `ppuc_games`
   is not checked out beside this repo.
+- `ppuc_bus_smoke` (`tests/integration/bus_smoke.sh`) — ppuc-bus on the board
+  simulator: scan, update plan, a transfer and the board coming back, the
+  bench's coil limits. Packaged `ppuc/ppuc-bus` or `PPUC_BUS`.
 - `ppuc_sim_smoke` (`tests/integration/sim_smoke.sh`) — ppuc-pinmame with a
   ROM-less Lua game on io-boards' board simulator (`--serial sim:<socket>`):
   the firmware of every board, built for the host, configured over a

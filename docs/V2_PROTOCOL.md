@@ -540,6 +540,10 @@ finds. Updating is opt-in:
 The second flag is separate because *different* is not *newer*. Without it, a
 dev snapshot pointed at a machine running a release would quietly replace it.
 
+`ppuc-bus` ([PPUC_BUS.md](PPUC_BUS.md)) updates a board on request with the
+same rules (`src/FirmwarePolicy.*`), board by board, without a game; the
+config tool drives it.
+
 A ppuc build ships the images it was built against in a `firmware/` directory
 next to `plugins/`, so `--firmware-path firmware` on an unpacked release is the
 normal case and the versions cannot disagree with the host binary.

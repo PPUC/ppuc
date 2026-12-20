@@ -26,6 +26,7 @@ mkdir ppuc
 cp build/ppuc-pinmame ppuc/
 cp build/ppuc-menu ppuc/
 cp build/ppuc-backbox ppuc/
+cp build/ppuc-bus ppuc/
 # Built only where SDL_ttf is.
 if [ -f build/ppuc-scoreboard-preview ]; then cp build/ppuc-scoreboard-preview ppuc/; fi
 if [ -f build/ppuc-video-bench ]; then cp build/ppuc-video-bench ppuc/; fi

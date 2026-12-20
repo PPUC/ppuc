@@ -20,7 +20,7 @@ The stack is six independent repositories:
 
 | Repository    | Upstream                              | Stack | Version | Role |
 |---------------|---------------------------------------|-------|---------|------|
-| `ppuc`        | `github.com/PPUC/ppuc`                | C++20 / CMake | 0.3.0 | CLI applications: `ppuc-pinmame`, `ppuc-menu`, `ppuc-backbox`; root of the build graph |
+| `ppuc`        | `github.com/PPUC/ppuc`                | C++20 / CMake | 0.3.0 | CLI applications: `ppuc-pinmame`, `ppuc-menu`, `ppuc-backbox`, `ppuc-bus`; root of the build graph |
 | `libppuc`     | `github.com/PPUC/libppuc`             | C++ / CMake shared lib | 0.3.0 | Host-side machine config + RS485 v2 transport |
 | `io-boards`   | `github.com/PPUC/io-boards`           | C++ / PlatformIO (RP2040) | 0.2.0 | IO board firmware; owns the wire protocol |
 | `libsdldmd`   | `github.com/PPUC/libsdldmd`           | C++ / CMake shared lib | 0.1.0 | SDL3 DMD/translite rendering on top of libdmdutil |
@@ -162,6 +162,9 @@ bandwidth than an idle playfield.
 - `src/backbox.cpp` → `ppuc-backbox`: standalone DMD/backglass client that
   connects to the `libdmdutil` DMD server exposed by `ppuc-pinmame`
   (`--backbox-address`, default port `6789`).
+- `src/bus/BusTool.cpp` → `ppuc-bus`: the boards on the bus without a game
+  (scan, diagnostics, firmware update by `FirmwarePolicy`, a bench), by hand
+  or as JSON lines for the config tool. [`docs/PPUC_BUS.md`](PPUC_BUS.md).
 - Also read: `README.md` (full CLI + game folder reference),
   `docs/RULES_AND_EFFECTS.md`, `docs/INTERCEPTOR.md`.
 
