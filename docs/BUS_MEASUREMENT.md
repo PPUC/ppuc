@@ -252,6 +252,75 @@ good capture of the failure is worth more than many of it working.
 
 ---
 
+## M4 — Output frame pacing on Dirty Harry (`OutputFrameFixedRate`)
+
+Separate from M1–M3, and on Dirty Harry's own cabinet with its five boards.
+libppuc can now pace output frames two ways (docs/STACK.md, *Output frame
+pacing*):
+
+- **off** (the default, what every cabinet has run so far): the host waits the
+  whole `OutputFrameIntervalMs` (4 ms) *after* each switch chain. A cycle is
+  4 ms + output frame (~0.9 ms) + chain (~2.6 ms): about **7.5 ms, ~130 output
+  frames a second**, and the line is idle ~4 ms before every output frame.
+- **on**: a frame **every 4 ms**, the chain inside it, and at least
+  `OutputFrameMinGapUs` (500 µs) of quiet after the chain. About 250 frames a
+  second, the line busy ~75 % of the time.
+
+The board simulator shows both (off 112–130/s, on 243/s, no collisions,
+≥ 517 µs quiet after every chain). What it cannot show is the real host
+adapter's and the ADM3483s' turnaround with only ~0.5 ms of quiet. That is this
+measurement.
+
+**Setup.** The cabinet as it plays, Pi or USB adapter as normally used, the
+`SwitchReplyDelayUs` it normally runs with (note it). Probes:
+
+| Channel | Signal | Where |
+|---|---|---|
+| CH0 | DE, GPIO 2 | the **last** board of the chain. Dirty Harry polls 5 (Opto, `firstInChain`), 1, 2, 3, 4, so board **4** |
+| CH1 | DE, GPIO 2 | board **5**, the first to answer |
+| CH2 | RS485 RX, GPIO 1 | any board: all traffic. Decode as UART 250000 8N1 |
+| CH3 | host DE/RE | only if the adapter exposes it; else read the host's frames off CH2 |
+
+An output frame starts `A5`, then a byte whose low nibble is 1 (`01`, or `11`
+with the keyframe flag): type OutputState. Board answers have 2 (switches) or 9
+(no change) there.
+
+**Runs**, 5 minutes each, attract mode first, then a game with flippers and
+some playfield action:
+
+| Run | How |
+|---|---|
+| **4a — off** | as always: no option, or `OutputFrameFixedRate = false` |
+| **4b — on** | `--output-frame-fixed-rate`, or `OutputFrameFixedRate = true` in `[Runtime]` |
+| **4c — on, gap 200** | 4b plus `--output-frame-min-gap-us 200`: how much margin is there? |
+| **4d — on, gap 1000** | only if 4b shows anything wrong |
+
+**Measure in each run:**
+
+- **Output frame period**: start of one output frame to the next. Expect ~7.5 ms
+  (4a), 4.0 ms (4b–4d). Note the least and the most.
+- **Quiet after the chain**: board 4's DE falling (CH0) to the start of the
+  host's next frame on CH2. Expect ~4 ms (4a) and 0.5 ms or more (4b; 0.2 ms
+  or more in 4c). Anything shorter than the gap set is a defect: report it.
+- **Overlap**: the host's frame starting while board 4's DE is still high, or
+  any garbled frame on CH2.
+- **On exit** ppuc-pinmame prints `PPUC: bus health: … chains, … clean, …
+  missed, … session resync(s)`. Copy that line for every run. Missed chains or
+  resyncs in 4b that 4a does not have are the answer "not on this cabinet".
+- **By eye**: lamp attract animation (the symptom that made the current
+  timeouts necessary) and whether flippers, slings and pops feel the same.
+
+**Record per run:** run, host adapter, `SwitchReplyDelayUs`, period least /
+typical / most, least quiet after the chain, overlap yes/no, the bus-health
+line, what the animation looked like.
+
+**What it settles.** If 4b is as clean as 4a, fixed rate can be switched on for
+Dirty Harry. That doubles the output rate and halves switch latency. If 4c is
+clean as well, 500 µs has margin. If 4b misbehaves, the key stays off, and the
+capture of the first bad chain says why.
+
+---
+
 ## What to record per run
 
 Short is fine — a line per run plus screenshots:

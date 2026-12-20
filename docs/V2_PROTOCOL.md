@@ -609,7 +609,8 @@ chains.
 ### Outputs, host → boards
 
 The host broadcasts `OutputStateFrame` with the full coil, lamp and GI state,
-every `kDefaultOutputFrameIntervalMs` (4 ms) by default. State is **snapshot
+every `kDefaultOutputFrameIntervalMs` (4 ms) after the switch chain by default,
+or every 4 ms with `OutputFrameFixedRate` (STACK.md, *Output frame pacing*). State is **snapshot
 driven**: each frame is authoritative, so a lost frame is corrected by the next
 one rather than needing retransmission.
 
@@ -897,7 +898,8 @@ That is a property of the host adapter, not of the boards, and since firmware
 | `RS485_COMM_CONFIG_ACK_TIMEOUT_US` | 50 ms | Per config-ack attempt. |
 | `RS485_COMM_CONFIG_ACK_RETRIES` | 3 | Config frame attempts. |
 | `RS485_COMM_SWITCH_POLL_STARTUP_HOLD_MS` | 250 | Startup hold. |
-| `kDefaultOutputFrameIntervalMs` | 4 ms | Output broadcast interval. |
+| `kDefaultOutputFrameIntervalMs` | 4 ms | Output broadcast interval: quiet time after the chain, or the period with `OutputFrameFixedRate`. |
+| `RS485_COMM_DEFAULT_OUTPUT_FRAME_MIN_GAP_US` | 500 µs | With `OutputFrameFixedRate`: least quiet time after the chain. |
 | `kDefaultSwitchRefreshIdleMs` | 15 s | Idle before a forced full refresh. |
 
 The host's window still adds `delay × boards`. Since firmware 0.4.4 the boards

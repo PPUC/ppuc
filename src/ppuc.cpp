@@ -245,6 +245,8 @@ constexpr int kExitRestart = 75;
 // are checked again after configuration instead.
 constexpr uint32_t kBoardBootWaitMs = 2000;
 constexpr uint32_t kDefaultOutputFrameIntervalMs = 4;
+// libppuc's RS485_COMM_DEFAULT_OUTPUT_FRAME_MIN_GAP_US.
+constexpr uint32_t kDefaultOutputFrameMinGapUs = 500;
 constexpr uint32_t kDefaultBallSearchDelayMs = 15000;
 constexpr uint32_t kDefaultBallSearchRoundDelayMs = 5000;
 constexpr uint32_t kBallSearchCoilPulseMs = 200;
@@ -7888,6 +7890,16 @@ static struct cag_option options[] = {
      .access_name = "output-frame-interval-ms",
      .value_name = "VALUE",
      .description = "Runtime output frame interval in milliseconds; lower values increase switch poll cadence"},
+    {.identifier = '\x08',
+     .access_name = "output-frame-fixed-rate",
+     .value_name = NULL,
+     .description = "An output frame every interval with the switch chain inside it, instead of the interval after "
+                    "the chain (transport tuning: measure on the cabinet first)"},
+    {.identifier = '\x0e',
+     .access_name = "output-frame-min-gap-us",
+     .value_name = "VALUE",
+     .description = "With --output-frame-fixed-rate: the least quiet time after the switch chain in microseconds "
+                    "(default 500)"},
     {.identifier = 'B',
      .access_name = "ball-search",
      .value_name = NULL,
@@ -8972,6 +8984,9 @@ int main(int argc, char** argv)
   uint32_t opt_switch_min_hold_ms = kDefaultSwitchMinHoldMs;
   const char* opt_output_frame_interval_ms_arg = NULL;
   uint32_t opt_output_frame_interval_ms = kDefaultOutputFrameIntervalMs;
+  bool opt_output_frame_fixed_rate = false;
+  const char* opt_output_frame_min_gap_us_arg = NULL;
+  uint32_t opt_output_frame_min_gap_us = kDefaultOutputFrameMinGapUs;
   bool opt_ball_search = false;
   const char* opt_ball_search_delay_ms_arg = NULL;
   uint32_t opt_ball_search_delay_ms = kDefaultBallSearchDelayMs;
@@ -9276,6 +9291,10 @@ int main(int argc, char** argv)
           opt_switch_min_hold_ms_arg = DuplicateOptionalIniString(value);
         else if (key == "OutputFrameIntervalMs")
           opt_output_frame_interval_ms_arg = DuplicateOptionalIniString(value);
+        else if (key == "OutputFrameFixedRate")
+          opt_output_frame_fixed_rate = ParseIniBool(value);
+        else if (key == "OutputFrameMinGapUs")
+          opt_output_frame_min_gap_us_arg = DuplicateOptionalIniString(value);
         else if (key == "BallSearch")
           opt_ball_search = ParseIniBool(value);
         else if (key == "BallSearchDelayMs")
@@ -9599,6 +9618,12 @@ int main(int argc, char** argv)
       case '%':
         opt_output_frame_interval_ms_arg = cag_option_get_value(&cag_context);
         break;
+      case '\x08':
+        opt_output_frame_fixed_rate = true;
+        break;
+      case '\x0e':
+        opt_output_frame_min_gap_us_arg = cag_option_get_value(&cag_context);
+        break;
       case 'B':
         opt_ball_search = true;
         break;
@@ -9797,6 +9822,12 @@ int main(int argc, char** argv)
   if (opt_output_frame_interval_ms == 0)
   {
     fprintf(stderr, "--output-frame-interval-ms must be greater than 0\n");
+    return 1;
+  }
+  if (opt_output_frame_min_gap_us_arg &&
+      !ParseUint32Strict(opt_output_frame_min_gap_us_arg, &opt_output_frame_min_gap_us))
+  {
+    fprintf(stderr, "Invalid value for --output-frame-min-gap-us: %s\n", opt_output_frame_min_gap_us_arg);
     return 1;
   }
   if (opt_ball_search_delay_ms_arg && !ParseUint32Strict(opt_ball_search_delay_ms_arg, &opt_ball_search_delay_ms))
@@ -10612,6 +10643,8 @@ int main(int argc, char** argv)
   pPpuc->SetSwitchIdleRefreshPolls(opt_switch_idle_refresh_polls);
   pPpuc->SetSwitchRefreshIdleMs(opt_switch_refresh_idle_ms);
   pPpuc->SetOutputFrameIntervalMs(opt_output_frame_interval_ms);
+  pPpuc->SetOutputFrameFixedRate(opt_output_frame_fixed_rate);
+  pPpuc->SetOutputFrameMinGapUs(opt_output_frame_min_gap_us);
   pPpuc->SetDisableFastFlipForTests(bench_test_mode);
   if (pPpuc->UsesBoardFlippers() && !bench_test_mode)
   {

@@ -278,6 +278,79 @@ Normalbetriebs.
 
 ---
 
+## M4 — Ausgabe-Takt auf Dirty Harry (`OutputFrameFixedRate`)
+
+Getrennt von M1–M3, an Dirty Harrys eigenem Automaten mit seinen fünf Boards.
+libppuc kann Ausgabe-Frames jetzt auf zwei Arten takten (docs/STACK.md,
+*Output frame pacing*):
+
+- **aus** (die Voreinstellung, so lief bisher jeder Automat): der Host wartet
+  nach jeder Schalterkette das ganze `OutputFrameIntervalMs` (4 ms). Ein
+  Zyklus ist 4 ms + Ausgabe-Frame (~0,9 ms) + Kette (~2,6 ms): etwa **7,5 ms,
+  ~130 Ausgabe-Frames je Sekunde**, und vor jedem Ausgabe-Frame ist die Leitung
+  ~4 ms still.
+- **an**: ein Frame **alle 4 ms**, die Kette darin, und nach der Kette
+  mindestens `OutputFrameMinGapUs` (500 µs) Ruhe. Etwa 250 Frames je Sekunde,
+  die Leitung zu ~75 % belegt.
+
+Der Board-Simulator zeigt beides (aus 112–130/s, an 243/s, keine Kollisionen,
+nach jeder Kette ≥ 517 µs Ruhe). Was er nicht zeigen kann, ist das Umschalten
+des echten Host-Adapters und der ADM3483 bei nur ~0,5 ms Ruhe. Das ist diese
+Messung.
+
+**Aufbau.** Der Automat wie er spielt, Pi oder USB-Adapter wie üblich, das
+`SwitchReplyDelayUs`, mit dem er sonst läuft (notieren). Tastköpfe:
+
+| Kanal | Signal | Wo |
+|---|---|---|
+| CH0 | DE, GPIO 2 | das **letzte** Board der Kette. Dirty Harry fragt 5 (Opto, `firstInChain`), 1, 2, 3, 4 ab, also Board **4** |
+| CH1 | DE, GPIO 2 | Board **5**, das zuerst antwortet |
+| CH2 | RS485 RX, GPIO 1 | irgendein Board: der ganze Verkehr. Als UART 250000 8N1 dekodieren |
+| CH3 | Host DE/RE | nur wenn der Adapter es herausführt; sonst die Host-Frames auf CH2 ablesen |
+
+Ein Ausgabe-Frame beginnt mit `A5`, dann ein Byte, dessen unteres Nibble 1 ist
+(`01`, oder `11` mit dem Keyframe-Flag): Typ OutputState. Antworten der Boards
+haben dort 2 (Schalter) oder 9 (keine Änderung).
+
+**Durchläufe**, je 5 Minuten, erst Attract-Modus, dann ein Spiel mit Flippern
+und etwas Bewegung auf dem Spielfeld:
+
+| Lauf | Wie |
+|---|---|
+| **4a — aus** | wie immer: keine Option, oder `OutputFrameFixedRate = false` |
+| **4b — an** | `--output-frame-fixed-rate`, oder `OutputFrameFixedRate = true` in `[Runtime]` |
+| **4c — an, Lücke 200** | 4b plus `--output-frame-min-gap-us 200`: wie viel Reserve ist da? |
+| **4d — an, Lücke 1000** | nur wenn 4b etwas Falsches zeigt |
+
+**In jedem Lauf messen:**
+
+- **Periode der Ausgabe-Frames**: Beginn eines Ausgabe-Frames bis zum nächsten.
+  Erwartet ~7,5 ms (4a), 4,0 ms (4b–4d). Kleinsten und größten Wert notieren.
+- **Ruhe nach der Kette**: fallende Flanke von DE an Board 4 (CH0) bis zum
+  Beginn des nächsten Host-Frames auf CH2. Erwartet ~4 ms (4a) und 0,5 ms
+  oder mehr (4b; 0,2 ms oder mehr in 4c). Alles unter der eingestellten
+  Lücke ist ein Fehler: bitte melden.
+- **Überlappung**: ein Host-Frame beginnt, während DE an Board 4 noch high ist,
+  oder ein verstümmelter Frame auf CH2.
+- **Beim Beenden** gibt ppuc-pinmame `PPUC: bus health: … chains, … clean, …
+  missed, … session resync(s)` aus. Diese Zeile für jeden Lauf kopieren.
+  Verpasste Ketten oder Resyncs in 4b, die 4a nicht hat, heißen „nicht auf
+  diesem Automaten“.
+- **Mit dem Auge**: die Lampen-Animation im Attract-Modus (das Symptom, das die
+  heutigen Timeouts nötig gemacht hat), und ob sich Flipper, Slings und Pops
+  gleich anfühlen.
+
+**Pro Lauf notieren:** Lauf, Host-Adapter, `SwitchReplyDelayUs`, Periode
+kleinste / typische / größte, kleinste Ruhe nach der Kette, Überlappung ja/nein,
+die Bus-Health-Zeile, wie die Animation aussah.
+
+**Was das klärt.** Ist 4b so sauber wie 4a, kann der feste Takt für Dirty Harry
+an. Das verdoppelt die Ausgaberate und halbiert die Schalter-Latenz. Ist auch
+4c sauber, haben 500 µs Reserve. Benimmt sich 4b schlecht, bleibt der Schlüssel
+aus, und die Aufnahme der ersten schlechten Kette sagt warum.
+
+---
+
 ## Was pro Durchlauf zu notieren ist
 
 Kurz genügt — eine Zeile pro Durchlauf plus Screenshots:

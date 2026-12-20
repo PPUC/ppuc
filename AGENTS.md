@@ -263,7 +263,11 @@ and check whether `../config-tool` should export the new key.
   `button: true` are ignored for the idle decision, and a held button suppresses
   ball search so a player can trap a ball on a raised flipper.
 - Runtime output/switch-poll cadence is `--output-frame-interval-ms` /
-  `Runtime.OutputFrameIntervalMs`, default 4 ms.
+  `Runtime.OutputFrameIntervalMs`, default 4 ms: the quiet time after each
+  switch chain, unless `--output-frame-fixed-rate` /
+  `Runtime.OutputFrameFixedRate` makes it the period (with
+  `Runtime.OutputFrameMinGapUs`, default 500 us, after the chain). Off by
+  default; see docs/STACK.md *Output frame pacing*.
 - `--skip-boards <csv>` forces configured boards virtual for fast bench testing.
   Skipped boards receive no config frames and are omitted from direct
   lamp/coil/switch test walks.

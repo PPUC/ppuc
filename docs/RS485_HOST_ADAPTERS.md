@@ -190,6 +190,9 @@ come up where a USB adapter never did.
   which board needs the delay ([`V2_PROTOCOL.md`](V2_PROTOCOL.md), "A board
   that answers first").
 - `OutputFrameIntervalMs` sets how often output frames, and so poll rounds,
-  go out when nothing else is queued ([`TIMINGS.md`](TIMINGS.md)).
+  go out when nothing else is queued ([`TIMINGS.md`](TIMINGS.md)): by default
+  as the quiet time after each chain, with `OutputFrameFixedRate` as the
+  period. `OutputFrameMinGapUs` (500) is then the least quiet time after the
+  chain, the adapter's turnaround reserve ([`BUS_MEASUREMENT.md`](BUS_MEASUREMENT.md), M4).
 - `SwitchIdleRefreshPolls` (firmware 0.4.2 and later) sets after how many quiet
   polls a board re-reads its switches by itself.

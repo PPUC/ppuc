@@ -470,7 +470,13 @@ refresh command. IO boards re-read their switch inputs, restart their local
 switch readers, and return full switch bitmaps through the normal switch chain.
 The normal runtime output/switch-poll cadence is controlled by
 `Runtime.OutputFrameIntervalMs` or `--output-frame-interval-ms`; the default is
-`4`.
+`4`. By default that is the quiet time after each switch chain, so a cycle is
+4 ms plus the output frame plus the chain (about 7.5 ms with five boards).
+`Runtime.OutputFrameFixedRate = true` or `--output-frame-fixed-rate` makes it
+the period instead, the chain inside it, never less than
+`Runtime.OutputFrameMinGapUs` (`--output-frame-min-gap-us`, default 500) of
+quiet after the chain. That is transport tuning: measure the cabinet's bus with
+it on and off first (`docs/BUS_MEASUREMENT.md`).
 
 Switches can be marked as cabinet/player buttons in `io-boards.yaml`:
 

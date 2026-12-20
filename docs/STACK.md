@@ -343,8 +343,10 @@ Authoritative definition: `io-boards/src/PPUCProtocolV2.h`.
   `SwitchRefresh 0x0D`.
 - Limits: `kMaxBoards 8`, `kMaxCoilBits 64`, `kMaxLampBits 256`,
   `kMaxSwitchBits 256`, 5 GI strings with packed 4-bit levels (`0..8`).
-- Runtime is **snapshot-driven**: one full `OutputStateFrame` per cycle
-  (nominally every 4 ms), no deltas. `kFlagDelta` is defined but unused.
+- Runtime is **snapshot-driven**: one full `OutputStateFrame` per cycle, no
+  deltas. `kFlagDelta` is defined but unused. How long a cycle is depends on the
+  pacing, see *Output frame pacing* below: by default 4 ms *after* the switch
+  chain, so about 7.5 ms with five boards; with `OutputFrameFixedRate`, 4 ms.
 - Addressing is by *dense bitmap index*; `MappingFrame` binds each index to the
   logical device number. Logical numbers may be sparse and high.
 - Switch polling is a **token ring**: `header.nextBoard` selects the next board;
@@ -673,6 +675,27 @@ heartbeats, and error reporting must ride in existing header/status fields or in
 idle time — never as extra runtime frames. Any hardening change needs a
 before/after measurement of output-frame cadence and switch-reply latency on
 real hardware.
+
+**Output frame pacing** (libppuc `src/OutputPacing.h`, ppuc.ini `[Runtime]`)
+
+| Key | Default | Meaning |
+|---|---|---|
+| `OutputFrameIntervalMs` | 4 | Off: the quiet time after each switch chain. On: the period. |
+| `OutputFrameFixedRate` | false | On: a frame every interval, the chain inside it. |
+| `OutputFrameMinGapUs` | 500 | On: the least quiet time after the chain before the host sends anything. |
+
+- **Off** (default, every cabinet measured so far): a cycle is the interval plus
+  the output frame on the wire plus the chain. Dirty Harry's five boards: 4 +
+  0.9 + 2.6 ms, ~130 frames/s on a Pi; the bus ~35 % busy.
+- **On**: ~250 frames/s with the same boards, the bus ~75 % busy, ≥ 0.5 ms quiet
+  after each chain. A chain longer than the interval minus the gap runs the bus
+  back to back. Transport tuning: measure on the cabinet with it on and off
+  (`docs/BUS_MEASUREMENT.md`) before keeping it.
+- On macOS libppuc's run thread is a time-constraint thread: normal threads'
+  timed waits come ~45 % late there (a 4 ms wait takes 5.8 ms), so a Mac
+  measured the loop slower than a Pi. Linux and Windows are unchanged.
+- io-boards' board simulator reproduces both cadences; its `bus` events and
+  `frame` events (`{"cmd":"frames","on":true}`) measure them.
 
 ## 11. Conventions
 

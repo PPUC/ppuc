@@ -33,7 +33,8 @@ These are the ones worth tuning.
 | Constant | Value | Where | What it costs | Notes |
 |---|---|---|---|---|
 | `kBaudRate` | 250000 | `io-boards/src/PPUCProtocolV2.h` | wire time of every frame and reply | The ADM3483's rated maximum since firmware 0.4.0 (was 115200). No headroom left above it. |
-| Output frame interval (`OutputFrameIntervalMs`, `RS485_COMM_DEFAULT_OUTPUT_FRAME_INTERVAL_MS`, `kDefaultOutputFrameIntervalMs`) | 4 ms | `libppuc/src/RS485Comm.h`, `ppuc/src/ppuc.cpp`, config-tool `field_ini_output_frame_ms` | Idle wait before the next pass when nothing is queued. A busy game queues lamp snapshots and skips it; a quiet stretch pays it on **every** pass, which delays every switch report by up to that much. | **Candidate.** A coil change now cuts the wait short, but a switch still waits for the next pass. Try 2 or 1 ms on Dirty Harry; the cost is bus occupancy, not correctness. Settable per game in config-tool. |
+| Output frame interval (`OutputFrameIntervalMs`, `RS485_COMM_DEFAULT_OUTPUT_FRAME_INTERVAL_MS`, `kDefaultOutputFrameIntervalMs`) | 4 ms | `libppuc/src/RS485Comm.h`, `ppuc/src/ppuc.cpp`, config-tool `field_ini_output_frame_ms` | By default the wait **after** each switch chain before the next pass, whatever the game does: only a coil change queues a snapshot or cuts it short, lamps and GI never do. A pass is this plus the output frame plus the chain: 7.5 ms on Dirty Harry's five boards, not 4. | **Candidate.** Try 2 or 1 ms on Dirty Harry; the cost is bus occupancy, not correctness. Or `OutputFrameFixedRate` (next row). Settable per game in config-tool. |
+| `OutputFrameFixedRate`, `OutputFrameMinGapUs` (`RS485_COMM_DEFAULT_OUTPUT_FRAME_MIN_GAP_US`) | off, 500 µs | `libppuc/src/OutputPacing.h`, `ppuc/src/ppuc.cpp`, config-tool-qt | On: a pass every `OutputFrameIntervalMs`, the chain inside it, at least the gap of quiet after the chain. Dirty Harry in the simulator: 112 → 243 frames/s, wire 0.35 → 0.77. | **Candidate, after measuring** (`BUS_MEASUREMENT.md`, M4). |
 | `RS485_MODE_SWITCH_DELAY` | 50 µs, twice per reply | `io-boards/src/EventDispatcher/Event.h` | 100 µs per board per pass: 0.5 ms a pass on a five-board chain | **Candidate, after measuring.** The ADM3483's driver enable is in the hundreds of nanoseconds; this covers the host adapter's turnaround and loop jitter. Lower only with the DE lines on a scope, see `BUS_MEASUREMENT.md`. Also referenced by `kReadTimeoutSlackUs`. |
 | `switchReplyDelayUs` (`SwitchReplyDelayUs`) | 0 | firmware, libppuc, ppuc, config-tool | Since firmware 0.4.4 once per pass, before the reply that follows the host's frame (before: delay × boards). Plus a quarter of it as post-TX settle after every reply. | Depends on the host adapter: 300–500 µs on a Raspberry Pi carrier board, whose UART releases the bus in software, 0 on a USB adapter with automatic direction control. See `RS485_HOST_ADAPTERS.md`. |
 | `RS485_COMM_SLOW_SWITCH_POLL_DIVIDER` | 8 | `libppuc/src/RS485Comm.h` | a `slowSwitches` board is polled every eighth pass | Not used on Dirty Harry: the gun trigger on the cabinet board needs every pass. |
@@ -106,7 +107,8 @@ Listed so nobody hunts them for a runtime problem.
 
 1. Measure the pass on the machine — pass length and the gap between board
    replies. That says how much is wire time and how much is fixed per board.
-2. `OutputFrameIntervalMs` down to 2, then 1, watching `PPUCBusHealth` for
+2. `OutputFrameFixedRate` on (BUS_MEASUREMENT.md, M4), or
+   `OutputFrameIntervalMs` down to 2, then 1, watching `PPUCBusHealth` for
    missed chains.
 3. `RS485_MODE_SWITCH_DELAY` down, only with the DE lines on a scope.
 4. Only then the split chain (`CPU 5 1 2 CPU 3 4`), which can be done host-side
