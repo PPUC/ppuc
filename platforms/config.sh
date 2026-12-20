@@ -1238,10 +1238,11 @@ ppuc_build_board_firmware() {
    # All of them or the build fails: the update path silently skips a board it
    # has no image for.
    for board in $(sed -nE 's/^\[env:([^]]+)\].*/\1/p' "${io_boards_dir}/platformio.ini"); do
-      # Host builds, not boards: the unit tests and the board simulator
-      # (io-boards docs/SIMULATOR.md), which ppuc_build_board_simulator packages.
+      # Host builds, not boards: the unit tests, the simulator's tests and
+      # the board simulator (io-boards docs/SIMULATOR.md), which
+      # ppuc_build_board_simulator packages.
       case "${board}" in
-         native|sim|sim_*) continue ;;
+         native|sim|sim_*|*_tests) continue ;;
       esac
       echo "Building firmware for ${board}"
       (cd "${io_boards_dir}" && PLATFORMIO_BUILD_FLAGS="-DPPUC_BUILD_ID=0x${build_id}UL" pio run -s -e "${board}")
