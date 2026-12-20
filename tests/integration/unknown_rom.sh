@@ -28,10 +28,10 @@ if [ ! -f "${GAME}/io-boards.yaml" ]; then
    exit 77
 fi
 
-LOG="$(mktemp -t ppuc_unknown_rom)"
+LOG="$(mktemp -t ppuc_unknown_rom.XXXXXX)" || { echo "mktemp failed" >&2; exit 1; }
 # A game folder with nothing but the wiring: no translite, so no window, and no
 # state/ written into ppuc_games.
-FOLDER="$(mktemp -d -t ppuc_unknown_rom_game)"
+FOLDER="$(mktemp -d -t ppuc_unknown_rom_game.XXXXXX)" || { echo "mktemp failed" >&2; exit 1; }
 cp "${GAME}/io-boards.yaml" "${FOLDER}/"
 trap 'rm -f "${LOG}"; rm -rf "${FOLDER}"' EXIT
 

@@ -34,7 +34,7 @@ if [ ! -f "${GAME}/pinmame/roms/tmwrp_l2.zip" ]; then
    exit 77
 fi
 
-LOG="$(mktemp -t ppuc_tmwrp_coldstart)"
+LOG="$(mktemp -t ppuc_tmwrp_coldstart.XXXXXX)" || { echo "mktemp failed" >&2; exit 1; }
 trap 'rm -f "${LOG}"' EXIT
 
 # -n drops the RS485 bus so no boards are needed; display and sound are off so

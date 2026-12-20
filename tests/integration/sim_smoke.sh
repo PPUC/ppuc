@@ -55,7 +55,7 @@ if ! command -v python3 >/dev/null; then
    exit 77
 fi
 
-WORK="$(mktemp -d -t ppuc_sim_smoke)"
+WORK="$(mktemp -d -t ppuc_sim_smoke.XXXXXX)" || { echo "mktemp failed" >&2; exit 1; }
 SOCKET="${WORK}/bus.sock"
 SIM_PID=""
 WATCH_PID=""

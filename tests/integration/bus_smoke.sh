@@ -36,7 +36,7 @@ if ! command -v python3 >/dev/null; then
    exit 77
 fi
 
-WORK="$(mktemp -d -t ppuc_bus_smoke)"
+WORK="$(mktemp -d -t ppuc_bus_smoke.XXXXXX)" || { echo "mktemp failed" >&2; exit 1; }
 cleanup() {
    [ -n "${SIM_PID:-}" ] && kill "${SIM_PID}" 2>/dev/null
    wait 2>/dev/null

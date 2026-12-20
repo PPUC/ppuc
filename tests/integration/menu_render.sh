@@ -25,7 +25,7 @@ if [ ! -x "${BIN}" ]; then
    exit 77
 fi
 
-WORK="$(mktemp -d -t ppuc_menu_render.XXXXXX)"
+WORK="$(mktemp -d -t ppuc_menu_render.XXXXXX)" || { echo "mktemp failed" >&2; exit 1; }
 if [ -z "${PPUC_MENU_KEEP:-}" ]; then
    trap 'rm -rf "${WORK}"' EXIT
 fi
