@@ -78,7 +78,7 @@ source of PPUC itself is https://github.com/PPUC/ppuc at the commit a release is
 | libpupdmd | 64f98eab | GPL-3.0 | `libpupdmd` |
 | libusb | 87a55632 | LGPL-2.1-or-later | `libusb-1.0` (shared) |
 | PinMAME (libpinmame) | 7b65e891 | BSD-3-Clause and the PinMAME license | `libpinmame` / `pinmame64.dll` |
-| Pinball Memory Maps | eba90209 | ODbL-1.0, contents DbCL-1.0 | `pinmame-nvram-maps/` |
+| Pinball Memory Maps | 5d0cd80b | ODbL-1.0, contents DbCL-1.0 | `pinmame-nvram-maps/` |
 | Visual Pinball plugins | 3aa270ba | GPL-3.0-or-later and the Visual Pinball license | `plugins/` |
 | tinyxml2, unordered_dense, nlohmann/json, simple-uri-parser, ThreadPool, RSJp-cpp | as vendored by vpinball | Zlib, MIT, MIT, MIT, Zlib, GPL-3.0-or-later | compiled into the plugins |
 | libaltsound | 2f134adb | BSD-3-Clause | `plugins/altsound/` |
@@ -1381,7 +1381,7 @@ Copyright notice:
 ## Pinball Memory Maps (pinmame-nvram-maps)
 
 - Upstream: https://github.com/tomlogic/pinball-memory-maps (formerly pinmame-nvram-maps)
-- Revision: eba90209c329acaaa129ad8077ef63d8d0c43958
+- Revision: 5d0cd80b1ec753e06e53402ad397f79b827e4db6
 - License: the database is made available under the Open Data Commons Open Database License
   (ODbL) v1.0, https://opendatacommons.org/licenses/odbl/1-0/. Any rights in individual contents
   of the database are licensed under the Database Contents License (DbCL) v1.0,
