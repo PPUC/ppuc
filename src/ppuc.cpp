@@ -626,6 +626,7 @@ const char* opt_speech_pitch_arg = NULL;
 bool opt_interactive = false;
 bool opt_serum = false;
 bool opt_pup = false;
+bool opt_scorbit = false;
 bool opt_altsound = false;
 bool opt_b2s = false;
 float opt_b2s_segment_angle_degrees = 9.0f;
@@ -7812,6 +7813,10 @@ static struct cag_option options[] = {
      .access_name = "b2s",
      .value_name = NULL,
      .description = "Enable B2S backglass rendering through the plugin host (optional)"},
+    {.identifier = '&',
+     .access_name = "scorbit",
+     .value_name = NULL,
+     .description = "Load Scorbit's plugin, for the Scorbit VPX Helper to track the scores (optional)"},
     {.identifier = '"',
      .access_name = "plugin-setting",
      .value_name = "VALUE",
@@ -9262,6 +9267,8 @@ int main(int argc, char** argv)
           opt_altsound = ParseIniBool(value);
         else if (key == "B2S")
           opt_b2s = ParseIniBool(value);
+        else if (key == "Scorbit")
+          opt_scorbit = ParseIniBool(value);
         else if (key == "B2SSegmentAngleDegrees")
           opt_b2s_segment_angle_degrees = static_cast<float>(atof(value.c_str()));
         else if (key == "B2SSegmentGlow")
@@ -9563,6 +9570,9 @@ int main(int argc, char** argv)
         break;
       case '/':
         opt_b2s = true;
+        break;
+      case '&':
+        opt_scorbit = true;
         break;
       case '+':
         opt_extra_plugins.emplace_back(cag_option_get_value(&cag_context));
@@ -10318,7 +10328,8 @@ int main(int argc, char** argv)
 
   // A ROM-less game needs it too as soon as there is a DMD: its frames go to
   // Serum and to the real displays through plugins, as a ROM's do.
-  const bool needPluginBus = opt_pup || opt_altsound || opt_b2s || !useScriptEngine || !opt_no_display || opt_serum;
+  const bool needPluginBus =
+      opt_pup || opt_altsound || opt_b2s || opt_scorbit || !useScriptEngine || !opt_no_display || opt_serum;
   if (needPluginBus)
   {
     pPluginBus = std::make_unique<PluginBus>(vpxhost::HostInfo{"PPUC", "PPUC", "PPUC plugin host"});
@@ -10387,6 +10398,7 @@ int main(int argc, char** argv)
     mediaOptions.enablePup = opt_pup;
     mediaOptions.enableAltSound = opt_altsound;
     mediaOptions.enableB2S = opt_b2s;
+    mediaOptions.enableScorbit = opt_scorbit;
     mediaOptions.debug = opt_debug;
     mediaOptions.debugAudio = opt_debug_audio;
     // libpinmame publishes the controller when a ROM runs; PPUC only needs to

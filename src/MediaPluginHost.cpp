@@ -675,6 +675,7 @@ private:
   unsigned int getAudioSrcId_ = 0;
   unsigned int audioUpdateId_ = 0;
   unsigned int getAuxRendererId_ = 0;
+  unsigned int onVpxGameStartId_ = 0;
   unsigned int onVpxGameEndId_ = 0;
   unsigned int onAudioCmdId_ = 0;
   unsigned int getMachineStateId_ = 0;
@@ -779,6 +780,7 @@ bool MediaPluginHost::Impl::Initialize(const Options& options,
   getAudioSrcId_ = api.GetMsgID(CTLPI_NAMESPACE, CTLPI_AUDIO_GET_SRC_MSG);
   audioUpdateId_ = api.GetMsgID(CTLPI_NAMESPACE, CTLPI_AUDIO_ON_UPDATE_MSG);
   getAuxRendererId_ = api.GetMsgID(VPXPI_NAMESPACE, VPXPI_MSG_GET_AUX_RENDERER);
+  onVpxGameStartId_ = api.GetMsgID(VPXPI_NAMESPACE, VPXPI_EVT_ON_GAME_START);
   onVpxGameEndId_ = api.GetMsgID(VPXPI_NAMESPACE, VPXPI_EVT_ON_GAME_END);
   onAudioCmdId_ = api.GetMsgID(PMPI_NAMESPACE, PMPI_EVT_ON_AUDIO_CMD);
   api.SubscribeMsg(bus_.HostEndpointId(), onAudioCmdId_, OnAudioCmdSeen, this);
@@ -877,6 +879,10 @@ bool MediaPluginHost::Impl::Initialize(const Options& options,
   {
     bus_.LoadPluginById("B2S");
     EnsureB2SServer();
+  }
+  if (options.enableScorbit && !bus_.LoadPluginById("Scorbit"))
+  {
+    std::printf("Scorbit: the Scorbit plugin is not in %s\n", options.pluginDir ? options.pluginDir : "the plugin folder");
   }
 
   pinmameAudioSrc_.id.endpointId = bus_.HostEndpointId();
@@ -979,6 +985,11 @@ void MediaPluginHost::Impl::Shutdown()
     getMachineStateId_ = 0;
   }
   heldRuleSoundCommands_.clear();
+  if (onVpxGameStartId_ != 0)
+  {
+    api.ReleaseMsgID(onVpxGameStartId_);
+    onVpxGameStartId_ = 0;
+  }
   if (onVpxGameEndId_ != 0)
   {
     api.ReleaseMsgID(onVpxGameEndId_);
@@ -1011,6 +1022,10 @@ void MediaPluginHost::Impl::OnGameStart()
     return;
   }
   gameStarted_ = true;
+  // As VPX does when a table starts: the plugins that follow a game rather
+  // than a controller (Scorbit, DOF) start their session here. OnGameEnd is
+  // its counterpart.
+  bus_.Api().BroadcastMsg(bus_.HostEndpointId(), onVpxGameStartId_, nullptr);
 
   // A controller appearing IS the game-start signal now; there is no start
   // event any more. AltSound, PUP, B2S, DOF and Serum all bind by consuming

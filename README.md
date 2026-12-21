@@ -339,6 +339,10 @@ Dedicated command-line options override values from the game folder and INI.
 * --b2s
     * enable B2S backglass rendering through the plugin host
     * optional
+* --scorbit
+    * load Scorbit's plugin from the plugin folder, which hands the ROM, the game's memory and the DMD
+      to the Scorbit VPX Helper on the same computer for score tracking (`[Runtime] Scorbit`)
+    * optional
 * --altsound
     * enable AltSound through the plugin host
     * optional

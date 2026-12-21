@@ -1305,6 +1305,20 @@ sound is dropped unless `--audio` is given, since the game has its own.
 The scoreboard needs a ROM-less game for its scores; under a ROM it shows
 only what the rules set.
 
+### Scorbit
+
+Scorbit tracks a game's scores online. PPUC takes part the way Visual Pinball X
+does: `Scorbit = true` in `[Runtime]` (or `--scorbit`) loads Scorbit's own
+plugin from the plugin folder, and it hands the ROM, the game's memory and the
+DMD to the **Scorbit VPX Helper**, a program from Scorbit (Scorbit Desktop) that
+runs on the same computer, is paired with your Scorbit account there, and reads
+the scores. PPUC itself sends nothing anywhere.
+
+- It needs a game with a ROM: the Helper reads the scores from the ROM's
+  memory. A ROM-less game has none to read.
+- Without the plugin in the plugin folder PPUC says so once and plays on.
+  Without the Helper the plugin waits for it, and nothing happens.
+
 ## 9. Updating board firmware
 
 The boards can be updated from the host over the same bus that drives the

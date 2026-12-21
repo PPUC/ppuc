@@ -27,6 +27,11 @@ class MediaPluginHost
     bool enablePup = false;
     bool enableAltSound = false;
     bool enableB2S = false;
+    // Scorbit's VPX plugin (scorbit-io/vpx-scorbit-plugin), when it is in the
+    // plugin folder: it hands the game's ROM, memory and DMD to the Scorbit
+    // VPX Helper on the same computer, which tracks the scores. The plugin
+    // itself makes no network connection.
+    bool enableScorbit = false;
     bool debug = false;
     // Prints the published audio-source topology and, once a second, per-lane
     // buffered depth. The depth is the gating measurement for this whole
