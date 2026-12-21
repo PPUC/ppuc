@@ -12,16 +12,16 @@ FLITE_SHA=6c9f20dc915b17f5619340069889db0aa007fcdc
 ESPEAK_NG_SHA=1.52.0
 LUA_VERSION=5.5.1
 MINIZ_VERSION=3.0.2
-PINMAME_SHA=49f3acba10dbd10fe2d7ad4b02eee5fd52e9b159
+PINMAME_SHA=31c658f353fd67279953f1425d19cf45d5831fdf
 PINMAME_NVRAM_MAPS_SHA=eba90209c329acaaa129ad8077ef63d8d0c43958
 LIBPPUC_SHA=40f8c850d537184f4f8ecebe92ac2bd01a14c4ac
 DOCTEST_VERSION=2.4.11
 LIBSDLDMD_SHA=33c1f469c438cccdf8e8b96868caa9b695292409
-LIBVPXHOST_SHA=3bfa7f9c54a076bc72dc3d8aa30fea68759bdd42
-VPINBALL_SHA=01908a0fbcfed59c40bb37f69bade2c36c857fe0
+LIBVPXHOST_SHA=afd8039beec6cb003fb3a522a4f687e9e61afb40
+VPINBALL_SHA=53174468b7eeef3379f481c8f95400d735660e51
 # The Emscripten of VPX's web build (its .github/workflows/vpinball.yml), for
 # the WebAssembly plugin (platforms/vpx-plugin.sh wasm wasm64).
-EMSCRIPTEN_VERSION=6.0.13
+EMSCRIPTEN_VERSION=7.0.5
 VPINBALL_SDL_IMAGE_SHA="${VPINBALL_SDL_IMAGE_SHA:-${SDL_IMAGE_SHA}}"
 # libaltsound and ffmpeg are not pinned here. Nothing in PPUC links them --
 # they exist only for the VPX plugins -- so the version that matters is
@@ -1174,8 +1174,7 @@ ppuc_stage_vpx_plugin_wasm() {
    mkdir -p "${target_dir}"
    cp -a "${source_dir}/plugin-ppuc.a" "${source_dir}/libyaml-cpp.a" "${target_dir}/"
    cp -a "${source_dir}/lua" "${target_dir}/lua"
-   cp "${PPUC_SOURCE_ROOT}/platforms/wasm/wasm64/vpinball-ppuc.cmake" \
-      "${PPUC_SOURCE_ROOT}/platforms/wasm/wasm64/vpinball-ppuc.patch" "${target_dir}/"
+   cp "${PPUC_SOURCE_ROOT}/platforms/wasm/wasm64/vpinball-ppuc.cmake" "${target_dir}/"
    cp "${PPUC_SOURCE_ROOT}/LICENSE" "${PPUC_SOURCE_ROOT}/THIRD-PARTY-NOTICES.md" "${target_dir}/"
 }
 

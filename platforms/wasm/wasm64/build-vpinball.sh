@@ -12,15 +12,13 @@
 #   2. VPX at VPINBALL_SHA is unpacked into external/wasm-wasm64/vpinball, a
 #      tree of its own: VPX's web dependencies stage into its third-party/,
 #      which must not mix with the tree the other builds use.
-#   3. vpinball-ppuc.patch adds VPX_EXTRA_STATIC_PLUGINS, a configure-time
-#      list of plugins from outside VPX's tree, until VPX has it.
-#      (Proposed upstream; once merged and pinned, the patch goes.)
-#   4. VPX's platforms/wasm-wasm64/external.sh builds its web dependencies
+#   3. VPX's platforms/wasm-wasm64/external.sh builds its web dependencies
 #      (SDL, FFmpeg, PinMAME, ...); the first run takes long, later runs are
 #      cached by VPX's own revision checks.
-#   5. VPX is configured with vpinball-ppuc.cmake, an initial cache script
-#      that lists PPUC, plugin-ppuc.a, libyaml-cpp.a and the Lua game kit's
-#      preload in those variables, and built.
+#   4. VPX is configured with vpinball-ppuc.cmake, an initial cache script
+#      that gives VPX's VPX_EXTRA_STATIC_PLUGIN* variables (its hook for
+#      plugins from outside its tree) PPUC, plugin-ppuc.a, libyaml-cpp.a and
+#      the Lua game kit's preload, and built.
 #
 # The result is VPX's web folder in external/wasm-wasm64/vpinball/build/
 # wasm-wasm64 (vpinball.html, .js, .wasm, .data and the rest), served by any
@@ -29,7 +27,7 @@
 #
 # Needs Emscripten EMSCRIPTEN_VERSION (platforms/config.sh): source emsdk_env.sh
 # first. VPINBALL_SOURCE_DIR builds a local VPX checkout instead of the pin; it
-# is copied, never patched in place.
+# is copied, never built in place.
 
 set -e
 
@@ -64,13 +62,12 @@ echo "  emcc: $(emcc -dumpversion)"
 if [ ! -f "${PLUGIN_DIR}/plugin-ppuc.a" ] || [ "${PPUC_REBUILD_PLUGIN:-0}" = "1" ]; then
    BUILD_TYPE="${BUILD_TYPE}" platforms/vpx-plugin.sh wasm wasm64
 fi
-# The plugin folder carries them for VPX builds of others; a plugin built
-# before they changed would carry old ones.
-cp platforms/wasm/wasm64/vpinball-ppuc.cmake platforms/wasm/wasm64/vpinball-ppuc.patch "${PLUGIN_DIR}/"
+# The plugin folder carries it for VPX builds of others; a plugin built
+# before it changed would carry an old one.
+cp platforms/wasm/wasm64/vpinball-ppuc.cmake "${PLUGIN_DIR}/"
 
-# VPX's sources, patched. The key includes the patch, so a changed patch
-# unpacks a fresh tree.
-expected="$(dependency_cache_key "${VPINBALL_SHA}" VPINBALL_SOURCE_DIR)-$(cksum < platforms/wasm/wasm64/vpinball-ppuc.patch | cut -d' ' -f1)"
+# VPX's sources.
+expected="$(dependency_cache_key "${VPINBALL_SHA}" VPINBALL_SOURCE_DIR)"
 found="$(cat "${VPX_CACHE_DIR}/cache.txt" 2>/dev/null || echo "")"
 if [ "${expected}" != "${found}" ] || [ ! -f "${VPX_DIR}/CMakeLists.txt" ]; then
    echo "Preparing vpinball for the web. Expected: ${expected}, Found: ${found}"
@@ -101,7 +98,6 @@ if [ "${expected}" != "${found}" ] || [ ! -f "${VPX_DIR}/CMakeLists.txt" ]; then
    if [ -d "${VPX_CACHE_DIR}/external.keep" ]; then
       mv "${VPX_CACHE_DIR}/external.keep" "${VPX_DIR}/external"
    fi
-   patch -d "${VPX_DIR}" -p1 --binary < platforms/wasm/wasm64/vpinball-ppuc.patch
    echo "${expected}" > "${VPX_CACHE_DIR}/cache.txt"
 fi
 

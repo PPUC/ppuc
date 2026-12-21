@@ -14,9 +14,8 @@
 # builds: plugin-ppuc.a, libyaml-cpp.a and the Lua game kit (lua/kit), which
 # VPX preloads into its virtual file system where the plugin looks for it.
 #
-# Until VPX has these variables, vpinball-ppuc.patch beside this file adds
-# them (make/CMakeLists_app.txt and src/core/player.cpp); without it VPX
-# ignores them and builds without PPUC.
+# VPX has these variables since vpinball/vpinball#4721 (4ae9a466e); an older
+# VPX ignores them and builds without PPUC.
 
 set(_ppuc_dir "${CMAKE_CURRENT_LIST_DIR}")
 foreach(_ppuc_file plugin-ppuc.a libyaml-cpp.a lua/kit)

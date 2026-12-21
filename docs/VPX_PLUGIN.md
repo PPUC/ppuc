@@ -66,11 +66,9 @@ libraries in `VPX_EXTRA_STATIC_PLUGIN_LIBS`, and in
 `/plugins/ppuc/lua/kit` in VPX's virtual file system (`PPUC_LUA_KIT_DIR` on
 the web). Those variables are a generic hook for static plugins from outside
 VPX's tree: VPX links the libraries and registers each id's
-`<Id>PluginLoad`/`<Id>PluginUnload` after its own plugins. VPX does not have
-them yet; `vpinball-ppuc.patch` adds them (`make/CMakeLists_app.txt` and
-`src/core/player.cpp`) and is proposed to vpinball as is. Once VPX has merged
-it and `VPINBALL_SHA` includes it, the patch and its step in
-`build-vpinball.sh` go. SDL3, SDL3_image and SDL3_ttf are VPX's: the script
+`<Id>PluginLoad`/`<Id>PluginUnload` after its own plugins. VPX has them since
+vpinball/vpinball#4721, so the build takes VPX at `VPINBALL_SHA` unchanged.
+SDL3, SDL3_image and SDL3_ttf are VPX's: the script
 fetches only their headers at VPX's pins, into
 `third-party/build-libs/wasm-wasm64/include`. Everything the web build
 fetches goes there, searched before `third-party/include`, so it never
@@ -118,7 +116,8 @@ writes it. PPUC, B2S, PUP and AltSound are on by default.
 Chrome and Edge save NVRAM, high scores and table settings back into the
 folder; other browsers keep them until the page closes. No table ships with
 the build.
-Checked 2026-12-13 with Emscripten 6.0.13 and the in-app Chromium browser,
+Checked 2026-12-13 with Emscripten 6.0.13 and the in-app Chromium browser
+(built again 2026-12-21 with 7.0.5, not played),
 from a local server sending the cross-origin isolation headers threads need.
 The test copied Trinity's table folder without `pupvideos/`, `pinmame/` and
 `cache/`, with PPUC and B2S enabled in its `ppuc_trinity.ini`. The plugin
