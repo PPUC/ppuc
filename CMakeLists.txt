@@ -929,6 +929,10 @@ if(PPUC_HAVE_SDL3_TTF AND NOT (PLATFORM STREQUAL "win" OR PLATFORM STREQUAL "win
       SDL3_ttf
       ${PPUC_YAML_CPP_LINK_LIBRARY}
    )
+   # Lua compiled in (PPUC_LUA_SOURCES) or, where the platform brings its own, linked.
+   if(PPUC_LUA_LIBRARY)
+      target_link_libraries(ppuc-video-play LINK_PUBLIC ${PPUC_LUA_LIBRARY})
+   endif()
    if(PPUC_HAS_SDL3_MIXER_HEADERS AND PPUC_HAS_SDL3_MIXER_LIBS)
       target_compile_definitions(ppuc-video-play PRIVATE PPUC_HAS_SDL3_MIXER)
       target_link_libraries(ppuc-video-play LINK_PUBLIC ${PPUC_SDL3_MIXER_LINK_NAME})
