@@ -1772,15 +1772,12 @@ void PluginEngine::Update()
     SampleSegments();
   }
 
-  // Faster than the segments, and not for smoothness: the identify frame is
-  // what a Serum colorization keys on, and a ROM can put out frames faster than
-  // 60 Hz. Sampling at the display's own rate would alias them, and a missed
-  // key frame is a missed scene, not a dropped one.
-  if (now >= m_nextDmdSampleMs)
-  {
-    m_nextDmdSampleMs = now + 8;
-    SampleDmd();
-  }
+  // On every pass, not on a timer: a frame waits here until the next sample
+  // before it is on its way to the display, and video modes notice the 8 ms
+  // this used to be. The identify frame is a triple buffer swap inside
+  // libpinmame and a colorizer's output an atomic load, so a sample without a
+  // new frame is a frame id compare; the main loop passes every ~25 us.
+  SampleDmd();
   ReportDmdRate();
 
   PollTrackedState();

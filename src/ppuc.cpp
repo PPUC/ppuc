@@ -490,6 +490,9 @@ std::string opt_scoreboard_record;
 std::string opt_bench_play;
 bool opt_no_sound = false;
 bool opt_no_time_fence = false;
+// How often the Serum plugin looks for a new identify frame (see where it is set):
+// the plugin's own minimum.
+constexpr int kSerumIdentifyPollUs = 250;
 // "pinmame" runs an original ROM under libpinmame; "script" runs the ROM-less
 // game core. Deliberately explicit rather than inferred from whether a ROM zip
 // happens to exist: a machine with no console that silently picked the wrong
@@ -11375,6 +11378,16 @@ int main(int argc, char** argv)
       {
         pPluginBus->SetSettingOverride("Serum", "DisabledSize", opt_serum_resolution == 32 ? "2" : "1");
       }
+      // The plugin's colorize thread sleeps this long between looks at the DMD,
+      // 16666 us by default: on average half of it, up to all of it, before a
+      // frame is colorized at all - 11.5 ms median, 25 ms at worst, measured on
+      // Flash, too late for a video mode. PinMAME publishes a new identify frame
+      // at most every 1 ms (CORE_PWM_PUBLISH_PERIOD); looking 4 times as often
+      // misses none and adds 125 us on average. A look without a new frame is a
+      // frame id compare. Measured with the DMD sampled on every main loop pass:
+      // 1.2 ms median from PinMAME's frame to the colorized one at the host, which
+      // is the colorization itself, for about 1 % of one core more.
+      pPluginBus->SetSettingOverride("Serum", "IdentifyPollInterval", std::to_string(kSerumIdentifyPollUs));
       if (opt_serum_timeout)
       {
         pPluginBus->SetSettingOverride("Serum", "IgnoreUnknownFramesTimeout", std::to_string(opt_serum_timeout));
