@@ -843,6 +843,22 @@ ppuc_prepare_vpinball_media_dependencies() {
          "${PPUC_SOURCE_ROOT}/third-party/runtime-libs/${platform_tag}/libvni.so*" "${runtime_dir}"
    fi
    cp -a "${PPUC_SOURCE_ROOT}/third-party/include/vni.h" "${include_dir}/"
+
+   # DMDUtilPlugin links libdmdutil, which sends the DMD to the real displays
+   # (ZeDMD, Pixelcade, PIN2DMD, a DMD server) and writes the dumps, in PPUC as
+   # in VPX. PPUC already builds it for its own virtual DMD, so reuse that, and
+   # the libraries it links, which the linker has to find beside it.
+   for lib in libdmdutil libzedmd libsockpp libserialport libusb-1.0 libcargs; do
+      if [ "${platform}" = "macos" ]; then
+         ppuc_copy_dylib_link_chain "${PPUC_SOURCE_ROOT}/third-party/runtime-libs/${platform_tag}" \
+            "${lib}.dylib" "${runtime_dir}"
+      else
+         ppuc_vpinball_media_glob_copy \
+            "${PPUC_SOURCE_ROOT}/third-party/runtime-libs/${platform_tag}/${lib}.so*" "${runtime_dir}"
+      fi
+   done
+   mkdir -p "${include_dir}/DMDUtil"
+   cp -a "${PPUC_SOURCE_ROOT}/third-party/include/DMDUtil/"*.h "${include_dir}/DMDUtil/"
 }
 
 ppuc_prepare_vpinball_media_plugins() {
@@ -933,7 +949,8 @@ ppuc_build_vpinball_media_plugins() {
    # side effect, and with no app nothing does -- the plugin.cfg copy is the
    # first thing to notice.
    mkdir -p "${plugin_package_dir}/pup" "${plugin_package_dir}/altsound" "${plugin_package_dir}/b2s" \
-      "${plugin_package_dir}/pinmame" "${plugin_package_dir}/alphadmd" "${plugin_package_dir}/serum" "${plugin_package_dir}/vni"
+      "${plugin_package_dir}/pinmame" "${plugin_package_dir}/alphadmd" "${plugin_package_dir}/serum" "${plugin_package_dir}/vni" \
+      "${plugin_package_dir}/dmdutil"
 
    # B2SLegacyPlugin is deliberately not built: MediaPluginHost only ever
    # loads "PUP", "AltSound" and "B2S". --b2s uses the modern B2S plugin.
@@ -943,7 +960,9 @@ ppuc_build_vpinball_media_plugins() {
    # synthesize that frame itself; its plugin path does not, so without this an
    # alphanumeric game has no DMD at all -- no ZeDMD, no virtual DMD, and no
    # Serum, which for Time Warp is the whole point of its colorization.
-   for plugin_target in PinMAMEPlugin PUPPlugin AltSoundPlugin B2SPlugin AlphaDMDPlugin SerumPlugin VNIPlugin; do
+   # DMDUtilPlugin sends the DMD to the real displays and writes the dumps, as
+   # in VPX; PPUC's own DMD instance only drives the virtual DMD.
+   for plugin_target in PinMAMEPlugin PUPPlugin AltSoundPlugin B2SPlugin AlphaDMDPlugin SerumPlugin VNIPlugin DMDUtilPlugin; do
       cmake --build "${vpinball_build_dir}" --target "${plugin_target}"
    done
 

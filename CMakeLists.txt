@@ -451,6 +451,8 @@ add_executable(ppuc-pinmame
    src/AltSoundCommand.cpp
    src/MediaPluginHost.cpp
    src/PluginDir.cpp
+   src/DmdSampler.cpp
+   src/DmdSourceProvider.cpp
    src/DmdSourceSelect.cpp
    src/RomSpeedTracker.cpp
    src/PluginEngine.cpp
@@ -1229,6 +1231,9 @@ if(PPUC_BUILD_TESTS)
       src/AltSoundCommand.cpp
       src/MediaPluginHost.cpp
       src/PluginDir.cpp
+      src/DmdSampler.cpp
+      src/DmdSourceProvider.cpp
+      src/DmdSourceSelect.cpp
       src/ScriptObject.cpp
       tests/fakectl/plugin_smoke.cpp
    )

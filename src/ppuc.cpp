@@ -8059,15 +8059,6 @@ void DMDUTILCALLBACK DMDUtilLogCallback(DMDUtil_LogLevel logLevel, const char* f
   }
 }
 
-void DMDUTILCALLBACK OnDmdPupTrigger(uint16_t id, void* userData)
-{
-  auto* mediaHost = static_cast<MediaPluginHost*>(userData);
-  if (mediaHost != nullptr)
-  {
-    mediaHost->QueueDmdTrigger(id);
-  }
-}
-
 void signal_handler_graceful(int sig)
 {
   running = false;
@@ -8083,6 +8074,9 @@ void signal_handler_graceful(int sig)
 // GameEngineHost documents, and it is why the interceptor takes a lock.
 struct PpucEngineHost final : GameEngineHost
 {
+  // A ROM-less game: its DMD frames go on the plugin bus (OnDmdFrame).
+  bool publishDmdOnBus = false;
+
   // Drives the boards and nothing else. See GameEngine.h for why the rules and
   // the media host are not told: this is the engine saying what a coil is, at a
   // moment when nothing has changed, and a rule reading a coil at zero as an
@@ -8204,6 +8198,15 @@ struct PpucEngineHost final : GameEngineHost
 
   void OnDmdFrame(const uint8_t* pData, int depth, int width, int height) override
   {
+    // A ROM-less game draws its DMD itself. Its frames go on the bus as the
+    // game's display, so that the plugins colorize, identify and show them as
+    // they do a ROM's; the virtual DMD gets them back from there
+    // (MediaPluginHost::SetDmdOutput).
+    if (publishDmdOnBus && pMediaPluginHost != nullptr)
+    {
+      pMediaPluginHost->PublishDmdFrame(pData, depth, width, height);
+      return;
+    }
     pDmd->UpdateData(const_cast<uint8_t*>(pData), depth, width, height, 255, 255, 255);
   }
 
@@ -8220,13 +8223,12 @@ struct PpucEngineHost final : GameEngineHost
     pDmd->UpdateRGB24Data(pData, static_cast<uint16_t>(width), static_cast<uint16_t>(height));
   }
 
-  void OnLightEffect(int channel, uint8_t mode, uint16_t speed, uint8_t options, const uint32_t* colors,
-                     uint16_t durationMs, bool isDefault, uint8_t brightness) override
-  {
-    pDmd->SetLightEffect(static_cast<uint8_t>(channel), mode, speed, options, colors, durationMs, isDefault, brightness);
-  }
+  // A colorization's speaker lights belong to the display that shows its
+  // frames, a ZeDMD over SPI, which is the DMDUtil plugin's now: it takes them
+  // off the bus itself.
+  void OnLightEffect(int, uint8_t, uint16_t, uint8_t, const uint32_t*, uint16_t, bool, uint8_t) override {}
 
-  void OnLightEffectsReset() override { pDmd->ResetLightEffect(); }
+  void OnLightEffectsReset() override {}
 
   void OnSegmentDigit(int digit, int value) override
   {
@@ -10314,7 +10316,9 @@ int main(int argc, char** argv)
     }
   }
 
-  const bool needPluginBus = opt_pup || opt_altsound || opt_b2s || !useScriptEngine;
+  // A ROM-less game needs it too as soon as there is a DMD: its frames go to
+  // Serum and to the real displays through plugins, as a ROM's do.
+  const bool needPluginBus = opt_pup || opt_altsound || opt_b2s || !useScriptEngine || !opt_no_display || opt_serum;
   if (needPluginBus)
   {
     pPluginBus = std::make_unique<PluginBus>(vpxhost::HostInfo{"PPUC", "PPUC", "PPUC plugin host"});
@@ -10927,15 +10931,9 @@ int main(int argc, char** argv)
           }
         });
 
-    // ppuc.serumScene(id): play a scene in the colorization.
-    //
-    // Fans out to both colorizers because which one is live depends on the
-    // engine, not on the script. With a ROM, the Serum plugin holds the
-    // colorization and takes scenes on its own message. Without one, there is
-    // no controller display for the plugin to consume -- DmdCanvas frames exist
-    // only inside PPUC -- so libdmdutil keeps its built-in colorizer and reads
-    // the scene through SetPUPTrigger. Only one is ever loaded, so this is a
-    // fan-out to two sinks, not a double trigger.
+    // ppuc.serumScene(id): play a scene in the colorization. The Serum plugin
+    // holds it, with a ROM and without one, and takes scenes on its own
+    // message.
     pLuaRulesEngine->SetSerumSceneCallback(
         [&](uint16_t id)
         {
@@ -10946,10 +10944,6 @@ int main(int argc, char** argv)
                 if (pMediaPluginHost)
                 {
                   pMediaPluginHost->TriggerSerumScene(id);
-                }
-                if (pDmd)
-                {
-                  pDmd->SetPUPTrigger('D', id, 1);
                 }
               });
         });
@@ -11024,47 +11018,15 @@ int main(int argc, char** argv)
 
   if (opt_serum)
   {
-    const std::string altcolorPath = vpmPath + "altcolor";
-
-    dmdConfig->SetLogCallback(DMDUtilLogCallback);
-    dmdConfig->SetLogLevel(DMDUtil_LogLevel_INFO);
-    dmdConfig->SetAltColorPath(altcolorPath.c_str());
-    serumAltColorPath = altcolorPath;
-
-    // Colorization moves to the Serum plugin whenever a ROM is running. The
-    // plugin consumes the controller's display straight off the bus and
-    // publishes its colorized output as an override, which PluginEngine then
-    // renders -- so libdmdutil must not colorize as well, or the same frame
-    // would be handed to Serum twice.
-    //
-    // A ROM-less Lua game keeps libdmdutil's colorizer, because there is no
-    // controller display for the plugin to consume: those frames come from
-    // DmdCanvas through OnDmdFrame and only exist inside PPUC.
-    serumViaPlugin = !useScriptEngine;
-    dmdConfig->SetAltColor(!serumViaPlugin);
-
-    if (opt_serum_timeout)
-    {
-      dmdConfig->SetIgnoreUnknownFramesTimeout(opt_serum_timeout);
-    }
-    if (opt_serum_skip_frames)
-    {
-      dmdConfig->SetMaximumUnknownFramesToSkip(opt_serum_skip_frames);
-    }
+    // Colorization is the Serum and VNI plugins' job, for a ROM and for a
+    // ROM-less game alike: the plugins consume the game's display off the bus
+    // (libpinmame's, or the one MediaPluginHost publishes for a ROM-less game)
+    // and publish their colorized output as an override. libdmdutil only shows
+    // frames, it does not colorize them.
+    serumViaPlugin = true;
+    serumAltColorPath = vpmPath + "altcolor";
   }
-  else
-  {
-    dmdConfig->SetAltColor(false);
-  }
-
-  if (opt_pup)
-  {
-    const std::string dmdPupVideosPath =
-        ResolvePupVideosPathForDmd(opt_pup_folder, opt_rom);
-    dmdConfig->SetPUPVideosPath(dmdPupVideosPath.c_str());
-    dmdConfig->SetPUPCapture(true);
-    dmdConfig->SetPUPTriggerCallback(OnDmdPupTrigger, pMediaPluginHost.get());
-  }
+  dmdConfig->SetAltColor(false);
 
   if (opt_debug)
   {
@@ -11073,23 +11035,15 @@ int main(int argc, char** argv)
     dmdConfig->SetLogLevel(DMDUtil_LogLevel_DEBUG);
   }
 
+  // PPUC's own displays only: the virtual DMD and the console. The real ones --
+  // ZeDMD, Pixelcade, PIN2DMD, a DMD server -- and the dumps are the DMDUtil
+  // plugin's, as in VPX (LoadDisplayPlugins below), so this DMD finds none.
   pDmd = new DMDUtil::DMD();
   pDmd->SetRomName(opt_rom);
-  if (!opt_no_display)
-  {
-    // Probes USB for ZeDMD and friends, and IsFinding() below blocks until it
-    // finishes. Skipping it is what makes a headless run possible.
-    pDmd->FindDisplays();
-  }
 
   if (opt_console_display)
   {
     pDmd->CreateConsoleDMD(!opt_debug);
-  }
-
-  if (opt_dump)
-  {
-    pDmd->DumpDMDTxt();
   }
 
   if (opt_virtual_dmd)
@@ -11272,6 +11226,131 @@ int main(int argc, char** argv)
     return 1;
   }
 
+  // Serum and VNI colorize, DMDUtil sends the DMD to the real displays and
+  // writes the dumps -- the plugins VPX uses for it, with a ROM and for a
+  // ROM-less game alike. Loaded before the game's display appears, so they
+  // see it come.
+  auto LoadDisplayPlugins = [&]()
+  {
+    if (pPluginBus == nullptr)
+    {
+      return;
+    }
+    if (serumViaPlugin)
+    {
+      // Same altcolor folder libdmdutil would have used, so a colorization that
+      // worked before this moved to the plugin still resolves. SerumPath is
+      // read at plugin load, hence the override before LoadPluginById.
+      pPluginBus->SetSettingOverride("Serum", "SerumPath", serumAltColorPath);
+      // Both plugins probe <table>/pinmame/altcolor first and find PPUC's
+      // layout that way, but only because the game folder happens to be what
+      // GetTableInfo reports. Setting the path outright keeps it right should
+      // the two ever differ.
+      pPluginBus->SetSettingOverride("VNI", "VniPath", serumAltColorPath);
+      // The plugin setting names the size to skip, chosen from a list -- 0
+      // None, 1 32px, 2 64px -- while this option names the size to keep, which
+      // is the question a PPUC user with one fixed panel actually has. So the
+      // two are inverses and this maps between them. Asking for 32 disables 64.
+      if (opt_serum_resolution == 32 || opt_serum_resolution == 64)
+      {
+        pPluginBus->SetSettingOverride("Serum", "DisabledSize", opt_serum_resolution == 32 ? "2" : "1");
+      }
+      // The plugin's colorize thread sleeps this long between looks at the DMD,
+      // 16666 us by default: on average half of it, up to all of it, before a
+      // frame is colorized at all - 11.5 ms median, 25 ms at worst, measured on
+      // Flash, too late for a video mode. PinMAME publishes a new identify frame
+      // at most every 1 ms (CORE_PWM_PUBLISH_PERIOD); looking 4 times as often
+      // misses none and adds 125 us on average. A look without a new frame is a
+      // frame id compare. Measured with the DMD sampled on every main loop pass:
+      // 1.2 ms median from PinMAME's frame to the colorized one at the host, which
+      // is the colorization itself, for about 1 % of one core more.
+      pPluginBus->SetSettingOverride("Serum", "IdentifyPollInterval", std::to_string(kSerumIdentifyPollUs));
+      if (opt_serum_timeout)
+      {
+        pPluginBus->SetSettingOverride("Serum", "IgnoreUnknownFramesTimeout", std::to_string(opt_serum_timeout));
+      }
+      if (opt_serum_skip_frames)
+      {
+        pPluginBus->SetSettingOverride("Serum", "MaximumUnknownFramesToSkip",
+                                       std::to_string(opt_serum_skip_frames));
+      }
+      // PUP identifies DMD frames for its triggers itself (libpupdmd). A
+      // colorization that carries PUP triggers would claim the game and turn
+      // that off, and those triggers are hardly used yet, so Serum keeps them
+      // to itself unless --plugin-setting Serum:PupTriggers=1 says otherwise.
+      if (std::none_of(opt_plugin_settings.begin(), opt_plugin_settings.end(),
+                       [](const std::string& setting) { return setting.rfind("Serum:PupTriggers=", 0) == 0; }))
+      {
+        pPluginBus->SetSettingOverride("Serum", "PupTriggers", "0");
+      }
+      if (!pPluginBus->LoadPluginById("Serum"))
+      {
+        fprintf(stderr, "Serum plugin not found; Serum colorizations will not be applied.\n");
+      }
+      // Serum and VNI are different colorization formats, not alternatives to
+      // choose between: a game has one or the other, and libdmdutil applied
+      // whichever it found. Loading only Serum silently dropped colorization
+      // for every .vni/.pal game -- Terminator 2 among them.
+      if (!pPluginBus->LoadPluginById("VNI"))
+      {
+        fprintf(stderr, "VNI plugin not found; VNI colorizations will not be applied.\n");
+      }
+    }
+
+    if (opt_no_display)
+    {
+      return;
+    }
+    // The settings libdmdutil read from ppuc.ini ([ZeDMD], [ZeDMD-SPI], ...),
+    // handed to the plugin, which configures libdmdutil from its own.
+    auto flag = [](bool on) { return std::string(on ? "1" : "0"); };
+    const std::pair<const char*, std::string> dmdUtilSettings[] = {
+        {"ZeDMD", flag(dmdConfig->IsZeDMD())},
+        {"ZeDMDDevice", dmdConfig->GetZeDMDDevice() ? dmdConfig->GetZeDMDDevice() : ""},
+        {"ZeDMDDebug", flag(dmdConfig->IsZeDMDDebug())},
+        {"ZeDMDBrightness", std::to_string(dmdConfig->GetZeDMDBrightness())},
+        {"ZeDMDWiFiEnabled", flag(dmdConfig->IsZeDMDWiFiEnabled())},
+        {"ZeDMDWiFiAddr", dmdConfig->GetZeDMDWiFiAddr() ? dmdConfig->GetZeDMDWiFiAddr() : ""},
+        {"ZeDMDSPIEnabled", flag(dmdConfig->IsZeDMDSpiEnabled())},
+        {"ZeDMDSPISpeed", std::to_string(dmdConfig->GetZeDMDSpiSpeed())},
+        {"ZeDMDSPIFramePause", std::to_string(dmdConfig->GetZeDMDSpiFramePause())},
+        {"ZeDMDSPIWidth", std::to_string(dmdConfig->GetZeDMDWidth())},
+        {"ZeDMDSPIHeight", std::to_string(dmdConfig->GetZeDMDHeight())},
+        {"ZeDMDSPIInterleavedLines", flag(dmdConfig->IsZeDMDSpiInterleavedLines())},
+        {"RoundedCorners", std::to_string(dmdConfig->GetRoundedCorners())},
+        {"Pixelcade", flag(dmdConfig->IsPixelcade())},
+        {"PixelcadeDevice", dmdConfig->GetPixelcadeDevice() ? dmdConfig->GetPixelcadeDevice() : ""},
+        {"PIN2DMD", flag(dmdConfig->IsPIN2DMD())},
+        {"PinDMD3", flag(dmdConfig->IsPinDMD3())},
+        {"PinDMD3Device", dmdConfig->GetPinDMD3Device() ? dmdConfig->GetPinDMD3Device() : ""},
+        {"DMDServer", flag(dmdConfig->IsDmdServer())},
+        {"DMDServerAddr", dmdConfig->GetDMDServerAddr() ? dmdConfig->GetDMDServerAddr() : ""},
+        {"DMDServerPort", std::to_string(dmdConfig->GetDMDServerPort())},
+        // A frame no colorizer touched in white, as PPUC hands such frames to
+        // libdmdutil.
+        {"LumTintR", "255"},
+        {"LumTintG", "255"},
+        {"LumTintB", "255"},
+        {"DumpDMDTxt", flag(opt_dump)},
+        {"DumpPath", dmdConfig->GetDumpPath() ? dmdConfig->GetDumpPath() : ""},
+    };
+    for (const auto& [id, value] : dmdUtilSettings)
+    {
+      // A --plugin-setting for the same key wins: it was given on purpose.
+      const std::string prefix = std::string("DMDUtil:") + id + "=";
+      if (std::none_of(opt_plugin_settings.begin(), opt_plugin_settings.end(),
+                       [&](const std::string& setting) { return setting.rfind(prefix, 0) == 0; }))
+      {
+        pPluginBus->SetSettingOverride("DMDUtil", id, value);
+      }
+    }
+    if (!pPluginBus->LoadPluginById("DMDUtil"))
+    {
+      fprintf(stderr, "DMDUtil plugin not found; the DMD is not sent to real displays.\n");
+    }
+
+  };
+
   PpucEngineHost engineHost;
   std::unique_ptr<GameEngine> pEngine;
 
@@ -11327,6 +11406,20 @@ int main(int argc, char** argv)
     scriptEngine->SetServiceNotice(&g_serviceNotice, [] { return g_scoreboardFeed.Value("language"); });
 
     pEngine = std::move(scriptEngine);
+
+    LoadDisplayPlugins();
+    if (pMediaPluginHost != nullptr)
+    {
+      engineHost.publishDmdOnBus = true;
+      DmdSampler::Output dmdOutput;
+      dmdOutput.indexed = [](const uint8_t* pData, int depth, int width, int height)
+      { pDmd->UpdateData(const_cast<uint8_t*>(pData), depth, width, height, 255, 255, 255); };
+      dmdOutput.rgb16 = [](const uint16_t* pData, int width, int height)
+      { pDmd->UpdateRGB16Data(pData, static_cast<uint16_t>(width), static_cast<uint16_t>(height)); };
+      dmdOutput.rgb24 = [](const uint8_t* pData, int width, int height)
+      { pDmd->UpdateRGB24Data(pData, static_cast<uint16_t>(width), static_cast<uint16_t>(height)); };
+      pMediaPluginHost->SetDmdOutput(std::move(dmdOutput));
+    }
   }
   else
   {
@@ -11359,57 +11452,7 @@ int main(int argc, char** argv)
       fprintf(stderr,
               "AlphaDMD plugin not found; segment displays will not be rendered on a DMD.\n");
     }
-    if (serumViaPlugin)
-    {
-      // Same altcolor folder libdmdutil would have used, so a colorization that
-      // worked before this moved to the plugin still resolves. SerumPath is
-      // read at plugin load, hence the override before LoadPluginById.
-      pPluginBus->SetSettingOverride("Serum", "SerumPath", serumAltColorPath);
-      // Both plugins probe <table>/pinmame/altcolor first and find PPUC's
-      // layout that way, but only because the game folder happens to be what
-      // GetTableInfo reports. Setting the path outright keeps it right should
-      // the two ever differ.
-      pPluginBus->SetSettingOverride("VNI", "VniPath", serumAltColorPath);
-      // The plugin setting names the size to skip, chosen from a list -- 0
-      // None, 1 32px, 2 64px -- while this option names the size to keep, which
-      // is the question a PPUC user with one fixed panel actually has. So the
-      // two are inverses and this maps between them. Asking for 32 disables 64.
-      if (opt_serum_resolution == 32 || opt_serum_resolution == 64)
-      {
-        pPluginBus->SetSettingOverride("Serum", "DisabledSize", opt_serum_resolution == 32 ? "2" : "1");
-      }
-      // The plugin's colorize thread sleeps this long between looks at the DMD,
-      // 16666 us by default: on average half of it, up to all of it, before a
-      // frame is colorized at all - 11.5 ms median, 25 ms at worst, measured on
-      // Flash, too late for a video mode. PinMAME publishes a new identify frame
-      // at most every 1 ms (CORE_PWM_PUBLISH_PERIOD); looking 4 times as often
-      // misses none and adds 125 us on average. A look without a new frame is a
-      // frame id compare. Measured with the DMD sampled on every main loop pass:
-      // 1.2 ms median from PinMAME's frame to the colorized one at the host, which
-      // is the colorization itself, for about 1 % of one core more.
-      pPluginBus->SetSettingOverride("Serum", "IdentifyPollInterval", std::to_string(kSerumIdentifyPollUs));
-      if (opt_serum_timeout)
-      {
-        pPluginBus->SetSettingOverride("Serum", "IgnoreUnknownFramesTimeout", std::to_string(opt_serum_timeout));
-      }
-      if (opt_serum_skip_frames)
-      {
-        pPluginBus->SetSettingOverride("Serum", "MaximumUnknownFramesToSkip",
-                                       std::to_string(opt_serum_skip_frames));
-      }
-      if (!pPluginBus->LoadPluginById("Serum"))
-      {
-        fprintf(stderr, "Serum plugin not found; Serum colorizations will not be applied.\n");
-      }
-      // Serum and VNI are different colorization formats, not alternatives to
-      // choose between: a game has one or the other, and libdmdutil applied
-      // whichever it found. Loading only Serum silently dropped colorization
-      // for every .vni/.pal game -- Terminator 2 among them.
-      if (!pPluginBus->LoadPluginById("VNI"))
-      {
-        fprintf(stderr, "VNI plugin not found; VNI colorizations will not be applied.\n");
-      }
-    }
+    LoadDisplayPlugins();
 
     PluginEngine::Options engineOptions;
     engineOptions.rom = opt_rom ? opt_rom : "";
@@ -12097,6 +12140,10 @@ int main(int argc, char** argv)
     pPluginBus->Shutdown();
     pPluginBus.reset();
     quitSDL = true;
+    // libdmdutil's config is one per process, and the DMDUtil plugin points
+    // its log callback into its own code, which is gone now. PPUC's DMD logs
+    // on its way down below.
+    DMDUtil::Config::GetInstance()->SetLogCallback(DMDUtilLogCallback);
   }
 
   if (pAudioOutput)

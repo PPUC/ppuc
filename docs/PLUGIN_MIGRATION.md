@@ -830,9 +830,28 @@ alongside `SerumPlugin` or every `.vni`/`.pal` game silently loses colour.
 Verified on `t2_l8`, which is VNI: the plugin loads the PAL and VNI and publishes
 an SRGB888 output, where Serum publishes SRGB565.
 
-A ROM-less Lua game keeps libdmdutil's colorizer: its frames come from
-`DmdCanvas` through `OnDmdFrame` and exist only inside PPUC, so there is no
-controller display for the plugin to consume.
+**Done for ROM-less Lua games too.** Their frames come from `DmdCanvas`
+through `OnDmdFrame`; `MediaPluginHost` publishes them on the bus as the game's
+display (`DmdSourceProvider`), beside the controller it already publishes for
+such a game. Serum and VNI colorize them, PUP identifies them for its triggers,
+and the virtual DMD gets them back through the same `DmdSampler` that
+`PluginEngine` uses for a ROM's display. libdmdutil no longer colorizes in PPUC
+at all.
+
+## The real displays run in the DMDUtil plugin
+
+As in VPX: `DMDUtilPlugin` sends the DMD to the ZeDMD, Pixelcade, PIN2DMD and a
+DMD server and writes the dumps. ppuc hands it the settings libdmdutil read from
+ppuc.ini (`[ZeDMD]`, `[ZeDMD-SPI]`, ... as plugin settings, `LoadDisplayPlugins`
+in `ppuc.cpp`); a `--plugin-setting DMDUtil:<key>=<value>` wins over them. PPUC's
+own `DMDUtil::DMD` no longer looks for displays: it drives only the virtual DMD
+and the console display. A colorization's speaker lights go to the DMDUtil
+plugin over the bus as well, so the engine host ignores them.
+
+PUP identifies DMD frames itself (libpupdmd) instead of through libdmdutil's PUP
+capture. Serum's `PupTriggers` is off unless a `--plugin-setting` turns it on: a
+colorization carrying PUP triggers would otherwise claim the game and turn PUP's
+own matching off, and those triggers are hardly used yet.
 
 ### The sizing gap this exposes, and the honest state of it
 

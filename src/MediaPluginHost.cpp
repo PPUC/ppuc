@@ -1,6 +1,7 @@
 #include "MediaPluginHost.h"
 
 #include "AltSoundCommand.h"
+#include "DmdSourceProvider.h"
 
 #include "PluginDir.h"
 #include "vpxhost/PluginBus.h"
@@ -535,6 +536,8 @@ public:
   void QueueSegmentDisplay(int digit, int value);
   void QueuePlayerScore(int player, int score);
   void QueueDmdTrigger(uint16_t id);
+  void PublishDmdFrame(const uint8_t* pData, int depth, int width, int height);
+  void SetDmdOutput(DmdSampler::Output output);
   void TriggerSerumScene(uint16_t id);
   void OnSoundCommand(int boardNo, int cmd);
   bool SendSoundCommand(int boardNo, uint32_t cmd, std::string* error);
@@ -677,6 +680,10 @@ private:
   unsigned int getMachineStateId_ = 0;
   bool answersMachineState_ = false;
   std::unique_ptr<PinballPlugin::Controller::CtrlItemProvider<ControllerDef>> controllerProvider_;
+  // A ROM-less game's DMD on the bus, and the display PPUC renders from it.
+  std::unique_ptr<DmdSourceProvider> dmdProvider_;
+  std::unique_ptr<DmdSampler> dmdSampler_;
+  DmdSampler::Output dmdOutput_;
   // A ROM-less game's outputs as CTLPI state sources (SetLampState and
   // PublishOutputStates). Written from any thread, read by B2S on its own.
   static constexpr int kStateLamps = 255;     // 1..255
@@ -797,6 +804,8 @@ bool MediaPluginHost::Impl::Initialize(const Options& options,
         CTLPI_CONTROLLERS_ON_CHG_MSG);
     outputStateProvider_ = std::make_unique<PinballPlugin::Controller::CtrlItemProvider<StateSrcId>>(
         &api, bus_.HostEndpointId(), CTLPI_STATE_GET_SRC_MSG, CTLPI_STATE_ON_SRC_CHG_MSG);
+    dmdProvider_ = std::make_unique<DmdSourceProvider>(api, bus_.HostEndpointId());
+    dmdSampler_ = std::make_unique<DmdSampler>(api, bus_.HostEndpointId(), options.debug);
   }
   // PUPPI_MSG_QUEUE_EVENT was a PPUC-only addition to the fork and no longer
   // exists: PUP discovers controller state from the bus instead of being
@@ -939,6 +948,8 @@ void MediaPluginHost::Impl::Shutdown()
     audioSources_.reset();
   }
   // The providers must go before the endpoint that owns them.
+  dmdSampler_.reset();
+  dmdProvider_.reset();
   outputStateProvider_.reset();
   controllerProvider_.reset();
   if (serumTriggerSceneId_ != 0)
@@ -1185,6 +1196,13 @@ void MediaPluginHost::Impl::QueuePlayerScore(int player, int score)
   }
 }
 
+void MediaPluginHost::Impl::PublishDmdFrame(const uint8_t* pData, int depth, int width, int height)
+{
+  if (dmdProvider_) dmdProvider_->Publish(pData, width, height, depth);
+}
+
+void MediaPluginHost::Impl::SetDmdOutput(DmdSampler::Output output) { dmdOutput_ = std::move(output); }
+
 void MediaPluginHost::Impl::QueueDmdTrigger(uint16_t id)
 {
   QueueEvent('D', id, 1);
@@ -1325,6 +1343,10 @@ void MediaPluginHost::Impl::Process()
   {
     bus_.Api().BroadcastMsg(bus_.HostEndpointId(), onPrepareFrameId_, nullptr);
   }
+  // A ROM-less game's DMD: advertised with its first frame, and sampled on
+  // every pass for the virtual DMD, as PluginEngine samples a ROM's.
+  if (dmdProvider_) dmdProvider_->Advertise();
+  if (dmdSampler_) dmdSampler_->Sample(dmdOutput_);
   // Before anything draws this frame.
   DestroyDeadTextures();
   if (debugAudio_ && audioOutput_ != nullptr)
@@ -2306,6 +2328,13 @@ void MediaPluginHost::QueueDmdTrigger(uint16_t id)
 {
   impl_->QueueDmdTrigger(id);
 }
+
+void MediaPluginHost::PublishDmdFrame(const uint8_t* pData, int depth, int width, int height)
+{
+  impl_->PublishDmdFrame(pData, depth, width, height);
+}
+
+void MediaPluginHost::SetDmdOutput(DmdSampler::Output output) { impl_->SetDmdOutput(std::move(output)); }
 
 void MediaPluginHost::OnSoundCommand(int boardNo, int cmd)
 {

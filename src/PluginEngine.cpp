@@ -7,7 +7,7 @@
 #include <unordered_set>
 
 #include "DebugTime.h"
-#include "DmdSourceSelect.h"
+#include "DmdSampler.h"
 #include "PinmameNvramMapLoader.h"
 #include "SegmentDigitDecode.h"
 #include "pinmame/PinMAMEPlugin.h"
@@ -60,28 +60,9 @@ struct PluginEngine::Impl
   std::unique_ptr<CtrlItemConsumer<ControllerDef>> controllers;
   std::unique_ptr<CtrlItemConsumer<StateSrcId>> states;
   std::unique_ptr<CtrlItemConsumer<SegSrcId>> segSources;
-  std::unique_ptr<CtrlItemConsumer<DisplaySrcId>> displaySources;
-
-  // The one display PPUC renders, resolved to the provider's accessor. Null
-  // when the machine has no DMD, which is the normal case for the alphanumeric
-  // games PPUC mostly runs.
-  struct DmdSource
-  {
-    void* context = nullptr;
-    DisplayFrame(MSGPIAPI* GetIdentifyFrame)(void*) = nullptr;
-    DisplayFrame(MSGPIAPI* GetRenderFrame)(void*) = nullptr;
-    DmdSourceSelect::FrameSource source = DmdSourceSelect::FrameSource::None;
-    unsigned int width = 0;
-    unsigned int height = 0;
-    int depth = 0;
-    unsigned int lastFrameId = 0;
-    bool hasFrame = false;
-    unsigned int framesSinceReport = 0;
-    unsigned int pollsSinceReport = 0;
-    uint64_t nextReportMs = 0;
-  };
-  DmdSource dmd;
-  bool hasDmd = false;
+  // The one display PPUC renders: none when the machine has no DMD, which is
+  // the normal case for the alphanumeric games PPUC mostly runs.
+  std::unique_ptr<DmdSampler> dmdSampler;
 
   // One published segment display, resolved to the provider's accessor.
   struct SegmentDisplay
@@ -769,156 +750,19 @@ void PluginEngine::OnSegSrcChanged()
   }
 }
 
-void PluginEngine::OnDisplaySrcChanged()
-{
-  static_assert(CTLPI_DISPLAY_ID_FORMAT_BITPLANE2 == 1u && CTLPI_DISPLAY_ID_FORMAT_BITPLANE4 == 2u,
-                "DmdSourceSelect mirrors these identify formats to stay free of the plugin SDK");
-  static_assert(CTLPI_DISPLAY_FORMAT_SRGB888 == 2u && CTLPI_DISPLAY_FORMAT_SRGB565 == 3u,
-                "DmdSourceSelect mirrors these frame formats to stay free of the plugin SDK");
-
-  m_impl->hasDmd = false;
-
-  m_impl->displaySources->With(
-      [&](const std::vector<DisplaySrcId>& sources)
-      {
-        // Every published display is a candidate, whichever endpoint it came
-        // from. PPUC runs exactly one controller, so there is nothing to confuse
-        // its displays with, and the alternatives all get something wrong: the
-        // controller's own displays are absent on an alphanumeric machine, where
-        // alphadmd supplies them, and they are the *wrong* pick when a colorizer
-        // is running, because the colorized output lives on the colorizer's
-        // endpoint. Selection sorts it out from the override chain.
-        std::vector<const DisplaySrcId*> published;
-        std::vector<DmdSourceSelect::Candidate> candidates;
-        for (const DisplaySrcId& src : sources)
-        {
-          DmdSourceSelect::Candidate candidate;
-          candidate.id = src.id.id;
-          candidate.overrideId = src.overrideId.id;
-          candidate.resId = src.id.resId;
-          candidate.width = src.width;
-          candidate.height = src.height;
-          candidate.identifyFormat = src.identifyFormat;
-          candidate.hasIdentifyFrame = src.GetIdentifyFrame != nullptr;
-          candidate.frameFormat = src.frameFormat;
-          candidate.hasRenderFrame = src.GetRenderFrame != nullptr;
-          published.push_back(&src);
-          candidates.push_back(candidate);
-        }
-
-        const int chosen = DmdSourceSelect::SelectMainDisplay(candidates);
-        if (chosen < 0)
-        {
-          return;
-        }
-
-        const DisplaySrcId& src = *published[static_cast<size_t>(chosen)];
-        m_impl->dmd = {};
-        m_impl->dmd.context = src.callContext;
-        m_impl->dmd.GetIdentifyFrame = src.GetIdentifyFrame;
-        m_impl->dmd.GetRenderFrame = src.GetRenderFrame;
-        m_impl->dmd.source = DmdSourceSelect::SourceFor(candidates[static_cast<size_t>(chosen)]);
-        m_impl->dmd.width = src.width;
-        m_impl->dmd.height = src.height;
-        m_impl->dmd.depth = DmdSourceSelect::DepthForIdentifyFormat(src.identifyFormat);
-        m_impl->hasDmd = true;
-
-        if (m_options.debug)
-        {
-          const char* how = m_impl->dmd.source == DmdSourceSelect::FrameSource::Identify      ? "indexed"
-                            : m_impl->dmd.source == DmdSourceSelect::FrameSource::RenderRgb16 ? "colorized RGB16"
-                                                                                              : "colorized RGB24";
-          std::printf("PluginEngine: DMD display %u.%u, %ux%u, %s (of %zu published)\n", src.id.endpointId,
-                      src.id.resId, src.width, src.height, how, candidates.size());
-        }
-      });
-}
-
 void PluginEngine::SampleDmd()
 {
-  if (!m_impl->hasDmd || m_pHost == nullptr)
+  if (!m_impl->dmdSampler || m_pHost == nullptr)
   {
     return;
   }
-
-  Impl::DmdSource& dmd = m_impl->dmd;
-  ++dmd.pollsSinceReport;
-
-  const bool colorized = dmd.source != DmdSourceSelect::FrameSource::Identify;
-  const DisplayFrame frame = colorized ? dmd.GetRenderFrame(dmd.context) : dmd.GetIdentifyFrame(dmd.context);
-  if (frame.frame == nullptr)
-  {
-    return;
-  }
-  if (dmd.hasFrame && frame.frameId == dmd.lastFrameId)
-  {
-    return;
-  }
-  dmd.lastFrameId = frame.frameId;
-  dmd.hasFrame = true;
-
-  switch (dmd.source)
-  {
-    case DmdSourceSelect::FrameSource::Identify:
-      m_pHost->OnDmdFrame(static_cast<const uint8_t*>(frame.frame), dmd.depth, static_cast<int>(dmd.width),
-                          static_cast<int>(dmd.height));
-      break;
-    case DmdSourceSelect::FrameSource::RenderRgb16:
-      m_pHost->OnDmdRgb16Frame(static_cast<const uint16_t*>(frame.frame), static_cast<int>(dmd.width),
-                               static_cast<int>(dmd.height));
-      break;
-    case DmdSourceSelect::FrameSource::RenderRgb24:
-      m_pHost->OnDmdRgb24Frame(static_cast<const uint8_t*>(frame.frame), static_cast<int>(dmd.width),
-                               static_cast<int>(dmd.height));
-      break;
-    case DmdSourceSelect::FrameSource::None:
-      break;
-  }
-  ++dmd.framesSinceReport;
-}
-
-void PluginEngine::ReportDmdRate()
-{
-  // Reported on a wall clock rather than when a frame arrives, so a display
-  // producing nothing prints "0 frames/s" instead of printing nothing at all.
-  // Silence is the case worth seeing: a wrongly selected display, a stalled
-  // emulation and a machine sitting on a static screen all look identical, and
-  // only the number tells them apart from a report that never ran.
-  if (!m_options.debug || !m_impl->hasDmd)
-  {
-    return;
-  }
-
-  Impl::DmdSource& dmd = m_impl->dmd;
-  const uint64_t now = NowMs();
-  if (dmd.nextReportMs == 0)
-  {
-    dmd.nextReportMs = now + 1000;
-    return;
-  }
-  if (now < dmd.nextReportMs)
-  {
-    return;
-  }
-  // Polls as well as frames. The sample runs from the main loop, so a low poll
-  // rate means the loop itself is stalling and the frame count below it is an
-  // undercount rather than a quiet ROM -- a distinction the callback-driven
-  // engine never had to make.
-  // Depth only means anything for an indexed frame; a colorized one carries its
-  // own colour, and "depth 0" printed beside it just looks like a fault.
-  if (dmd.source == DmdSourceSelect::FrameSource::Identify)
-  {
-    std::printf("DMD: %u frames/s (%u polls/s), %ux%u depth %d\n", dmd.framesSinceReport, dmd.pollsSinceReport,
-                dmd.width, dmd.height, dmd.depth);
-  }
-  else
-  {
-    std::printf("DMD: %u frames/s (%u polls/s), %ux%u colorized\n", dmd.framesSinceReport, dmd.pollsSinceReport,
-                dmd.width, dmd.height);
-  }
-  dmd.framesSinceReport = 0;
-  dmd.pollsSinceReport = 0;
-  dmd.nextReportMs = now + 1000;
+  GameEngineHost* host = m_pHost;
+  DmdSampler::Output output;
+  output.indexed = [host](const uint8_t* pData, int depth, int width, int height)
+  { host->OnDmdFrame(pData, depth, width, height); };
+  output.rgb16 = [host](const uint16_t* pData, int width, int height) { host->OnDmdRgb16Frame(pData, width, height); };
+  output.rgb24 = [host](const uint8_t* pData, int width, int height) { host->OnDmdRgb24Frame(pData, width, height); };
+  m_impl->dmdSampler->Sample(output);
 }
 
 void PluginEngine::SampleSegments()
@@ -1298,11 +1142,8 @@ bool PluginEngine::StartSteps(std::string& error)
   m_impl->segSources->Subscribe();
 
   // Same main-thread argument as the segments: polled only from Update(), and
-  // this callback arrives on the same thread, so no gate is needed.
-  m_impl->displaySources = std::make_unique<CtrlItemConsumer<DisplaySrcId>>(
-      &api, m_bus.HostEndpointId(), CTLPI_DISPLAY_GET_SRC_MSG, CTLPI_DISPLAY_ON_SRC_CHG_MSG,
-      [](std::vector<DisplaySrcId>&) {}, []() {}, [this]() { OnDisplaySrcChanged(); });
-  m_impl->displaySources->Subscribe();
+  // its change events arrive on the same thread, so no gate is needed.
+  m_impl->dmdSampler = std::make_unique<DmdSampler>(api, m_bus.HostEndpointId(), m_options.debug);
 
   // PinMAME is entered only through its COM override; there is no bus message
   // that starts a ROM, and PPUC has no table script to do it the way VPX does.
@@ -1416,13 +1257,8 @@ void PluginEngine::Stop()
     m_controller.Call("Stop", {});
   }
 
-  // Mandatory: CtrlItemConsumer's destructor asserts it is not still subscribed.
-  if (m_impl->displaySources)
-  {
-    m_impl->displaySources->Unsubscribe();
-    m_impl->displaySources.reset();
-  }
-  m_impl->hasDmd = false;
+  // Unsubscribes: CtrlItemConsumer's destructor asserts it is not still subscribed.
+  m_impl->dmdSampler.reset();
   if (m_impl->segSources)
   {
     m_impl->segSources->Unsubscribe();
@@ -1778,7 +1614,6 @@ void PluginEngine::Update()
   // libpinmame and a colorizer's output an atomic load, so a sample without a
   // new frame is a frame id compare; the main loop passes every ~25 us.
   SampleDmd();
-  ReportDmdRate();
 
   PollTrackedState();
 }

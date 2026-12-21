@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "AudioOutput.h"
+#include "DmdSampler.h"
 
 namespace vpxhost
 {
@@ -119,6 +120,14 @@ class MediaPluginHost
   void QueueSegmentDisplay(int digit, int value);
   void QueuePlayerScore(int player, int score);
   void QueueDmdTrigger(uint16_t id);
+  // A ROM-less game's DMD frame (Options::provideController), one byte per
+  // dot, depth 2 or 4. Published on the bus as the game's display, as
+  // libpinmame publishes a ROM's: Serum and VNI colorize it, PUP identifies
+  // it, DMDUtil sends it to the real displays. Any thread.
+  void PublishDmdFrame(const uint8_t* pData, int depth, int width, int height);
+  // Where the display PPUC renders itself (the virtual DMD) gets that game's
+  // frames: colorized when a colorizer runs. From Process().
+  void SetDmdOutput(DmdSampler::Output output);
   // Asks a Serum colorizer to play a scene, on its own message.
   void TriggerSerumScene(uint16_t id);
   // One raw byte from a sound board, passed on to AltSound as it is.
