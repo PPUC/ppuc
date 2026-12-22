@@ -1,0 +1,144 @@
+# The LED channels of the PPUC/CPU - plan
+
+Status: phase 1 is built and waits for its test on hardware (2026-12-23).
+
+## Goal
+
+The PPUC/CPU carries, besides the Raspberry Pi, an RP2350 that drives the LED
+panels of the DMD. It also has four addressable LED channels, made for speaker
+lights. A machine that shows its DMD on a monitor has no panels, but the
+channels are still there. They should then play the effects of a game's LED
+strings, driven by ppuc-pinmame over SPI.
+
+**In:** WS2812FX effects, static color included, on a strip or on its segments,
+with the triggers, priorities and repeats that IO boards have.
+
+**Out:** lamps, flashers and GI assigned to individual LEDs, and pixel data. A
+lamp can still trigger a static color on a segment of one LED.
+
+**Condition:** no separate firmware for machines without panels. One regular
+update serves both, and the board needs no setup on site.
+
+## What was missing
+
+Until now the number of LEDs is set in the DMD's own menu, which needs a panel,
+and an effect always covers the whole strip. **So the Pi sends both**, the LED
+count and the segments. They live in the game's configuration, as for every IO
+board.
+
+Ambient lighting from the colorization editor stays as it is: one static color
+for the left strip and one for the right.
+
+## Design
+
+```
+ROM / Lua -> libppuc -+-> RS485 -> IO boards
+                      |
+                      +-> effect scheduler -> ppuc -> libzedmd -> SPI -> RP2350
+```
+
+### SPI and libzedmd (phase 1)
+
+Every transfer is a picture and 192 bytes after it. Two new packets can take the
+place of those 192 bytes, described in libzedmd's `ZeDMDLedPacket.h`:
+
+| Packet | Contents |
+|---|---|
+| Setup, one per channel | LED count, LED type and color order, brightness, up to 10 segments (first and last LED) |
+| Segment effects, up to 8 per packet | Channel, segment, mode, speed, options, three colors, start number |
+
+- **Number of LEDs:** no limit of its own, as on an IO board. The memory of the
+  RP2350 sets it. The power supply is the user's: a long strip needs its own.
+- **Ten segments per strip** is the limit of the WS2812FX library.
+- **Older firmware ignores the packets.** A new ppuc does no harm there, and an
+  old ppuc or ppuc-dmd keeps working with new firmware.
+- **Lost packets repair themselves.** SPI has no way back, so libzedmd repeats
+  setup and effects about once a second. The start number tells a new effect
+  from a repeated one, so a repeat restarts nothing.
+- **The picture is not touched.** A packet goes out with the last picture once
+  more, or with a black one if there was none.
+- **If ppuc goes away,** the strips it defined go off after five seconds.
+
+The calls are `ZeDMD::SetLedStrip()`, `SetLedEffect()` and `ReleaseLedStrip()`.
+`zedmd-led-test` plays effects on up to four strips, with or without panels:
+
+```shell
+zedmd-led-test --segments 4 60 60 144 30
+```
+
+### The configuration
+
+The strings belong to the PPUC/CPU, which the configuration already knows as the
+bus master (`rs485.master = cpu`). It is no IO board: it has no number, takes
+none of the eight bus addresses, and there is nothing to add to `boards`.
+
+So its strings get a list of their own, with the fields a string on an IO board
+has, except `board`:
+
+```yaml
+cpuLedStripes:
+  - port: 21        # 21-24, the four channels
+    ledType: GRB
+    brightness: 50
+    amount: 144
+    # segments and effects as on any board
+```
+
+Nothing that works with board numbers needs a special case, and an older ppuc
+does not know the list and plays without it.
+
+### libppuc
+
+- Reads `cpuLedStripes`. `lamps`, `flashers` and `gi` there are a configuration
+  error with a clear message.
+- An effect scheduler does what `EffectsController` does on an IO board:
+  triggers from switches, lamps and named effects, priority per segment,
+  duration, repeat, and resuming a suspended effect. Its output is "segment X
+  now shows effect Y" through a callback. libppuc knows nothing about SPI.
+- A lamp used only as a trigger here must not be reported as unmapped.
+
+### ppuc
+
+- A bridge passes the callback on to libzedmd from its own thread, so that SPI
+  never delays the bus loop.
+- Active when the game has `cpuLedStripes` and `[ZeDMD-SPI] Enabled = 0`. Speed,
+  width and height still come from `[ZeDMD-SPI]`: the size must match the
+  firmware's panel size, attached or not.
+- No SPI device: one line in the log, and the game runs without these LEDs.
+- A colorization's speaker lights use the channels the game does not configure,
+  through `OnLightEffect()`.
+
+### config-tool-qt
+
+- With the PPUC/CPU as bus master, it offers its four LED ports: LED strings
+  with segments and effects, without lamps, flashers and GI. With a USB-RS485
+  adapter there are none.
+- The strings can be placed on the playfield page like any other.
+- The check reports strings left over after a change to the USB adapter, two
+  strings on one port, and more than ten segments.
+
+## Phases
+
+| # | Content | Repositories | Done when |
+|---|---|---|---|
+| 1 | The two packets, firmware, libzedmd calls, small test program | DMD firmware, libzedmd | Four strips of different length run different effects on several segments, without a panel too. ppuc-dmd with a panel behaves as before |
+| 2 | `cpuLedStripes`, scheduler, callback | libppuc | The same triggers start the same effects as on a simulated IO board |
+| 3 | Bridge, colorization lights | ppuc | A real game runs on a Pi with monitor and IO boards |
+| 4 | The PPUC/CPU's LED ports in the editor | config-tool-qt | A string can be set up and checked |
+| 5 | Firmware in the image, handbook | dmd-zedmdos, ppuc | Works on a fresh image |
+
+**Later:** the same with LED panels attached. The packets allow it, but the
+DMDUtil plugin owns the SPI then and would have to pass them on.
+
+## Risks
+
+- **Two effect schedulers**, on the IO boards and in libppuc, can drift apart.
+  Phase 2 therefore tests both with the same cases, using the board simulator.
+- **Old firmware cannot be detected.** The log and the handbook name the version
+  needed.
+- **The updater needs a change.** `auto-pico-update.sh` flashes only if ZeDMD or
+  ZeDMD-SPI is enabled in `ppuc-dmd.ini`, which does not fit a machine without a
+  panel.
+- **RS485 timing: low.** Flash already runs an HD ZeDMD over SPI together with
+  RS485 on the Pi's GPIO. A look at `bus health` in phase 3 is enough.
+- **Power.** How much current the board's LED connectors carry is not checked.
