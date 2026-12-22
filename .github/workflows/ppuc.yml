@@ -525,7 +525,9 @@ jobs:
         run: |
           BUILD=external/wasm-wasm64/vpinball/build/wasm-wasm64
           mkdir stage
-          cp ${BUILD}/vpinball.{html,js,wasm,data} ${BUILD}/{favicon,vpinball-logo}.png ${BUILD}/{sw,monaco-editor}.js \
+          # The logo became vpinball-logo1..4.webp (VPX 5317446); the glob takes
+          # whichever the pinned VPX has, and fails when it has none.
+          cp ${BUILD}/vpinball.{html,js,wasm,data} ${BUILD}/favicon.png ${BUILD}/vpinball-logo*.* ${BUILD}/{sw,monaco-editor}.js \
              ${BUILD}/{blankTable,strippedTable,exampleTable,lightSeqTable}.zip stage
           cp -r ${BUILD}/monaco stage
           cp LICENSE THIRD-PARTY-NOTICES.md stage
