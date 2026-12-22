@@ -307,8 +307,10 @@ installation on the machine, not to the game.
 `io-boards.yaml` top-level sections (validated in `libppuc/src/PPUC.cpp`):
 `ppucVersion`, `rom`, `serialPort`, `platform`, `debug`, `boards`,
 `dipSwitches`, `switches`, `switchMatrix`, `lampMatrix`, `switchGroups`, `pwmOutput`,
-`ledStripes`, `coilGiMappings`, `mechs`. Per-device `effects` blocks configure
-board-local effects and their triggers.
+`ledStripes`, `cpuLedStripes`, `coilGiMappings`, `mechs`. Per-device `effects`
+blocks configure board-local effects and their triggers. `cpuLedStripes`, the
+strings on the PPUC/CPU itself, are planned in `docs/DMD_BOARD_LEDS.md`: libppuc
+reads them, `ppuc-pinmame` does not show them yet.
 
 `coilGiMappings` supports Williams System 11 games that drive GI strings from a
 coil: when PinMAME reports the mapped coil active, `ppuc-pinmame` sets the mapped

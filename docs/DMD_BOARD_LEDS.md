@@ -1,6 +1,7 @@
 # The LED channels of the PPUC/CPU - plan
 
-Status: phase 1 is built and waits for its test on hardware (2026-12-23).
+Status: phase 1 is built and waits for its test on hardware. Phase 2 is built
+and tested against the board simulator (2026-12-23).
 
 ## Goal
 
@@ -96,6 +97,12 @@ does not know the list and plays without it.
   duration, repeat, and resuming a suspended effect. Its output is "segment X
   now shows effect Y" through a callback. libppuc knows nothing about SPI.
 - A lamp used only as a trigger here must not be reported as unmapped.
+- The host calls `GetCpuLedStrips()` and `SetCpuLedEffectCallback()`. The values
+  are those `SetLedStrip()` and `SetLedEffect()` of libzedmd take.
+
+One difference to an IO board, found by the comparison: a switch wired to
+another board does not start an LED effect there before io-boards 0.5.14, though
+it is meant to. On the PPUC/CPU it does.
 
 ### ppuc
 
