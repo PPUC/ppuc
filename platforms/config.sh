@@ -14,7 +14,7 @@ LUA_VERSION=5.5.1
 MINIZ_VERSION=3.0.2
 PINMAME_SHA=31c658f353fd67279953f1425d19cf45d5831fdf
 PINMAME_NVRAM_MAPS_SHA=5d0cd80b1ec753e06e53402ad397f79b827e4db6
-LIBPPUC_SHA=40f8c850d537184f4f8ecebe92ac2bd01a14c4ac
+LIBPPUC_SHA=841a936202f069e8c5f6fe2b78b652977261b32b
 DOCTEST_VERSION=2.4.11
 LIBSDLDMD_SHA=33c1f469c438cccdf8e8b96868caa9b695292409
 LIBVPXHOST_SHA=afd8039beec6cb003fb3a522a4f687e9e61afb40
@@ -1277,7 +1277,9 @@ ppuc_build_board_simulator() {
    # ppuc_build_board_firmware; skipped where that was, unless
    # PPUC_BUILD_SIMULATOR=1 asks for it anyway (CI, whose firmware job builds
    # the images: one board's firmware is built here then, for its headers).
-   # Skipped for an io-boards from before the simulator. Not on Windows.
+   # Skipped for an io-boards from before the simulator. On Windows (MSYS2)
+   # since io-boards' sim/common/SimPlatform.h; an older pin fails to build
+   # there.
    local io_boards_dir="${PPUC_SOURCE_ROOT}/external/libppuc/libppuc/external/io-boards/io-boards"
    local sim_dir="${PPUC_SOURCE_ROOT}/ppuc/sim"
 
@@ -1297,6 +1299,12 @@ ppuc_build_board_simulator() {
    fi
    case "$(uname -s)" in
       Darwin|Linux) ;;
+      MINGW*|MSYS*)
+         if [ ! -f "${io_boards_dir}/sim/common/SimPlatform.h" ]; then
+            echo "The pinned io-boards has no Windows board simulator; ppuc/sim not built"
+            return 0
+         fi
+         ;;
       *) return 0 ;;
    esac
    if [ -z "$(find "${io_boards_dir}/src" -name '*.pio.h' -print -quit)" ]; then

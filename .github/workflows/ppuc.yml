@@ -273,10 +273,31 @@ jobs:
           python3 -m pip install --user --upgrade platformio
           echo "${HOME}/.local/bin" >> "${GITHUB_PATH}"
           echo "PPUC_BUILD_SIMULATOR=1" >> "${GITHUB_ENV}"
+      # The board simulator for Windows too, so config-tool-qt's virtual
+      # machine runs there: PlatformIO in a venv of MSYS2's Python, building
+      # with its GCC. Only the simulator: the firmware job builds the images.
+      - if: (matrix.platform == 'win-mingw')
+        name: Cache PlatformIO (win runner)
+        uses: actions/cache@v5
+        with:
+          path: ~/.platformio
+          key: ${{ matrix.os }}-platformio-sim-${{ hashFiles('platforms/config.sh') }}
+          restore-keys: |
+            ${{ matrix.os }}-platformio-sim-
+      - if: (matrix.platform == 'win-mingw')
+        name: Install PlatformIO (win runner)
+        shell: msys2 {0}
+        run: |
+          python -m venv "${HOME}/pio-venv"
+          "${HOME}/pio-venv/bin/python" -m pip install --upgrade platformio
       - if: (matrix.platform == 'win-mingw')
         name: Build ppuc-${{ matrix.platform }}-${{ matrix.arch }}
         shell: msys2 {0}
+        env:
+          PPUC_BUILD_FIRMWARE: '0'
+          PPUC_BUILD_SIMULATOR: '1'
         run: |
+          export PATH="${HOME}/pio-venv/bin:${PATH}"
           ./platforms/${{ matrix.platform }}/${{ matrix.arch }}/build.sh
       - if: (matrix.platform != 'win-mingw')
         name: Build ppuc-${{ matrix.platform }}-${{ matrix.arch }}
