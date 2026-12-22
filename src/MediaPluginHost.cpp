@@ -404,6 +404,7 @@ int BytesPerPixel(VPXTextureFormat format)
     case VPXTEXFMT_sRGB8:
       return 3;
     case VPXTEXFMT_sRGBA8:
+    case VPXTEXFMT_sBGRA8:
     default:
       return 4;
   }
@@ -417,6 +418,9 @@ SDL_PixelFormat SdlFormat(VPXTextureFormat format)
       return SDL_PIXELFORMAT_RGB565;
     case VPXTEXFMT_sRGB8:
       return SDL_PIXELFORMAT_RGB24;
+    // b,g,r,a bytes: PUP's images and the colour DMD overlays since VPX 3e50f81.
+    case VPXTEXFMT_sBGRA8:
+      return SDL_PIXELFORMAT_BGRA32;
     case VPXTEXFMT_BW32F:
     case VPXTEXFMT_sRGBA8:
     default:

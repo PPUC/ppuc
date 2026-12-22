@@ -40,6 +40,9 @@ enum class FrameSource
   // Already-colorized pixels, from a colorizer at the end of the override chain.
   RenderRgb16,
   RenderRgb24,
+  // Four bytes per dot, b,g,r,a (VNI, UpscaleDMD since VPX 3e50f81): handed on
+  // as RGB24.
+  RenderBgra32,
 };
 
 // One published display, reduced to what the choice needs.

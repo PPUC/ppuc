@@ -145,6 +145,16 @@ TEST_CASE("a colorizer's 24 bit output is read as RGB24")
   CHECK(DmdSourceSelect::SourceFor(candidates[1]) == DmdSourceSelect::FrameSource::RenderRgb24);
 }
 
+TEST_CASE("a colorizer's BGRA output is read as BGRA32")
+{
+  // VNI and UpscaleDMD hand on four bytes per dot since VPX 3e50f81.
+  const Candidate raw = Display(0, 128, 32);
+  const std::vector<Candidate> candidates = {raw, Colorized(1, 128, 32, raw.id, 4u /* SBGRA8888 */)};
+  const int chosen = DmdSourceSelect::SelectMainDisplay(candidates);
+  REQUIRE(chosen == 1);
+  CHECK(DmdSourceSelect::SourceFor(candidates[1]) == DmdSourceSelect::FrameSource::RenderBgra32);
+}
+
 TEST_CASE("the raw display is read through its identify frame, never its render frame")
 {
   // A controller's render frame is LUM32F, which would change every ROM's look

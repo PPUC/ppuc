@@ -37,6 +37,8 @@ struct DmdSampler::Impl
   bool hasDmd = false;
   unsigned int framesSinceReport = 0;
   unsigned int pollsSinceReport = 0;
+  // A BGRA32 frame converted for the RGB24 output, kept between frames.
+  std::vector<uint8_t> rgb24;
   uint64_t nextReportMs = 0;
 
   void OnDisplaySrcChanged();
@@ -68,8 +70,9 @@ void DmdSampler::Impl::OnDisplaySrcChanged()
 {
   static_assert(CTLPI_DISPLAY_ID_FORMAT_BITPLANE2 == 1u && CTLPI_DISPLAY_ID_FORMAT_BITPLANE4 == 2u,
                 "DmdSourceSelect mirrors these identify formats to stay free of the plugin SDK");
-  static_assert(CTLPI_DISPLAY_FORMAT_SRGB888 == 2u && CTLPI_DISPLAY_FORMAT_SRGB565 == 3u,
-                "DmdSourceSelect mirrors these frame formats to stay free of the plugin SDK");
+  static_assert(
+      CTLPI_DISPLAY_FORMAT_SRGB888 == 2u && CTLPI_DISPLAY_FORMAT_SRGB565 == 3u && CTLPI_DISPLAY_FORMAT_SBGRA8888 == 4u,
+      "DmdSourceSelect mirrors these frame formats to stay free of the plugin SDK");
 
   hasDmd = false;
 
@@ -124,9 +127,10 @@ void DmdSampler::Impl::OnDisplaySrcChanged()
 
         if (debug)
         {
-          const char* how = source == DmdSourceSelect::FrameSource::Identify      ? "indexed"
-                            : source == DmdSourceSelect::FrameSource::RenderRgb16 ? "colorized RGB16"
-                                                                                  : "colorized RGB24";
+          const char* how = source == DmdSourceSelect::FrameSource::Identify       ? "indexed"
+                            : source == DmdSourceSelect::FrameSource::RenderRgb16  ? "colorized RGB16"
+                            : source == DmdSourceSelect::FrameSource::RenderBgra32 ? "colorized BGRA32"
+                                                                                   : "colorized RGB24";
           std::printf("DMD display %u.%u, %ux%u, %s (of %zu published)\n", src.id.endpointId, src.id.resId,
                       src.width, src.height, how, candidates.size());
         }
@@ -165,6 +169,21 @@ void DmdSampler::Sample(const Output& output)
         if (output.rgb24)
           output.rgb24(static_cast<const uint8_t*>(frame.frame), static_cast<int>(dmd.width),
                        static_cast<int>(dmd.height));
+        break;
+      case DmdSourceSelect::FrameSource::RenderBgra32:
+        if (output.rgb24)
+        {
+          const size_t dots = static_cast<size_t>(dmd.width) * dmd.height;
+          const uint8_t* bgra = static_cast<const uint8_t*>(frame.frame);
+          dmd.rgb24.resize(dots * 3);
+          for (size_t i = 0; i < dots; ++i)
+          {
+            dmd.rgb24[i * 3] = bgra[i * 4 + 2];
+            dmd.rgb24[i * 3 + 1] = bgra[i * 4 + 1];
+            dmd.rgb24[i * 3 + 2] = bgra[i * 4];
+          }
+          output.rgb24(dmd.rgb24.data(), static_cast<int>(dmd.width), static_cast<int>(dmd.height));
+        }
         break;
       case DmdSourceSelect::FrameSource::None:
         break;
