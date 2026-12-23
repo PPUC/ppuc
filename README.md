@@ -444,6 +444,11 @@ A colorization's speaker lights reach a PPUCDMD with the frames, as a trailer
 of the SPI transfer, so they need no setting of their own. Without ZeDMD-SPI
 they are not sent.
 
+LED strings of the game on the PPUC/CPU (`cpuLedStripes` in `io-boards.yaml`)
+use the same SPI, also with `[ZeDMD-SPI] Enabled = 0`. `Width` and `Height`
+there must match the firmware. It has to be the one with speaker lights (`_sl`
+in its file name), 6.1.5 or newer.
+
 ### Game Folder Media
 
 PUP packs live under `<game>/pup/pupvideos/<rom>/`. The `pupvideos` directory is

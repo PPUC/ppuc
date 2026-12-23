@@ -3,7 +3,8 @@
 Status: phase 1 is built and waits for its test on hardware. Phase 2 is built
 and tested against the board simulator. Phase 3 is built and tested with a real
 game on simulated boards, the SPI replaced by a log; the test on a Pi is open.
-Phase 4 is built (2026-12-23).
+Phase 4 is built. Phase 5 is prepared; no image has been built with it yet
+(2026-12-23).
 
 ## Goal
 
@@ -140,6 +141,16 @@ it is meant to. On the PPUC/CPU it does.
   same bus. They use the channels the game does not configure; the firmware
   ignores them on the others.
 
+### The image (dmd-zedmdos)
+
+- The firmware files are on the boot partition, in `ppucdmd-firmwares`, one
+  folder per panel size. A machine without panels takes `128x32_sl`, which fits
+  the default size in `[ZeDMD-SPI]`.
+- A file copied to `pico_update` is flashed at the next start. This works with
+  neither ZeDMD nor ZeDMD-SPI enabled in `ppuc-dmd.ini`, too: the updater then
+  takes only a `.hex`, and only if an RP2350 answers.
+- Nothing is flashed by itself: the image cannot know the panels.
+
 ### config-tool-qt
 
 - With the PPUC/CPU as bus master, it offers its four LED ports: LED strings
@@ -168,11 +179,8 @@ the strips to the display it already has. It is not part of any phase's test yet
 
 - **Two effect schedulers**, on the IO boards and in libppuc, can drift apart.
   Phase 2 therefore tests both with the same cases, using the board simulator.
-- **Old firmware cannot be detected.** The log and the handbook name the version
-  needed.
-- **The updater needs a change.** `auto-pico-update.sh` flashes only if ZeDMD or
-  ZeDMD-SPI is enabled in `ppuc-dmd.ini`, which does not fit a machine without a
-  panel.
+- **Old firmware cannot be detected.** The handbook names what is needed: the
+  firmware with speaker lights (`_sl` in its file name), 6.1.5 or newer.
 - **RS485 timing: low.** Flash already runs an HD ZeDMD over SPI together with
   RS485 on the Pi's GPIO. A look at `bus health` in phase 3 is enough.
 - **Power.** How much current the board's LED connectors carry is not checked.
