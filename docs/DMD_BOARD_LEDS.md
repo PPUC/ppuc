@@ -2,8 +2,8 @@
 
 Status: phase 1 is built and waits for its test on hardware. Phase 2 is built
 and tested against the board simulator. Phase 3 is built and tested with a real
-game on simulated boards, the SPI replaced by a log; the test on a Pi is open
-(2026-12-23).
+game on simulated boards, the SPI replaced by a log; the test on a Pi is open.
+Phase 4 is built (2026-12-23).
 
 ## Goal
 
@@ -145,9 +145,11 @@ it is meant to. On the PPUC/CPU it does.
 - With the PPUC/CPU as bus master, it offers its four LED ports: LED strings
   with segments and effects, without lamps, flashers and GI. With a USB-RS485
   adapter there are none.
-- The strings can be placed on the playfield page like any other.
+- The strings can be placed on the playfield page like any other, by their
+  segments.
 - The check reports strings left over after a change to the USB adapter, two
-  strings on one port, and more than ten segments.
+  strings on one port, more than ten segments, and single LEDs on them.
+- `wiring.md` and the wiring diagram show the four ports.
 
 ## Phases
 
