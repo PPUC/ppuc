@@ -6,6 +6,20 @@ The project is in ongoing development. Visit the [PPUC Page](http://ppuc.org) fo
 This directory contains the PinMAME related parts, mainly the building blocks to emulate a pinball CPU that drives
 PPUC I/O boards.
 
+## The hardware
+
+Schematics, PCB files and a description of each board are in its own repository:
+
+| Board | What it is for |
+|---|---|
+| [IO_16_8_1](https://github.com/PPUC/Hardware_IO_16_8_1) | 16 inputs, 8 high-power outputs: switches, coils, flashers, motors |
+| [IO_16x8_matrix](https://github.com/PPUC/Hardware_IO_16x8_matrix) | the switch matrix of an original playfield: 8 strobes, 16 returns |
+| [Out_8x10](https://github.com/PPUC/Hardware_Out_8x10) | the lamp matrix of an original playfield, fitted with LEDs: 8 columns, 10 rows |
+| [Opto_16](https://github.com/PPUC/Hardware_Opto_16) | 16 optos |
+
+Every board also has an output for a WS2812 LED string. IO_16x8_matrix and Out_8x10 have not been
+tested in a machine yet. The boards' firmware is in [io-boards](https://github.com/PPUC/io-boards).
+
 ## Motivation
 
 We want to enable people to be creative and to modernize old pinball machines using today's technology. Our goal is to
