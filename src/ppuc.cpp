@@ -64,6 +64,7 @@
 #include "Adjustments.h"
 #include "BoardFlipperGate.h"
 #include "CoinDoor.h"
+#include "CpuLedBridge.h"
 #include "GamePackage.h"
 #include "ObsoleteIniKeys.h"
 #include "TableFolder.h"
@@ -259,6 +260,8 @@ std::unique_ptr<AudioOutput> pAudioOutput;
 // unload the ScriptClassDefs and the code behind every plugin function pointer
 // go away together, so no client may outlive the bus.
 std::unique_ptr<PluginBus> pPluginBus;
+// The LED strings on the PPUC/CPU, to the DMDUtil plugin.
+CpuLedBridge g_cpuLeds;
 std::unique_ptr<MediaPluginHost> pMediaPluginHost;
 std::unique_ptr<SpeechService> pSpeechService;
 
@@ -8228,9 +8231,9 @@ struct PpucEngineHost final : GameEngineHost
     pDmd->UpdateRGB24Data(pData, static_cast<uint16_t>(width), static_cast<uint16_t>(height));
   }
 
-  // A colorization's speaker lights belong to the display that shows its
-  // frames, a ZeDMD over SPI, which is the DMDUtil plugin's now: it takes them
-  // off the bus itself.
+  // A colorization's speaker lights belong to the ZeDMD on SPI, with panels or
+  // only its LEDs, which is the DMDUtil plugin's: it takes them off the bus
+  // itself.
   void OnLightEffect(int, uint8_t, uint16_t, uint8_t, const uint32_t*, uint16_t, bool, uint8_t) override {}
 
   void OnLightEffectsReset() override {}
@@ -10327,9 +10330,10 @@ int main(int argc, char** argv)
   }
 
   // A ROM-less game needs it too as soon as there is a DMD: its frames go to
-  // Serum and to the real displays through plugins, as a ROM's do.
-  const bool needPluginBus =
-      opt_pup || opt_altsound || opt_b2s || opt_scorbit || !useScriptEngine || !opt_no_display || opt_serum;
+  // Serum and to the real displays through plugins, as a ROM's do. So do the
+  // LED strings on the PPUC/CPU.
+  const bool needPluginBus = opt_pup || opt_altsound || opt_b2s || opt_scorbit || !useScriptEngine ||
+                             !opt_no_display || opt_serum || !pPpuc->GetCpuLedStrips().empty();
   if (needPluginBus)
   {
     pPluginBus = std::make_unique<PluginBus>(vpxhost::HostInfo{"PPUC", "PPUC", "PPUC plugin host"});
@@ -11309,33 +11313,38 @@ int main(int argc, char** argv)
       }
     }
 
-    if (opt_no_display)
+    // The LED strings on the PPUC/CPU hang on the same SPI as its panels, which
+    // is the DMDUtil plugin's: without panels it opens it for them alone.
+    const bool cpuLeds = !pPpuc->GetCpuLedStrips().empty();
+    if (opt_no_display && !cpuLeds)
     {
       return;
     }
+    const bool spiDisplay = !opt_no_display && dmdConfig->IsZeDMDSpiEnabled();
     // The settings libdmdutil read from ppuc.ini ([ZeDMD], [ZeDMD-SPI], ...),
     // handed to the plugin, which configures libdmdutil from its own.
     auto flag = [](bool on) { return std::string(on ? "1" : "0"); };
     const std::pair<const char*, std::string> dmdUtilSettings[] = {
-        {"ZeDMD", flag(dmdConfig->IsZeDMD())},
+        {"ZeDMD", flag(!opt_no_display && dmdConfig->IsZeDMD())},
         {"ZeDMDDevice", dmdConfig->GetZeDMDDevice() ? dmdConfig->GetZeDMDDevice() : ""},
         {"ZeDMDDebug", flag(dmdConfig->IsZeDMDDebug())},
         {"ZeDMDBrightness", std::to_string(dmdConfig->GetZeDMDBrightness())},
-        {"ZeDMDWiFiEnabled", flag(dmdConfig->IsZeDMDWiFiEnabled())},
+        {"ZeDMDWiFiEnabled", flag(!opt_no_display && dmdConfig->IsZeDMDWiFiEnabled())},
         {"ZeDMDWiFiAddr", dmdConfig->GetZeDMDWiFiAddr() ? dmdConfig->GetZeDMDWiFiAddr() : ""},
-        {"ZeDMDSPIEnabled", flag(dmdConfig->IsZeDMDSpiEnabled())},
+        {"ZeDMDSPIEnabled", flag(spiDisplay)},
+        {"ZeDMDSPILedsOnly", flag(cpuLeds && !spiDisplay)},
         {"ZeDMDSPISpeed", std::to_string(dmdConfig->GetZeDMDSpiSpeed())},
         {"ZeDMDSPIFramePause", std::to_string(dmdConfig->GetZeDMDSpiFramePause())},
         {"ZeDMDSPIWidth", std::to_string(dmdConfig->GetZeDMDWidth())},
         {"ZeDMDSPIHeight", std::to_string(dmdConfig->GetZeDMDHeight())},
         {"ZeDMDSPIInterleavedLines", flag(dmdConfig->IsZeDMDSpiInterleavedLines())},
         {"RoundedCorners", std::to_string(dmdConfig->GetRoundedCorners())},
-        {"Pixelcade", flag(dmdConfig->IsPixelcade())},
+        {"Pixelcade", flag(!opt_no_display && dmdConfig->IsPixelcade())},
         {"PixelcadeDevice", dmdConfig->GetPixelcadeDevice() ? dmdConfig->GetPixelcadeDevice() : ""},
-        {"PIN2DMD", flag(dmdConfig->IsPIN2DMD())},
-        {"PinDMD3", flag(dmdConfig->IsPinDMD3())},
+        {"PIN2DMD", flag(!opt_no_display && dmdConfig->IsPIN2DMD())},
+        {"PinDMD3", flag(!opt_no_display && dmdConfig->IsPinDMD3())},
         {"PinDMD3Device", dmdConfig->GetPinDMD3Device() ? dmdConfig->GetPinDMD3Device() : ""},
-        {"DMDServer", flag(dmdConfig->IsDmdServer())},
+        {"DMDServer", flag(!opt_no_display && dmdConfig->IsDmdServer())},
         {"DMDServerAddr", dmdConfig->GetDMDServerAddr() ? dmdConfig->GetDMDServerAddr() : ""},
         {"DMDServerPort", std::to_string(dmdConfig->GetDMDServerPort())},
         // A frame no colorizer touched in white, as PPUC hands such frames to
@@ -11360,7 +11369,15 @@ int main(int argc, char** argv)
     {
       fprintf(stderr, "DMDUtil plugin not found; the DMD is not sent to real displays.\n");
     }
-
+    else if (cpuLeds)
+    {
+      printf("LED strings on the PPUC/CPU: %zu\n", pPpuc->GetCpuLedStrips().size());
+      g_cpuLeds.SendStrips(pPluginBus->Api(), pPluginBus->HostEndpointId(), pPpuc->GetCpuLedStrips());
+      if (!opt_no_display && dmdConfig->IsDmdServer())
+      {
+        fprintf(stderr, "The DMD goes to a DMD server, so the LED strings on the PPUC/CPU stay dark.\n");
+      }
+    }
   };
 
   PpucEngineHost engineHost;
@@ -11600,6 +11617,8 @@ int main(int argc, char** argv)
     // went black, and returned when a game was started.
     QueueTransliteRender(RenderCommand::RENDER_ATTRACT);
 
+    // Reports the current state first, so nothing the start-up did is missing.
+    pPpuc->SetCpuLedEffectCallback([](const PPUCCpuLedEffect& effect) { g_cpuLeds.Push(effect); });
     pPpuc->StartUpdates();
     if (opt_close_coin_door)
     {
@@ -11689,6 +11708,10 @@ int main(int argc, char** argv)
         HandleSwitchOnMainThread(change.number, change.state, change.tools);
       }
       g_mainThreadTasks.RunAll();
+      if (pPluginBus)
+      {
+        g_cpuLeds.Process(pPluginBus->Api(), pPluginBus->HostEndpointId());
+      }
       // Whatever the switches and the keyboard did to the tools, for the next
       // coin door button the switch thread decides about.
       g_coinDoor.SetToolsOpen(g_overlay != OverlayScreen::None);
@@ -12109,6 +12132,7 @@ int main(int argc, char** argv)
     pEngine->Stop();
     CancelActiveBallSearch(pPpuc, ballSearchRunner);
     pPpuc->StopUpdates();
+    pPpuc->SetCpuLedEffectCallback({});
   }
   else
   {

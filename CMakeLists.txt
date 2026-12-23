@@ -223,6 +223,7 @@ set(PPUC_REQUIRED_VPINBALL_PLUGIN_FILES
    "${PPUC_VPINBALL_DIR}/plugins/plugins/ScriptablePlugin.h"
    "${PPUC_VPINBALL_DIR}/plugins/plugins/LoggingPlugin.h"
    "${PPUC_VPINBALL_DIR}/plugins/plugins/VPXPlugin.h"
+   "${PPUC_VPINBALL_DIR}/plugins/plugins/LedStripPlugin.h"
 )
 foreach(PPUC_REQUIRED_VPINBALL_PLUGIN_FILE IN LISTS PPUC_REQUIRED_VPINBALL_PLUGIN_FILES)
    if(NOT EXISTS "${PPUC_REQUIRED_VPINBALL_PLUGIN_FILE}")
@@ -430,6 +431,7 @@ add_executable(ppuc-pinmame
    src/scoreboard/ScoreboardModel.cpp
    src/scoreboard/ScoreboardYaml.cpp
    src/CoinDoor.cpp
+   src/CpuLedBridge.cpp
    src/MachineState.cpp
    src/SwitchReport.cpp
    src/AttractSlides.cpp
@@ -1309,6 +1311,7 @@ if(PPUC_BUILD_TESTS)
       src/scoreboard/BurnEffect.cpp
       src/scoreboard/ScoreboardModel.cpp
       src/CoinDoor.cpp
+      src/CpuLedBridge.cpp
       src/MachineState.cpp
       src/SwitchReport.cpp
       src/RomSpeedTracker.cpp
@@ -1387,6 +1390,7 @@ if(PPUC_BUILD_TESTS)
       tests/test_switch_hold.cpp
       tests/test_service_test_pause.cpp
       tests/test_led_string_walk.cpp
+      tests/test_cpu_led_bridge.cpp
       tests/test_playfield_map.cpp
       tests/test_game_package.cpp
       tests/test_table_folder.cpp

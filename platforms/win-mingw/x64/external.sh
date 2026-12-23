@@ -46,7 +46,7 @@ ppuc_stage_libvpxhost_source
 # disk by then. It is in the cache key too, so moving vpinball's SDL
 # rebuilds libsdldmd rather than leaving one built against the old one.
 PPUC_SDL_SHA="$(ppuc_sdl_sha)"
-LIBSDLDMD_EXPECTED_SHA="$(dependency_cache_key "${LIBSDLDMD_SHA}" LIBSDLDMD_SOURCE_DIR)-sdl${PPUC_SDL_SHA}"
+LIBSDLDMD_EXPECTED_SHA="$(ppuc_libsdldmd_cache_key)-sdl${PPUC_SDL_SHA}"
 LIBSDLDMD_FOUND_SHA="$([ -f libsdldmd/cache.txt ] && cat libsdldmd/cache.txt || echo "")"
 
 if [ -n "${LIBSDLDMD_SHA}" ] && [ "${LIBSDLDMD_EXPECTED_SHA}" != "${LIBSDLDMD_FOUND_SHA}" ]; then

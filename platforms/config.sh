@@ -16,9 +16,9 @@ PINMAME_SHA=9f178608c1ea0c9317e7ed455287a383792312e2
 PINMAME_NVRAM_MAPS_SHA=5d0cd80b1ec753e06e53402ad397f79b827e4db6
 LIBPPUC_SHA=0554ecdef30bf55d23259b8fca5d45d2bab4e0d9
 DOCTEST_VERSION=2.4.11
-LIBSDLDMD_SHA=5b88ca6719c69d033d726c7f9c7de42aad2107a2
+LIBSDLDMD_SHA=ca72cf2ca11a2b493477e1c902afc48ce4d0daf8
 LIBVPXHOST_SHA=afd8039beec6cb003fb3a522a4f687e9e61afb40
-VPINBALL_SHA=3e50f810c778728ae6e233239008a435f532d5e6
+VPINBALL_SHA=a7c45828984a3c72ea4382674762428118b600ce
 # The Emscripten of VPX's web build (its .github/workflows/vpinball.yml), for
 # the WebAssembly plugin (platforms/vpx-plugin.sh wasm wasm64).
 EMSCRIPTEN_VERSION=7.0.5
@@ -124,6 +124,19 @@ dependency_cache_key() {
    else
       echo "${sha}"
    fi
+}
+
+# libsdldmd builds the libdmdutil this build links. A local one in
+# LIBDMDUTIL_SOURCE_DIR therefore belongs in its key: without it, a libsdldmd
+# built earlier was kept and the local libdmdutil silently ignored.
+ppuc_libsdldmd_cache_key() {
+   local key
+
+   key="$(dependency_cache_key "${LIBSDLDMD_SHA}" LIBSDLDMD_SOURCE_DIR)"
+   if [ -n "${LIBDMDUTIL_SOURCE_DIR:-}" ]; then
+      key="${key}-libdmdutil:$(dependency_cache_key "" LIBDMDUTIL_SOURCE_DIR)"
+   fi
+   echo "${key}"
 }
 
 print_dependency_source() {

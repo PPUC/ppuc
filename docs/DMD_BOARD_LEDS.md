@@ -1,7 +1,9 @@
 # The LED channels of the PPUC/CPU - plan
 
 Status: phase 1 is built and waits for its test on hardware. Phase 2 is built
-and tested against the board simulator (2026-12-23).
+and tested against the board simulator. Phase 3 is built and tested with a real
+game on simulated boards, the SPI replaced by a log; the test on a Pi is open
+(2026-12-23).
 
 ## Goal
 
@@ -35,8 +37,16 @@ for the left strip and one for the right.
 ```
 ROM / Lua -> libppuc -+-> RS485 -> IO boards
                       |
-                      +-> effect scheduler -> ppuc -> libzedmd -> SPI -> RP2350
+                      +-> effect scheduler -> ppuc -> VPX plugin bus
+                                                          |
+Serum plugin (speaker lights) ----------------------------+
+                                                          v
+                    DMDUtil plugin -> libdmdutil -> libzedmd -> SPI -> RP2350
 ```
+
+The DMDUtil plugin already owns the SPI of a machine with panels. It owns it
+without panels too, so there is one way to the RP2350 and never two parts of
+ppuc opening the same device.
 
 ### SPI and libzedmd (phase 1)
 
@@ -106,14 +116,29 @@ it is meant to. On the PPUC/CPU it does.
 
 ### ppuc
 
-- A bridge passes the callback on to libzedmd from its own thread, so that SPI
-  never delays the bus loop.
-- Active when the game has `cpuLedStripes` and `[ZeDMD-SPI] Enabled = 0`. Speed,
-  width and height still come from `[ZeDMD-SPI]`: the size must match the
-  firmware's panel size, attached or not.
+- Sends two messages on the plugin bus, defined in `plugins/LedStripPlugin.h` of
+  our VPX fork: `SetStrip` once per string, `SetEffect` whenever a segment starts
+  to show something else.
+- The bus belongs to the main loop. The callback comes from libppuc's own thread
+  and only leaves the latest effect of each segment for the main loop to send.
+- When the game has `cpuLedStripes` and `[ZeDMD-SPI] Enabled = 0`, ppuc sets the
+  plugin's `ZeDMDSPILedsOnly`. Speed, width and height still come from
+  `[ZeDMD-SPI]`: the size must match the firmware's panel size, attached or not.
+
+### DMDUtil plugin and libdmdutil
+
+- The plugin takes both messages and hands them to libdmdutil:
+  `DMD::SetLedStrip()`, `SetLedEffect()` and `ReleaseLedStrip()`.
+- libdmdutil keeps what they set, because it looks for its displays in a thread
+  of its own. Strips that come before the SPI is open are not lost.
+- With `ZeDMDSPILedsOnly`, libdmdutil opens the SPI for the LEDs alone. It is no
+  display then: it gets no pictures, and nobody takes it for a DMD.
+- libzedmd sends from its own thread. A call only leaves a note for it, so SPI
+  never delays the main loop, and the RS485 bus has threads of its own anyway.
 - No SPI device: one line in the log, and the game runs without these LEDs.
-- A colorization's speaker lights use the channels the game does not configure,
-  through `OnLightEffect()`.
+- A colorization's speaker lights reach the plugin from the Serum plugin, on the
+  same bus. They use the channels the game does not configure; the firmware
+  ignores them on the others.
 
 ### config-tool-qt
 
@@ -130,12 +155,12 @@ it is meant to. On the PPUC/CPU it does.
 |---|---|---|---|
 | 1 | The two packets, firmware, libzedmd calls, small test program | DMD firmware, libzedmd | Four strips of different length run different effects on several segments, without a panel too. ppuc-dmd with a panel behaves as before |
 | 2 | `cpuLedStripes`, scheduler, callback | libppuc | The same triggers start the same effects as on a simulated IO board |
-| 3 | Bridge, colorization lights | ppuc | A real game runs on a Pi with monitor and IO boards |
+| 3 | Bus messages, SPI for LEDs alone, colorization lights | ppuc, VPX fork (DMDUtil plugin), libdmdutil, dmd-zedmdos (patches) | A real game runs on a Pi with monitor and IO boards |
 | 4 | The PPUC/CPU's LED ports in the editor | config-tool-qt | A string can be set up and checked |
 | 5 | Firmware in the image, handbook | dmd-zedmdos, ppuc | Works on a fresh image |
 
-**Later:** the same with LED panels attached. The packets allow it, but the
-DMDUtil plugin owns the SPI then and would have to pass them on.
+**With LED panels attached** the same way works in principle: the plugin passes
+the strips to the display it already has. It is not part of any phase's test yet.
 
 ## Risks
 
