@@ -14,7 +14,7 @@ LUA_VERSION=5.5.1
 MINIZ_VERSION=3.1.2
 PINMAME_SHA=b719b935d72be5c842e16526f302fb83120fd4a9
 PINMAME_NVRAM_MAPS_SHA=5d0cd80b1ec753e06e53402ad397f79b827e4db6
-LIBPPUC_SHA=acee0f439ca625c6769cee662cf59a70e2321105
+LIBPPUC_SHA=72c80aa4d1e57161ae6797bdfd8552bf8b7b4d7c
 DOCTEST_VERSION=2.5.3
 LIBSDLDMD_SHA=33c8ad18d289f7885fd312902456b227bf13fb39
 LIBVPXHOST_SHA=e02ab8dd8965a205178164fa6d98d9327a9f19ba
@@ -1504,6 +1504,21 @@ ppuc_run_host_tests() {
    fi
    echo " All host-side test suites passed"
    echo "================================================================"
+}
+
+# Gives the staged headers a new date when any of them changed. They are copied
+# with their own dates (cp -a), and a header older than the objects built from
+# its predecessor would leave those objects as they are: after a dependency
+# moved, the build failed to link or mixed two versions.
+ppuc_touch_changed_headers() {
+   local include_dir="${1}/third-party/include"
+   local stamp="${1}/external/headers.cksum"
+   local sum
+   sum="$(cd "${include_dir}" && find . -type f -print0 | LC_ALL=C sort -z | xargs -0 cksum | cksum)"
+   if [ "$(cat "${stamp}" 2>/dev/null)" != "${sum}" ]; then
+      find "${include_dir}" -type f -exec touch {} +
+      echo "${sum}" > "${stamp}"
+   fi
 }
 
 if [ -z "${BUILD_TYPE}" ]; then

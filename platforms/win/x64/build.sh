@@ -13,6 +13,7 @@ if [ -z "${BUILD_TYPE}" ]; then
 fi
 
 BUILD_TYPE=${BUILD_TYPE} ./platforms/win/x64/external.sh
+ppuc_touch_changed_headers "${PPUC_SOURCE_ROOT}"
 
 cmake -G "Visual Studio 17 2022" -DPLATFORM=win -DARCH=x64 -B build
 cmake --build build --config ${BUILD_TYPE}

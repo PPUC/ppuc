@@ -13,6 +13,7 @@ if [ -z "${BUILD_TYPE}" ]; then
 fi
 
 BUILD_TYPE=${BUILD_TYPE} ./platforms/win-mingw/x64/external.sh
+ppuc_touch_changed_headers "${PPUC_SOURCE_ROOT}"
 
 cmake -DCMAKE_BUILD_TYPE=${BUILD_TYPE} -DPLATFORM=win-mingw -DARCH=x64 -B build
 cmake --build build -- -j$(nproc)

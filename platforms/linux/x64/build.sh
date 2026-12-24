@@ -9,6 +9,7 @@ ppuc_parse_build_args "$@"
 ppuc_reset_stale_cmake_cache "${PPUC_SOURCE_ROOT}/build" "${PPUC_SOURCE_ROOT}"
 
 BUILD_TYPE=${BUILD_TYPE} ./platforms/linux/x64/external.sh
+ppuc_touch_changed_headers "${PPUC_SOURCE_ROOT}"
 
 cmake -DPLATFORM=linux -DARCH=x64 -DCMAKE_BUILD_TYPE=${BUILD_TYPE} -B build
 cmake --build build

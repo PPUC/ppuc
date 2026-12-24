@@ -11,6 +11,7 @@ ppuc_reset_stale_cmake_cache "${PPUC_SOURCE_ROOT}/build" "${PPUC_SOURCE_ROOT}"
 export MACOSX_DEPLOYMENT_TARGET="${MACOSX_DEPLOYMENT_TARGET:-$(ppuc_macos_deployment_target)}"
 
 BUILD_TYPE=${BUILD_TYPE} ./platforms/macos/arm64/external.sh
+ppuc_touch_changed_headers "${PPUC_SOURCE_ROOT}"
 
 cmake \
    -DPLATFORM=macos \
