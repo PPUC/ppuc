@@ -1348,7 +1348,7 @@ struct BenchOutputStep
   BenchOutputKind kind;
   uint8_t board;
   uint8_t port;
-  uint8_t number;
+  uint16_t number;  // a lamp of the ROM may be above 255
   uint8_t value;
   uint8_t type;
   std::string description;
@@ -1760,7 +1760,7 @@ static void ApplyBenchOutput(PPUC* pPpuc, const BenchOutputStep& step, bool on)
   }
 }
 
-static std::vector<BenchOutputStep> BuildCoilTestSteps(PPUC* pPpuc, uint8_t number)
+static std::vector<BenchOutputStep> BuildCoilTestSteps(PPUC* pPpuc, uint16_t number)
 {
   std::vector<BenchOutputStep> steps;
   for (const auto& coil : pPpuc->GetCoils())
@@ -1788,7 +1788,7 @@ static std::vector<BenchOutputStep> BuildCoilTestSteps(PPUC* pPpuc, uint8_t numb
   return steps;
 }
 
-static std::vector<BenchOutputStep> BuildLampTestSteps(PPUC* pPpuc, uint8_t number)
+static std::vector<BenchOutputStep> BuildLampTestSteps(PPUC* pPpuc, uint16_t number)
 {
   std::vector<BenchOutputStep> steps;
   for (const auto& lamp : pPpuc->GetLamps())
@@ -1830,7 +1830,7 @@ static std::vector<BenchOutputStep> BuildLampTestSteps(PPUC* pPpuc, uint8_t numb
   return steps;
 }
 
-static std::vector<BenchOutputStep> BuildFlasherTestSteps(PPUC* pPpuc, uint8_t number)
+static std::vector<BenchOutputStep> BuildFlasherTestSteps(PPUC* pPpuc, uint16_t number)
 {
   std::vector<BenchOutputStep> steps;
   for (const auto& lamp : pPpuc->GetLamps())
@@ -1878,7 +1878,7 @@ static std::vector<BenchOutputStep> BuildFlasherTestSteps(PPUC* pPpuc, uint8_t n
   return steps;
 }
 
-static std::vector<BenchOutputStep> BuildGiTestSteps(PPUC* pPpuc, uint8_t number)
+static std::vector<BenchOutputStep> BuildGiTestSteps(PPUC* pPpuc, uint16_t number)
 {
   std::vector<BenchOutputStep> steps;
   const uint8_t maxStrings = pPpuc->GetPlatform() == PLATFORM_WPC ? 8 : 1;
@@ -1903,6 +1903,12 @@ static std::string DescribeLedString(int board, int port, const std::string& des
 static std::string DescribeLedAssignment(const LedStringWalk::Assignment& assignment)
 {
   char buffer[256];
+  if (assignment.green > 0 || assignment.blue > 0)
+  {
+    snprintf(buffer, sizeof(buffer), "lamps #%d red, #%d green, #%d blue %s", assignment.number, assignment.green,
+             assignment.blue, assignment.description.c_str());
+    return buffer;
+  }
   snprintf(buffer, sizeof(buffer), "%s #%d %s", LedStringWalk::KindName(assignment.kind), assignment.number,
            assignment.description.c_str());
   return buffer;
@@ -1934,7 +1940,7 @@ static std::vector<BenchOutputStep> BuildLedStringTestSteps(PPUC* pPpuc)
     BenchOutputStep step{BenchOutputKind::LAMP,
                          static_cast<uint8_t>(pixel.board),
                          static_cast<uint8_t>(pixel.port),
-                         static_cast<uint8_t>(pixel.testLamp),
+                         static_cast<uint16_t>(pixel.testLamp),
                          1,
                          LED_TYPE_LAMP,
                          "LED " + std::to_string(pixel.ledNumber),
@@ -1999,7 +2005,7 @@ static void PrintSwitchTestHeader(PPUC* pPpuc)
   }
 }
 
-static void PrintCoilTestHeader(PPUC* pPpuc, uint8_t number)
+static void PrintCoilTestHeader(PPUC* pPpuc, uint16_t number)
 {
   printf("Coil Test\n");
   printf("=========\n");
@@ -2020,7 +2026,7 @@ static void PrintCoilTestHeader(PPUC* pPpuc, uint8_t number)
   printf("\n");
 }
 
-static void PrintLampTestHeader(PPUC* pPpuc, uint8_t number)
+static void PrintLampTestHeader(PPUC* pPpuc, uint16_t number)
 {
   printf("Lamp Test\n");
   printf("=========\n");
@@ -2054,7 +2060,7 @@ static void PrintLampTestHeader(PPUC* pPpuc, uint8_t number)
   printf("\n");
 }
 
-static void PrintFlasherTestHeader(PPUC* pPpuc, uint8_t number)
+static void PrintFlasherTestHeader(PPUC* pPpuc, uint16_t number)
 {
   printf("\nFlasher Test\n");
   printf("=========\n");
@@ -2088,7 +2094,7 @@ static void PrintFlasherTestHeader(PPUC* pPpuc, uint8_t number)
   printf("\n");
 }
 
-static BenchTestRunner CreateBenchTestRunner(PPUC* pPpuc, BenchTestMode mode, uint8_t number)
+static BenchTestRunner CreateBenchTestRunner(PPUC* pPpuc, BenchTestMode mode, uint16_t number)
 {
   BenchTestRunner runner;
   runner.mode = mode;
@@ -9016,7 +9022,7 @@ int main(int argc, char** argv)
   bool opt_gi_test = false;
   bool opt_flasher_test = false;
   bool opt_led_string_test = false;
-  uint8_t opt_number = 0;
+  uint16_t opt_number = 0;
   const char* opt_translite = NULL;
   const char* opt_translite_attract = NULL;
   bool opt_translite_window = false;
@@ -9373,7 +9379,7 @@ int main(int argc, char** argv)
         else if (key == "Interactive")
           opt_interactive = ParseIniBool(value);
         else if (key == "Number")
-          opt_number = static_cast<uint8_t>(atoi(value.c_str()));
+          opt_number = static_cast<uint16_t>(atoi(value.c_str()));
       }
       else if (section == "Translite")
       {
@@ -9712,7 +9718,7 @@ int main(int argc, char** argv)
         opt_interactive = true;
         break;
       case '5':
-        opt_number = atoi(cag_option_get_value(&cag_context));
+        opt_number = static_cast<uint16_t>(atoi(cag_option_get_value(&cag_context)));
         break;
       case 'F':
         opt_translite_window = true;

@@ -41,6 +41,9 @@ struct Assignment
   int ledNumber = 0;
   std::string description;
   uint32_t color = 0;
+  // An LED that mixes three lamps: `number` is the red one. Zero otherwise.
+  int green = 0;
+  int blue = 0;
 };
 
 struct String
@@ -73,6 +76,9 @@ struct Pixel
 // Lamp numbers travel as one byte, and 0 is not a lamp.
 constexpr int kFirstTestLamp = 1;
 constexpr int kLastTestLamp = 255;
+// All lamps of one configuration, whatever their numbers: the output frame's
+// lamp bits. Lamps above 255 that stay configured take some of them.
+constexpr int kMaxLamps = 256;
 
 // Every LED 0 .. amount-1 of every string not on a board in `skippedBoards`,
 // strings in board and then port order, each given its own lamp number that is

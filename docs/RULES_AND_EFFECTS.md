@@ -535,7 +535,7 @@ wants:
 ppuc.setLampColor(number, color)
 ```
 
-- `number`: the lamp matrix number, `1`-`255`.
+- `number`: the lamp number, also one above 255 (a Stern SAM's LED boards).
 - `color`: `"RRGGBB"` (a leading `#` is fine, a number like `0xFF0000` too).
   `nil`, `""` or no color puts back the color the LEDs are configured with, and
   so does the configured color itself.
@@ -556,7 +556,8 @@ ppuc.setLampColor(48, nil)
 ```
 
 Returns `true` when the boards will show it, `false` when they cannot: the lamp
-has no LED, there are no IO boards, or a board runs firmware older than 0.5.11
+has no LED of its own (one that mixes three lamps counts for none of them),
+there are no IO boards, or a board runs firmware older than 0.5.11
 (logged once). A lamp number or color it cannot take is an error naming the
 line.
 

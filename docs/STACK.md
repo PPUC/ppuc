@@ -31,7 +31,8 @@ The stack is six independent repositories:
 Companion documents in this directory:
 
 - [`PLATFORMS.md`](PLATFORMS.md) — the numbers PinMAME gives each vendor's
-  system, and the design for lamp levels and RGB lamps (SAM, SPIKE 1)
+  system, LEDs that mix three lamps, lamp numbers above 255, and the
+  design for lamp levels (SAM, SPIKE 1)
 - [`PLUGIN_MIGRATION.md`](PLUGIN_MIGRATION.md) — **in progress**: moving PPUC
   onto the VPX pinball plugin bus. Replaces libpinmame with PinMAME-as-a-plugin,
   makes PPUC a CTLPI provider, and decomposes the DMD stack into plugins. Also
@@ -310,7 +311,9 @@ installation on the machine, not to the game.
 `io-boards.yaml` top-level sections (validated in `libppuc/src/PPUC.cpp`):
 `ppucVersion`, `rom`, `serialPort`, `platform`, `debug`, `boards`,
 `dipSwitches`, `switches`, `switchMatrix`, `lampMatrix`, `switchGroups`, `pwmOutput`,
-`ledStripes`, `cpuLedStripes`, `coilGiMappings`, `mechs`. Per-device `effects`
+`ledStripes`, `cpuLedStripes`, `coilGiMappings`, `mechs`. Lamp numbers are
+PinMAME's and may be above 255; an LED may follow three lamps (`red`, `green`,
+`blue`), see `docs/PLATFORMS.md`. Per-device `effects`
 blocks configure board-local effects and their triggers. `cpuLedStripes`, the
 strings on the PPUC/CPU itself, are planned in `docs/DMD_BOARD_LEDS.md`: libppuc
 reads them, `ppuc-pinmame` does not show them yet.

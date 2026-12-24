@@ -1535,7 +1535,8 @@ LED 2 — and lights **one LED at a time**, for a second each, even where a
 flasher covers three LEDs or a GI string forty. To do that, PPUC gives the
 boards a test configuration in which every LED is a lamp of its own; the next
 normal start sends the game's configuration again. Each LED shows in the colour
-it is configured with, and an LED nothing is assigned to lights white. Strings
+it is configured with. An LED that mixes three lamps, or that nothing is
+assigned to, lights white. Strings
 on boards that are skipped or not present are left out. There is no
 tools-menu version, because the boards cannot be reconfigured while a game is
 running.
@@ -1565,6 +1566,20 @@ understand the message and would stumble over every one. Update the boards
 LEDs are configured as GI (not as lamps) for the string the game colors. If only
 part of a string changes color, the rest of its LEDs belong to another GI string
 in `io-boards.yaml`.
+
+**An RGB insert stays dark, although its three lamps are configured.** An LED
+that mixes three lamps of the ROM (`red`, `green` and `blue` in
+`io-boards.yaml`) needs firmware 0.5.16 on its board. The log names the board
+once at the start. Update it ([section 9](#9-updating-board-firmware)).
+
+With the right firmware, run the lamp test. It shows the three lamps one after
+the other:
+
+- **One color is missing:** that lamp number is wrong.
+- **Colors are swapped:** the `ledType` of the string has the wrong order, or
+  two of the numbers are.
+- **All three stay dark:** look at the LED itself, with the LED string test
+  above.
 
 **The screen flickers between two things.** Something is presenting twice. On a
 machine with a B2S or PUP pack, check you did not also configure a translite.

@@ -446,6 +446,8 @@ function ppuc.onSwitchChanged(number, state)
     results[#results + 1] = ppuc.setLampColor(48, "")
   elseif number == 6 then
     results[#results + 1] = ppuc.setLampColor(48)
+  elseif number == 8 then
+    ppuc.setLampColor(339, "FF0000")
   elseif number == 7 then
     if results[1] ~= true or results[6] ~= false then
       error("setLampColor did not return what the boards answered")
@@ -485,12 +487,18 @@ end
 
   harness.engine().ProcessSwitchState(7, 1);
   CHECK_FALSE(harness.engine().HasFatalError());
+
+  // The ROM's numbers for LED boards beside the matrix go above 255.
+  harness.engine().ProcessSwitchState(8, 1);
+  CHECK_FALSE(harness.engine().HasFatalError());
+  REQUIRE(colors.size() == 7);
+  CHECK(colors[6].lamp == 339);
 }
 
 TEST_CASE("a lamp color the boards cannot take is an error naming the line") {
   for (const char* call : {
            "ppuc.setLampColor(0, 'FF0000')",
-           "ppuc.setLampColor(256, 'FF0000')",
+           "ppuc.setLampColor(65536, 'FF0000')",
            "ppuc.setLampColor(48, 'FF00')",
            "ppuc.setLampColor(48, 'red')",
            "ppuc.setLampColor(48, 0x1000000)",

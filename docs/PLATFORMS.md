@@ -1,7 +1,8 @@
 # Platforms: PinMAME's Numbers, Lamp Levels and Colors
 
 What the vendors' systems have in common for PPUC, and where they differ. Part 1 describes what is
-built. **Part 2 is a design: nothing of it is built, and it changes the wire protocol.**
+built. Part 2 is about lamps: **LEDs that mix three lamps and lamp numbers above 255 are built,
+brightness levels are a design** and would change the wire protocol.
 
 ## 1. Numbers
 
@@ -56,7 +57,7 @@ to 255, so these fold into the top of that range:
   (200 to 239) and is named in `coinDoorClosedSwitch`.
 - **End-of-stroke switches** are not read by the emulated ROM. The boards use them.
 
-## 2. Lamp levels and colors (design)
+## 2. Lamp levels and colors
 
 ### What the systems do
 
@@ -74,22 +75,43 @@ to 255, so these fold into the top of that range:
 
 - `PluginEngine::SampleOutputs()` turns every level into 0 or 1, so a fade is a step, and a color
   mixed of levels is one of eight.
-- An LED on a string belongs to one lamp number. An RGB insert cannot follow three.
 - `kAdminLampColor` sets one lamp's color per bus pass. That suits a rule that changes a color now
   and then, not a ROM that fades dozens.
-- Lamp numbers above 255 have no bit in the output frame and reach no LED.
 
-### Proposal
+### Built: an LED that mixes three lamps (A)
 
-**A. An LED may follow three lamps.** In `io-boards.yaml`:
+An LED may follow three lamps, one per channel. In `io-boards.yaml`:
 
 ```yaml
 lamps:
   - { description: 'Warp insert', ledNumber: 12, red: 101, green: 102, blue: 103 }
 ```
 
-The board lights each channel from its own lamp. The output frame already carries the three
-states, so this alone gives eight colors. It needs a config topic and firmware, no new frame.
+- **Eight colors.** The board lights each channel from its own lamp's on or off, which the output
+  frame carries already. There is no new frame and the bus is not busier.
+- **All three** keys are needed, with a lamp of its own each. `number` and `color` do not go
+  beside them, and nothing else may light the LED.
+- **Heat-up and afterglow** of the string work per channel: a color fades into the next one.
+- **`ppuc.setLampColor()`** does not reach such an LED, because the ROM's lamps are its color. It
+  returns `false`.
+- **Lamp tests** show the three lamps one after the other: "(red)", "(green)" and "(blue)".
+- **Firmware 0.5.16** or later on the board. An older one ignores the setting and the LED stays
+  dark; the log says so once per board. Machines without such LEDs need no update.
+
+### Built: lamp numbers above 255 (C)
+
+The project, the logs and the rules use PinMAME's number, whatever it is. A board keeps lamp
+numbers in a byte, so libppuc gives the lamps above 255 free numbers on the bus
+(`src/LampNumbers.h`).
+
+- **Numbers up to 255** are the same on the bus as ever, so existing machines see no change.
+- **At most 256 lamps** in one game. libppuc refuses a config with more.
+- **Any firmware** does it: the boards see ordinary numbers.
+- **On the bus only:** what reads the wire or the board simulator's `lamp` events sees the free
+  number. With `debug: true` libppuc lists which lamp has which.
+- **A B2S backglass** of a game without a ROM still gets lamps 1 to 255 only.
+
+### Proposal: levels
 
 **B. A level frame.** A new admin command, `kAdminLampLevels`, carries levels that changed:
 
@@ -106,10 +128,6 @@ states, so this alone gives eight colors. It needs a config topic and firmware, 
 - **Smoothness:** the board fades from the old level to the new one over the host's interval,
   so 25 levels a second look continuous.
 - **Heat-up and afterglow** are off for these lamps: the ROM's levels are the curve.
-
-**C. Numbers above 255.** libppuc gives such lamps free numbers on the bus when it sends the
-mapping. The project, the logs and the rules keep PinMAME's number. The limit is then 256 lamps
-*used*, and libppuc refuses a config with more.
 
 **D. ppuc passes levels through** (`SetLampLevel()`) and asks PinMAME for modulated flashers.
 The matrix lamps stay on/off.
@@ -147,7 +165,8 @@ set per coil. Checked against PinMAME's SAM driver:
 
 ### Order of work
 
-1. A and C, with the config tool's fields and tests. No change to running machines.
+1. A and C, with the config tool's fields and tests. **Done**, tested on the board simulator, not
+   yet on a machine.
 2. B and D, first on the board simulator, then measured on a machine.
 3. Firmware that does not know the command resyncs its parser on it, as with `kAdminLampColor`:
    the host sends it only when every board reports a version that has it.

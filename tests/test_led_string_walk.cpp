@@ -7,8 +7,11 @@
 // another, or with a bulb, would light more than one thing.
 
 #include <algorithm>
+#include <filesystem>
+#include <fstream>
 
 #include "LedStringWalk.h"
+#include "LedStringWalkYaml.h"
 #include "doctest.h"
 
 namespace
@@ -112,6 +115,46 @@ TEST_CASE("more LEDs than free lamp numbers is refused")
   CHECK(pixels.empty());
   CHECK(error.find("300 LEDs") != std::string::npos);
   CHECK(error.find("255") != std::string::npos);
+}
+
+TEST_CASE("an LED that mixes three lamps is read with all three and tested in white")
+{
+  const std::filesystem::path path = std::filesystem::temp_directory_path() / "ppuc_test_led_string_walk.yaml";
+  {
+    std::ofstream file(path);
+    file << "ledStripes:\n"
+            "  - board: 4\n"
+            "    port: 29\n"
+            "    amount: 2\n"
+            "    lamps:\n"
+            "      - {description: 'Warp', ledNumber: 0, red: 101, green: 276, blue: 339}\n"
+            "      - {description: 'Alone', ledNumber: 1, number: 40, color: 'FF0000'}\n";
+  }
+  std::vector<String> strings;
+  std::string error;
+  REQUIRE(LoadLedStringsFromYaml(path.string(), &strings, &error));
+  std::filesystem::remove(path);
+
+  const auto pixels = Plan(strings);
+  REQUIRE(pixels.size() == 2);
+  CHECK(pixels[0].color == 0xFFFFFF);
+  CHECK(pixels[0].assignments.at(0).number == 101);
+  CHECK(pixels[0].assignments.at(0).green == 276);
+  CHECK(pixels[0].assignments.at(0).blue == 339);
+  CHECK(pixels[1].color == 0xFF0000);
+  CHECK(pixels[1].assignments.at(0).green == 0);
+}
+
+TEST_CASE("bulbs above 255 leave fewer lamps for the LEDs")
+{
+  std::vector<int> bulbs;
+  for (int number = 300; number < 310; ++number) bulbs.push_back(number);
+  CHECK(Plan({MakeString(4, 29, 246, {})}, {}, bulbs).size() == 246);
+
+  std::vector<Pixel> pixels;
+  std::string error;
+  CHECK_FALSE(LedStringWalk::PlanPixels({MakeString(4, 29, 247, {})}, {}, bulbs, &pixels, &error));
+  CHECK(error.find("only 246") != std::string::npos);
 }
 
 TEST_CASE("assignments beyond the string's amount are reported")

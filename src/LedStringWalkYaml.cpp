@@ -41,6 +41,14 @@ void ReadAssignments(const YAML::Node& stripe, const char* key, LedStringWalk::K
     {
       assignment.color = 0;
     }
+    // One lamp per channel: tested in white, which shows all three.
+    if (item["red"] || item["green"] || item["blue"])
+    {
+      assignment.number = Read<int>(item, "red", 0);
+      assignment.green = Read<int>(item, "green", 0);
+      assignment.blue = Read<int>(item, "blue", 0);
+      assignment.color = 0xFFFFFF;
+    }
     pAssignments->push_back(std::move(assignment));
   }
 }

@@ -52,7 +52,7 @@ class LuaRulesEngine
   using GiProgramCallback = std::function<bool(int string, const std::vector<uint32_t>& colors,
                                                const std::string& effect, uint16_t periodMs)>;
   // The color of a lamp's LEDs, from ppuc.setLampColor: rgb 0xRRGGBB, or
-  // (configured) the color they are configured with. The lamp is 1-255.
+  // (configured) the color they are configured with. The lamp is 1-65535.
   // Returns whether the boards will show it, which the script gets back.
   using LampColorCallback = std::function<bool(int lamp, bool configured, uint32_t rgb)>;
 

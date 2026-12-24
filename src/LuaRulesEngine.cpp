@@ -1232,15 +1232,15 @@ int LuaRulesEngine::LuaSetGiProgram(lua_State* L)
 // "RRGGBB" (a leading # is fine, or a number 0xRRGGBB); nil or "" puts back
 // the color they are configured with. The lamp's state is still the lamp's
 // (ppuc.blinkLamp, the ROM or the game), so it blinks in the color. Sent to the boards once per
-// change. Returns false when they cannot show it (no LED for the lamp, no
-// boards, or firmware before 0.5.11).
+// change. Returns false when they cannot show it (no LED for the lamp, an LED
+// that mixes three lamps, no boards, or firmware before 0.5.11).
 int LuaRulesEngine::LuaSetLampColor(lua_State* L)
 {
   auto* engine = FromLua(L);
   const lua_Integer lamp = luaL_checkinteger(L, 1);
-  if (lamp < 1 || lamp > 255)
+  if (lamp < 1 || lamp > 65535)
   {
-    return luaL_error(L, "ppuc.setLampColor: lamp %d is not 1-255", static_cast<int>(lamp));
+    return luaL_error(L, "ppuc.setLampColor: lamp %d is not 1-65535", static_cast<int>(lamp));
   }
   bool configured = lua_isnoneornil(L, 2);
   if (!configured && lua_type(L, 2) == LUA_TSTRING && lua_rawlen(L, 2) == 0)

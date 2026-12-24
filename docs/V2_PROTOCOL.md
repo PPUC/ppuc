@@ -332,7 +332,7 @@ wire at 250000 baud. Encoded by `BuildGiProgramFrame()`, decoded by
 
 | Offset | Size | Field |
 |---|---|---|
-| 0 | 2 | `lamp` — logical lamp number, big-endian |
+| 0 | 2 | `lamp` — the lamp's number on the bus, big-endian |
 | 2 | 1 | flags: `0x01` `kLampColorConfigured` — back to the configured color |
 | 3 | 3 | R, G, B; zero with `kLampColorConfigured` |
 
@@ -673,6 +673,26 @@ changes never delays an output frame and its switch poll by more than 0.6 ms;
 after a session resync every lamp given a color since the boards restarted is
 sent again. As for GI programs, nothing is sent unless every board that
 answered the version query runs 0.5.11 or later.
+
+### LEDs that mix three lamps
+
+An LED may take each of its channels from a lamp of its own (since firmware
+0.5.16), as a ROM drives an RGB insert with three lamp numbers. Nothing on the
+wire is new at runtime: the three states are lamp bits of the output frame. It
+is configured as `LED_TYPE_RGB_LAMPS` (4) in the `LAMPS` topic, with the three
+numbers packed into the one `NUMBER` value: red in the low byte, then green,
+then blue. Firmware before 0.5.16 ignores a type it does not know, so the LED
+stays dark; it does not take the packed value for a lamp.
+
+`kAdminLampColor` does not reach these LEDs: their lamps are the color.
+
+### Lamp numbers above 255
+
+Boards keep a lamp number in a byte. PinMAME numbers the LED boards beside the
+matrix of a Stern SAM up to 339, so libppuc gives lamps above 255 free numbers
+(`src/LampNumbers.h`) and uses them in everything it sends: mapping frames, the
+configuration and `kAdminLampColor`. Numbers up to 255 are never moved, and the
+boards need no new firmware. The limit is `kMaxLampBits`, 256 lamps in a game.
 
 ### Switches, boards → host
 

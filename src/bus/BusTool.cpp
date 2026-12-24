@@ -879,7 +879,7 @@ class BusTool
     {
       ok = m_ppuc->ResetLampColor(number);
     }
-    return ok ? true : Error("lamp " + std::to_string(number) + " takes no colour (no LED, or firmware before 0.5.11)");
+    return ok ? true : Error("lamp " + std::to_string(number) + " takes no colour (no LED of its own, or firmware before 0.5.11)");
   }
 
   bool Gi(const YAML::Node& command)

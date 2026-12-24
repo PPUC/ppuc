@@ -1320,6 +1320,7 @@ if(PPUC_BUILD_TESTS)
       src/BallTroughWatch.cpp
       src/SwitchHold.cpp
       src/LedStringWalk.cpp
+      src/LedStringWalkYaml.cpp
       src/PlayfieldMap.cpp
       src/GamePackage.cpp
       src/TableFolder.cpp

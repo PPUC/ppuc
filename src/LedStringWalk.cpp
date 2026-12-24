@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cctype>
 #include <cstdlib>
+#include <set>
 
 namespace LedStringWalk
 {
@@ -79,26 +80,29 @@ bool PlanPixels(const std::vector<String>& strings, const std::vector<int>& skip
     }
   }
 
+  int free = 0;
+  for (int number = kFirstTestLamp; number <= kLastTestLamp; ++number)
+  {
+    free += Contains(reservedLamps, number) ? 0 : 1;
+  }
+  const std::set<int> reserved(reservedLamps.begin(), reservedLamps.end());
+  free = std::min(free, std::max(0, kMaxLamps - static_cast<int>(reserved.size())));
+  if (static_cast<int>(pixels.size()) > free)
+  {
+    if (pError)
+    {
+      *pError = "the LED strings have " + std::to_string(pixels.size()) + " LEDs, but only " + std::to_string(free) +
+                " lamp numbers are free to give each its own; test fewer boards at a time with --skip-boards";
+    }
+    return false;
+  }
+
   int next = kFirstTestLamp;
   for (Pixel& pixel : pixels)
   {
-    while (next <= kLastTestLamp && Contains(reservedLamps, next))
+    while (Contains(reservedLamps, next))
     {
       ++next;
-    }
-    if (next > kLastTestLamp)
-    {
-      int free = 0;
-      for (int number = kFirstTestLamp; number <= kLastTestLamp; ++number)
-      {
-        free += Contains(reservedLamps, number) ? 0 : 1;
-      }
-      if (pError)
-      {
-        *pError = "the LED strings have " + std::to_string(pixels.size()) + " LEDs, but only " + std::to_string(free) +
-                  " lamp numbers are free to give each its own; test fewer boards at a time with --skip-boards";
-      }
-      return false;
     }
     pixel.testLamp = next++;
   }
