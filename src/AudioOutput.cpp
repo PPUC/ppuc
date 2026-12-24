@@ -4,6 +4,7 @@
 #include <cmath>
 #include <iterator>
 #include <sstream>
+#include <utility>
 
 #include "AudioMixer.h"
 
@@ -37,14 +38,43 @@ std::string Trim(const std::string& input)
 
 AudioOutput::~AudioOutput() { Shutdown(); }
 
+void AudioOutput::CloseStream()
+{
+  // Out of our hands first, destroyed without mutex_: SDL calls
+  // OnDeviceNeedsAudio with the stream locked, and that takes mutex_, so a
+  // call on the stream that waits for SDL's lock while holding mutex_ would
+  // wait forever. After the destroy no callback runs any more.
+  SDL_AudioStream* stream = nullptr;
+  {
+    std::lock_guard<std::mutex> lock(mutex_);
+    std::swap(stream, stream_);
+    deviceFrequency_ = 0;
+  }
+  if (stream != nullptr)
+  {
+    SDL_DestroyAudioStream(stream);
+  }
+}
+
 bool AudioOutput::Initialize(int frequency)
 {
-  std::lock_guard<std::mutex> lock(mutex_);
-  SDL_AudioSpec spec = deviceSpec_;
-  if (frequency >= 8000 && frequency <= 192000)
+  SDL_AudioSpec spec{};
+  bool reopen = false;
   {
-    spec.freq = frequency;
+    std::lock_guard<std::mutex> lock(mutex_);
+    spec = deviceSpec_;
+    if (frequency >= 8000 && frequency <= 192000)
+    {
+      spec.freq = frequency;
+    }
+    reopen = stream_ != nullptr && deviceSpec_.freq != spec.freq;
   }
+  if (reopen)
+  {
+    CloseStream();
+  }
+
+  std::lock_guard<std::mutex> lock(mutex_);
   EnsureStreamLocked(spec);
   if (stream_ == nullptr)
   {
@@ -65,6 +95,8 @@ bool AudioOutput::Initialize(int frequency)
 
 void AudioOutput::Shutdown()
 {
+  CloseStream();
+
   std::lock_guard<std::mutex> lock(mutex_);
   gameQueue_.clear();
   DestroyResampler(gameResampler_);
@@ -109,11 +141,6 @@ void AudioOutput::Shutdown()
   musicTrackIndex_ = 0;
   musicEnabled_ = false;
   musicGain_ = 0.0f;
-  if (stream_ != nullptr)
-  {
-    SDL_DestroyAudioStream(stream_);
-    stream_ = nullptr;
-  }
 }
 
 int AudioOutput::OutputFrequency() const
@@ -125,17 +152,7 @@ int AudioOutput::OutputFrequency() const
 int AudioOutput::DeviceFrequency() const
 {
   std::lock_guard<std::mutex> lock(mutex_);
-  if (stream_ == nullptr)
-  {
-    return 0;
-  }
-  SDL_AudioSpec spec{};
-  int frames = 0;
-  if (!SDL_GetAudioDeviceFormat(SDL_GetAudioStreamDevice(stream_), &spec, &frames))
-  {
-    return 0;
-  }
-  return spec.freq;
+  return deviceFrequency_;
 }
 
 void AudioOutput::ConfigureGameFormat(int frequency, int channels)
@@ -592,8 +609,8 @@ void SDLCALL AudioOutput::OnDeviceNeedsAudio(void* userdata, SDL_AudioStream* st
       it = self->pluginStreams_.erase(it);
     }
 
-    const bool speechActive = AudioMixer::Mix(self->speechQueue_, mixBuffer.data(), sampleCount,
-                                              self->masterVolume_ * self->speechVolume_);
+    const bool speechActive =
+        AudioMixer::Mix(self->speechQueue_, mixBuffer.data(), sampleCount, self->masterVolume_ * self->speechVolume_);
     self->MixMusicLocked(mixBuffer.data(), sampleCount, gameActive || pluginActive || speechActive);
     self->MixEffectsLocked(mixBuffer.data(), sampleCount);
   }
@@ -603,16 +620,9 @@ void SDLCALL AudioOutput::OnDeviceNeedsAudio(void* userdata, SDL_AudioStream* st
 
 void AudioOutput::EnsureStreamLocked(const SDL_AudioSpec& spec)
 {
-  if (stream_ != nullptr && deviceSpec_.freq == spec.freq && deviceSpec_.channels == spec.channels &&
-      deviceSpec_.format == spec.format)
-  {
-    return;
-  }
-
   if (stream_ != nullptr)
   {
-    SDL_DestroyAudioStream(stream_);
-    stream_ = nullptr;
+    return;
   }
 
   deviceSpec_ = spec;
@@ -620,6 +630,11 @@ void AudioOutput::EnsureStreamLocked(const SDL_AudioSpec& spec)
                                       this);
   if (stream_ != nullptr)
   {
+    // Asked before the device runs: from the resume on, SDL's lock and mutex_
+    // are taken in the callback's order only (see CloseStream).
+    SDL_AudioSpec device{};
+    int frames = 0;
+    deviceFrequency_ = SDL_GetAudioDeviceFormat(SDL_GetAudioStreamDevice(stream_), &device, &frames) ? device.freq : 0;
     SDL_ResumeAudioStreamDevice(stream_);
   }
 }

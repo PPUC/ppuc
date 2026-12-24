@@ -10,10 +10,12 @@
 // Deliberately a separate binary from ppuc_tests, which must keep linking
 // without SDL.
 
+#include <chrono>
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <future>
 #include <string>
 #include <thread>
 #include <vector>
@@ -21,6 +23,7 @@
 #include "AudioLanes.h"
 #include "AudioOutput.h"
 #include "MediaPluginHost.h"
+#include "SDL3/SDL.h"
 #include "plugins/VPXPlugin.h"
 #include "vpxhost/PluginBus.h"
 
@@ -44,6 +47,60 @@ std::string ReadAll(const std::string& path)
   return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
 }
 
+// Opens and closes the sound output again and again on SDL's silent driver,
+// whose callback runs at once. ppuc used to wait for SDL's stream lock while it
+// held its own, against the callback that takes them the other way round, and
+// hung at the start of a game or at its end.
+void CheckAudioStartStop()
+{
+  SDL_SetHint(SDL_HINT_AUDIO_DRIVER, "dummy");
+  if (!SDL_InitSubSystem(SDL_INIT_AUDIO))
+  {
+    Check(false, std::string("SDL's dummy audio driver starts: ") + SDL_GetError());
+    return;
+  }
+  std::packaged_task<bool()> task(
+      []
+      {
+        for (int round = 0; round < 20; ++round)
+        {
+          AudioOutput output;
+          // A second Initialize at another rate opens the device again.
+          if (!output.Initialize(44100) || output.DeviceFrequency() == 0 || !output.Initialize(48000) ||
+              output.OutputFrequency() != 48000 || output.DeviceFrequency() == 0)
+          {
+            return false;
+          }
+          // Asks without a pause for longer than the device takes between two
+          // callbacks, so that some of them come while the question is open.
+          const auto until = std::chrono::steady_clock::now() + std::chrono::milliseconds(50 + round);
+          while (std::chrono::steady_clock::now() < until)
+          {
+            if (output.DeviceFrequency() == 0)
+            {
+              return false;
+            }
+          }
+          output.Shutdown();
+          if (output.DeviceFrequency() != 0)
+          {
+            return false;
+          }
+        }
+        return true;
+      });
+  std::future<bool> done = task.get_future();
+  std::thread worker(std::move(task));
+  if (done.wait_for(std::chrono::seconds(30)) != std::future_status::ready)
+  {
+    std::fprintf(stderr, "FAIL: the sound output hangs while it opens or closes\n");
+    std::_Exit(1);
+  }
+  worker.join();
+  Check(done.get(), "the sound output opens and closes while the device plays");
+  SDL_QuitSubSystem(SDL_INIT_AUDIO);
+}
+
 }  // namespace
 
 int main(int argc, char** argv)
@@ -54,6 +111,8 @@ int main(int argc, char** argv)
     return 2;
   }
   const std::string pluginDir = argv[1];
+
+  CheckAudioStartStop();
 
   const std::string logPath = (std::filesystem::temp_directory_path() / "ppuc_plugin_smoke.log").string();
   std::filesystem::remove(logPath);

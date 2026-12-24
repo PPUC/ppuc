@@ -136,7 +136,10 @@ class AudioOutput
   static void SDLCALL OnMusicTrackStopped(void* userdata, MIX_Track* track);
 #endif
 
+  // Opens the device's stream if there is none.
   void EnsureStreamLocked(const SDL_AudioSpec& spec);
+  // Without mutex_ held.
+  void CloseStream();
   // Converts to the device format if needed, then hands off to AudioMixer.
   // Format conversion state for one producer.
   //
@@ -205,6 +208,7 @@ class AudioOutput
       .channels = 2,
       .freq = kDefaultFrequency,
   };
+  int deviceFrequency_ = 0;
   int gameFrequency_ = kDefaultFrequency;
   int gameChannels_ = 2;
   // PPUC's own audio, from GameEngine::OnAudioFrames. Only ScriptEngine feeds
