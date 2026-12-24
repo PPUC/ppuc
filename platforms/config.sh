@@ -6,19 +6,19 @@ if [ "${VERBOSE:-0}" = "1" ] || [ "${PPUC_VERBOSE:-0}" = "1" ]; then
    set -x
 fi
 
-SDL_IMAGE_SHA=f661fa1ad24ab1b81e43662532f9a6a9fcf67ea6
-SDL_MIXER_SHA=72a81869b45e249e8e67102db4e98dd2441f05a1
+SDL_IMAGE_SHA=9c8724d8d375b5576571ab1da7dd4ae384406308
+SDL_MIXER_SHA=53390b72d605efddbd7385e6fcfcef592e9d82c0
 FLITE_SHA=6c9f20dc915b17f5619340069889db0aa007fcdc
 ESPEAK_NG_SHA=1.52.0
 LUA_VERSION=5.5.1
-MINIZ_VERSION=3.0.2
-PINMAME_SHA=9f178608c1ea0c9317e7ed455287a383792312e2
+MINIZ_VERSION=3.1.2
+PINMAME_SHA=b719b935d72be5c842e16526f302fb83120fd4a9
 PINMAME_NVRAM_MAPS_SHA=5d0cd80b1ec753e06e53402ad397f79b827e4db6
-LIBPPUC_SHA=0554ecdef30bf55d23259b8fca5d45d2bab4e0d9
-DOCTEST_VERSION=2.4.11
-LIBSDLDMD_SHA=ca72cf2ca11a2b493477e1c902afc48ce4d0daf8
-LIBVPXHOST_SHA=afd8039beec6cb003fb3a522a4f687e9e61afb40
-VPINBALL_SHA=a7c45828984a3c72ea4382674762428118b600ce
+LIBPPUC_SHA=acee0f439ca625c6769cee662cf59a70e2321105
+DOCTEST_VERSION=2.5.3
+LIBSDLDMD_SHA=33c8ad18d289f7885fd312902456b227bf13fb39
+LIBVPXHOST_SHA=e02ab8dd8965a205178164fa6d98d9327a9f19ba
+VPINBALL_SHA=75972c0f6cb203dca2f3c70cd15f800ad8b6e458
 # The Emscripten of VPX's web build (its .github/workflows/vpinball.yml), for
 # the WebAssembly plugin (platforms/vpx-plugin.sh wasm wasm64).
 EMSCRIPTEN_VERSION=7.0.5
@@ -1476,7 +1476,7 @@ ppuc_run_host_tests() {
             -DPPUC_BUILD_TESTS=ON -DPPUC_BUILD_MENU=OFF -DPPUC_BUILD_BACKBOX=OFF \
             -DCMAKE_BUILD_TYPE='${BUILD_TYPE}' &&
          cmake --build '${PPUC_SOURCE_ROOT}/build-tests' \
-            --target ppuc_tests ppuc_plugin_smoke FakeCtlPlugin -- -j${num_procs}" ||
+            --target ppuc_test_binaries -- -j${num_procs}" ||
       failures=1
 
    # Replay the detail for anything that failed, so the reason is visible

@@ -46,51 +46,51 @@ source of PPUC itself is https://github.com/PPUC/ppuc at the commit a release is
 | Component | Revision | License | Shipped as |
 |---|---|---|---|
 | Lua | 5.5.1 | MIT | compiled into `ppuc-pinmame` |
-| miniz | 3.0.2 | MIT | compiled into `ppuc-pinmame` and `ppuc-menu` |
-| libvpxhost | 1cddb84b | GPL-3.0 | compiled into `ppuc-pinmame` |
-| mINI | as vendored by vpinball 3aa270ba | MIT | compiled into `ppuc-pinmame` and the plugins |
+| miniz | 3.1.2 | MIT | compiled into `ppuc-pinmame` and `ppuc-menu` |
+| libvpxhost | e02ab8dd | GPL-3.0 | compiled into `ppuc-pinmame` |
+| mINI | as vendored by vpinball 75972c0f | MIT | compiled into `ppuc-pinmame` and the plugins |
 | flite | 6c9f20dc | BSD-style (flite) | compiled into `ppuc-pinmame` (macOS, Linux) |
 | eSpeak NG | 1.52.0 | GPL-3.0-or-later | `libespeak-ng`, `espeak-ng-data/` (macOS, Linux) |
-| libppuc | e0083d4f | GPL-3.0 | `libppuc` / `ppuc64.dll` |
-| yaml-cpp | 56e3bb55 | MIT | `libyaml-cpp` |
+| libppuc | acee0f43 | GPL-3.0 | `libppuc` / `ppuc64.dll` |
+| yaml-cpp | fce6a3c2 | MIT | `libyaml-cpp` |
 | libserialport | 21b3dfe5 | LGPL-3.0-or-later | `libserialport` (shared) |
-| SDL3 | f00dc919 | Zlib | `libSDL3` / `SDL364.dll` |
-| SDL3_image | f661fa1a | Zlib | `libSDL3_image` / `SDL3_image64.dll` |
-| SDL3_mixer | 72a81869 | Zlib | `libSDL3_mixer` / `SDL3_mixer64.dll` |
+| SDL3 | 4efb4a0d | Zlib | `libSDL3` / `SDL364.dll` |
+| SDL3_image | 9c8724d8 | Zlib | `libSDL3_image` / `SDL3_image64.dll` |
+| SDL3_mixer | 53390b72 | Zlib | `libSDL3_mixer` / `SDL3_mixer64.dll` |
 | SDL3_ttf | a1ce3670 | Zlib | `libSDL3_ttf` / `SDL3_ttf64.dll` |
 | FreeType | as vendored by SDL3_ttf | FTL OR GPL-2.0-or-later | compiled into `libSDL3_ttf` |
 | HarfBuzz | as vendored by SDL3_ttf | MIT-Modern-Variant ("Old MIT") | compiled into `libSDL3_ttf` |
 | PlutoSVG, PlutoVG | as vendored by SDL3_ttf | MIT | compiled into `libSDL3_ttf` |
-| libsdldmd | a2122dd1 | GPL-3.0 | `libsdldmd` |
+| libsdldmd | 33c8ad18 | GPL-3.0 | `libsdldmd` |
 | xBRZ | as vendored by libsdldmd | GPL-3.0 with exception | compiled into `libsdldmd` |
-| libdmdutil | a6bfd2ff | GPL-3.0-or-later | `libdmdutil` |
+| libdmdutil | c5d4ce3b | GPL-3.0-or-later | `libdmdutil` |
 | ini-cpp | as vendored by libdmdutil | BSD-3-Clause | compiled into `libdmdutil` |
 | komihash | as vendored | MIT | compiled into libdmdutil, libzedmd, libpupdmd |
 | miniz | 3.0.0, as vendored | MIT | compiled into libdmdutil, libzedmd, libserum |
-| libzedmd | c8222e5c | GPL-3.0 | `libzedmd` |
+| libzedmd | 2e5310f4 | GPL-3.0 | `libzedmd` |
 | cargs | 0698c3f9 | MIT | `libcargs` |
 | sockpp | e6c4688a | BSD-3-Clause | `libsockpp` |
 | libframeutil | aa2a26dc, 711ab21d, 28f2bae0 | GPL-3.0 | header compiled into libzedmd, libserum, libvni |
-| libserum | a7562bc6 | GPL-2.0-or-later | `libserum` |
+| libserum | 244096ec | GPL-2.0-or-later | `libserum` |
 | LZ4 | as vendored by libserum | BSD-2-Clause | compiled into `libserum` |
 | cereal | as vendored by libserum | BSD-3-Clause | compiled into `libserum` |
 | libvni | c878f7db | GPL-2.0 | `libvni` |
 | libpupdmd | 64f98eab | GPL-3.0 | `libpupdmd` |
 | libusb | 87a55632 | LGPL-2.1-or-later | `libusb-1.0` (shared) |
-| PinMAME (libpinmame) | 7b65e891 | BSD-3-Clause and the PinMAME license | `libpinmame` / `pinmame64.dll` |
+| PinMAME (libpinmame) | b719b935 | BSD-3-Clause and the PinMAME license | `libpinmame` / `pinmame64.dll` |
 | Pinball Memory Maps | 5d0cd80b | ODbL-1.0, contents DbCL-1.0 | `pinmame-nvram-maps/` |
-| Visual Pinball plugins | 3aa270ba | GPL-3.0-or-later and the Visual Pinball license | `plugins/` |
+| Visual Pinball plugins | 75972c0f | GPL-3.0-or-later and the Visual Pinball license | `plugins/` |
 | tinyxml2, unordered_dense, nlohmann/json, simple-uri-parser, ThreadPool, RSJp-cpp | as vendored by vpinball | Zlib, MIT, MIT, MIT, Zlib, GPL-3.0-or-later | compiled into the plugins |
-| libaltsound | 2f134adb | BSD-3-Clause | `plugins/altsound/` |
+| libaltsound | 63cd1136 | BSD-3-Clause | `plugins/altsound/` |
 | inipp | as vendored by libaltsound | MIT | compiled into libaltsound |
-| FFmpeg | 946fcce0 | LGPL-2.1-or-later | `plugins/pup/` (shared) |
+| FFmpeg | 74e43935 | LGPL-2.1-or-later | `plugins/pup/` (shared) |
 | GCC runtime libraries | MSYS2 UCRT64 | GPL-3.0-or-later WITH GCC-exception-3.1 | `libgcc_s_seh-1.dll`, `libstdc++-6.dll` (Windows) |
 | winpthreads | MSYS2 UCRT64 | MIT and BSD-3-Clause | `libwinpthread-1.dll` (Windows) |
 | zlib, bzip2, liblzma, libiconv | MSYS2 UCRT64 | Zlib, bzip2-1.0.6, 0BSD, LGPL-2.1-or-later | `plugins/pup/` (Windows) |
 | AppImage runtime (type2-runtime) | 20251108 | MIT; statically links libfuse 3 (LGPL-2.1), squashfuse (BSD-2-Clause), zstd, zlib, musl | the start of each Linux AppImage |
 | GCC runtime library (libstdc++) | the build's, from Ubuntu's toolchain PPA | GPL-3.0-or-later WITH GCC-exception-3.1 | `compat/libstdc++.so.6` (Linux AppImage) |
 | libgpiod | 1.6.3, Ubuntu 22.04's | LGPL-2.1-or-later | `libgpiod.so.2` (Linux aarch64 AppImage, shared) |
-| io-boards firmware | 3b2a9f31 | GPL-3.0 | `firmware/*.uf2`, `sim/` |
+| io-boards firmware | e74bf1dc | GPL-3.0 | `firmware/*.uf2`, `sim/` |
 | arduino-pico, Pico SDK, TinyUSB | 6.3.2, 079c6f39, 86ad6e56 | LGPL-2.1-or-later, BSD-3-Clause, MIT | compiled into the firmware |
 | Adafruit_NeoPixel, WS2812FX, Bounce2, WavePWM | b1dc07a3, 0f992434, 6545c10e, 76b1f1fe | LGPL-3.0, MIT, MIT, CC-BY-4.0 | compiled into the firmware |
 
@@ -133,7 +133,7 @@ the GNU LGPL version 3 follow once, at the end of this file, and the entries ref
 
 ## miniz
 
-- Upstream: https://github.com/richgel999/miniz (tag 3.0.2)
+- Upstream: https://github.com/richgel999/miniz (tag 3.1.2)
 - License: MIT
 - Use: compiled into `ppuc-pinmame` and `ppuc-menu`, to read game packages (a `.ppuc` project
   file or a zipped game folder given to `--game`).
@@ -166,7 +166,7 @@ THE SOFTWARE.
 ## libvpxhost
 
 - Upstream: https://github.com/PPUC/libvpxhost
-- Revision: 1cddb84b7585e196de06a749a859e42a09ce94f1
+- Revision: e02ab8dd8965a205178164fa6d98d9327a9f19ba
 - License: GPL-3.0 (`LICENSE`)
 - Copyright: the PPUC contributors
 - Use: compiled into `ppuc-pinmame`, together with `MsgPluginManager.cpp` of the Visual Pinball
@@ -496,7 +496,7 @@ written authorization of the copyright holder.
 ## libppuc
 
 - Upstream: https://github.com/PPUC/libppuc
-- Revision: e0083d4f2cbc1140404669a56a45b01375b96f9e
+- Revision: acee0f439ca625c6769cee662cf59a70e2321105
 - License: GPL-3.0 (`LICENSE`)
 - Copyright: the PPUC contributors
 - Use: shared library `libppuc` (`ppuc64.dll` on Windows).
@@ -504,7 +504,7 @@ written authorization of the copyright holder.
 ## yaml-cpp
 
 - Upstream: https://github.com/jbeder/yaml-cpp
-- Revision: 56e3bb550c91fd7005566f19c079cb7a503223cf (pinned by libppuc)
+- Revision: fce6a3c2ead8ac4146e7f6345f8e34b63f989311 (pinned by libppuc)
 - License: MIT
 - Use: shared library `libyaml-cpp`. VPX's PPUC plugin for Windows has it linked in statically;
   the one for VPX's web build ships it as the static library `vpx-plugins/ppuc-wasm/libyaml-cpp.a`,
@@ -548,7 +548,7 @@ THE SOFTWARE.
 ## SDL3
 
 - Upstream: https://github.com/libsdl-org/SDL
-- Revision: f00dc919ca35b9756316e86c4777392de442f9b2 (vpinball's `SDL_SHA`, built by libsdldmd)
+- Revision: 4efb4a0d95e8187a77f2574d197e6843e483c5bf (vpinball's `SDL_SHA`, built by libsdldmd)
 - License: Zlib
 - Use: shared library `libSDL3` (`SDL364.dll`). SDL contains a few bundled sources under their
   own permissive licenses, named in its source tree.
@@ -576,7 +576,7 @@ freely, subject to the following restrictions:
 ## SDL3_image
 
 - Upstream: https://github.com/libsdl-org/SDL_image
-- Revision: f661fa1ad24ab1b81e43662532f9a6a9fcf67ea6
+- Revision: 9c8724d8d375b5576571ab1da7dd4ae384406308
 - License: Zlib. Its decoders include stb_image (public domain or MIT) and nanosvg (Zlib), which
   are part of SDL_image's own source.
 - Use: shared library `libSDL3_image` (`SDL3_image64.dll`). Its vendored image libraries are
@@ -607,7 +607,7 @@ freely, subject to the following restrictions:
 ## SDL3_mixer
 
 - Upstream: https://github.com/libsdl-org/SDL_mixer
-- Revision: 72a81869b45e249e8e67102db4e98dd2441f05a1
+- Revision: 53390b72d605efddbd7385e6fcfcef592e9d82c0
 - License: Zlib. It compiles in dr_mp3 (public domain or MIT-0), the only decoder besides the
   built-in WAVE, AIFF, VOC and AU ones. MIDI is off (`SDLMIXER_MIDI=OFF`), so TiMidity, under
   the Perl Artistic License, which is not compatible with the GPL, is not part of the library.
@@ -815,7 +815,7 @@ SOFTWARE.
 ## libsdldmd and xBRZ
 
 - Upstream: https://github.com/PPUC/libsdldmd
-- Revision: a2122dd11ea85a836d59f28583fe1fc8db79bb9a
+- Revision: 33c8ad18d289f7885fd312902456b227bf13fb39
 - License: GPL-3.0 (`LICENSE`)
 - Copyright: the PPUC contributors
 - Use: shared library `libsdldmd`. It compiles in xBRZ (https://sourceforge.net/projects/xbrz/),
@@ -842,7 +842,7 @@ SOFTWARE.
 ## libdmdutil and ini-cpp
 
 - Upstream: https://github.com/vpinball/libdmdutil
-- Revision: a6bfd2ff8066ce0b369b0b1a1a2e2069d719c0df (pinned by libsdldmd)
+- Revision: c5d4ce3bd4422af828a16513118a76df5a85883a (pinned by libsdldmd)
 - License: GPL-3.0-or-later
 - Use: shared library `libdmdutil`. It compiles in ini-cpp (https://github.com/SSARCandy/ini-cpp),
   komihash and miniz.
@@ -964,7 +964,7 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ## libzedmd
 
 - Upstream: https://github.com/PPUC/libzedmd
-- Revision: c8222e5cbec8bbf839e50030ca9aca24b9a30e64 (pinned by libdmdutil)
+- Revision: 2e5310f49acf157a9ac8852071de79bd063d035c (pinned by libdmdutil)
 - License: GPL-3.0 (`LICENSE`)
 - Copyright: the PPUC contributors
 - Use: shared library `libzedmd`.
@@ -1052,7 +1052,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 - Upstream: https://github.com/PPUC/libserum
 - Original: https://github.com/zesinger/libserum
-- Revision: a7562bc66f72dcef02fcfbf60e9d52b3a190276e (pinned by libdmdutil)
+- Revision: 244096ecb8fa694befbe139cee3b32934cab79cd (pinned by libdmdutil)
 - License: GPL-2.0-or-later (`LICENSE.md`, the GPL version 2 at the end of this file)
 - Copyright: the libserum authors
 - Use: shared library `libserum`, loaded by libdmdutil and the Serum plugin. It compiles in miniz,
@@ -1163,7 +1163,7 @@ cereal:
 - Upstream: https://github.com/vpinball/pinmame, built from the forks
   https://github.com/mkalkbrenner/pinmame (macOS, Linux) and https://github.com/vbousquet/pinmame
   (Windows)
-- Revision: 7b65e89165430a5cd7fc6b4bf731808dba852fbc. On Windows, `plugins/pinmame/` holds a
+- Revision: b719b935d72be5c842e16526f302fb83120fd4a9. On Windows, `plugins/pinmame/` holds a
   second `pinmame64.dll` that vpinball's build stages, from https://github.com/vpinball/pinmame
   at 08ef874b64e5e3f436cb5d696c06092806e59a06.
 - License: files whose first line is `// license:BSD-3-Clause` are under the BSD-3-Clause license.
@@ -1396,7 +1396,7 @@ https://github.com/tomlogic/pinball-memory-maps.
 ## Visual Pinball plugins
 
 - Upstream: https://github.com/vpinball/vpinball, built from the fork https://github.com/PPUC/vpinball
-- Revision: 3aa270ba95aa0755a675423041680b69f4586c96
+- Revision: 75972c0f6cb203dca2f3c70cd15f800ad8b6e458
 - Plugins shipped in `plugins/`: AlphaDMD (`alphadmd`), AltSound (`altsound`), B2S (`b2s`),
   PinMAME (`pinmame`), PinUP Player (`pup`), Serum (`serum`) and VNI (`vni`). The other
   directories `plugins/` may contain are empty.
@@ -1674,7 +1674,7 @@ SOFTWARE.
 ## libaltsound and inipp
 
 - Upstream: https://github.com/vpinball/libaltsound
-- Revision: 2f134adb539877d946092a640d8b682ec2989f1c (vpinball's `LIBALTSOUND_SHA`)
+- Revision: 63cd11367f48261369c02f43389eec136e4d9e40 (vpinball's `LIBALTSOUND_SHA`)
 - License: BSD-3-Clause. It compiles in inipp (MIT, below) and miniaudio (public domain or
   MIT-0).
 - Use: shared library in `plugins/altsound/`, loaded by the AltSound plugin.
@@ -1742,7 +1742,7 @@ SOFTWARE.
 ## FFmpeg
 
 - Upstream: https://github.com/FFmpeg/FFmpeg
-- Revision: 946fcce07b6dcd0331c8cc609192aeff5e1924f8 (vpinball's `FFMPEG_SHA`)
+- Revision: 74e4393595cf2b5857f0da925c4e0dd74ea306e5 (vpinball's `FFMPEG_SHA`)
 - License: LGPL-2.1-or-later. Configured without `--enable-gpl`, `--enable-version3` and
   `--enable-nonfree`; a macOS build reports `FFMPEG_LICENSE "LGPL version 2.1 or later"`. The LGPL
   version 2.1 is at the end of this file.
@@ -2178,7 +2178,7 @@ are in it, and its NeoPixel stand-in is under Adafruit_NeoPixel's LGPL-3.0.
 ### io-boards
 
 - Upstream: https://github.com/PPUC/io-boards
-- Revision: 3b2a9f3142a7d1bd468a628d9aad4b36b906b4ec (libppuc's `IO_BOARDS_SHA`)
+- Revision: e74bf1dc32c625765547feedb8e635cc06cf1dea (libppuc's `IO_BOARDS_SHA`)
 - License: GPL-3.0 (`LICENSE`)
 - Copyright: the PPUC contributors
 
