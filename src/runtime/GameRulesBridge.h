@@ -4,6 +4,7 @@
 #include <mutex>
 
 #include "ScriptEngine.h"
+#include "SwitchNumbers.h"
 #include "game/GameEvent.h"
 #include "game/PlayfieldAssist.h"
 #include "runtime/InterceptorOutputs.h"
@@ -33,9 +34,9 @@ struct RulesParts
   GameCore* game = nullptr;
 };
 
-// Switches 200-240 are io-boards' own (custom switches) and never reach an
-// engine. Above 240 they are the ROM's negative numbers (243 => -3).
-inline bool IsEngineSwitch(int number) { return number < 200 || number > 241; }
+// A machine's own switches (200 to 239) never reach an engine; from 240 on
+// they are the ROM's numbers from 0 down (243 => -3).
+inline bool IsEngineSwitch(int number) { return !IsLocalSwitch(number); }
 
 // A switch change through tilt warnings, ball save and the rules, in that
 // order. Returns whether the engine may see it: a warning hit, a saved drain

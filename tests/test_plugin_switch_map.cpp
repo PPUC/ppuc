@@ -7,20 +7,16 @@
 // int16_t round-trip. Get either wrong and the switch simply never arrives --
 // no error, no log, just a coin door that does nothing.
 //
-// PluginEngine::SendSwitch cannot be reached without a live plugin, so the two
-// transforms are mirrored here exactly as it applies them.
+// PluginEngine::SendSwitch cannot be reached without a live plugin, so the
+// second transform is mirrored here exactly as it applies it.
 
+#include "../src/SwitchNumbers.h"
 #include "doctest.h"
 
 #include <cstdint>
 
 namespace
 {
-
-// As PluginEngine::SendSwitch computes it.
-int ToPinmameSwitch(int ppucNumber) { return (ppucNumber < 241) ? ppucNumber : 240 - ppucNumber; }
-
-bool IsBoardLocal(int ppucNumber) { return ppucNumber >= 200 && ppucNumber <= 241; }
 
 // As OnStateSrcChanged recovers it from StateDef::mappingId.
 int FromMappingId(uint32_t mappingId) { return static_cast<int>(static_cast<int16_t>(mappingId)); }
@@ -41,20 +37,23 @@ TEST_CASE("Playfield switch numbers pass through unchanged")
   CHECK(ToPinmameSwitch(88) == 88);
 }
 
-TEST_CASE("241 is the boundary and belongs to the negative space")
+TEST_CASE("240 is PinMAME's 0 and 241 its -1")
 {
-  // 240 is the last number that passes through; 241 is the first that folds.
-  CHECK(ToPinmameSwitch(240) == 240);
+  // A SAM's Select and Plus buttons. Both used to be dropped as local.
+  CHECK(ToPinmameSwitch(240) == 0);
   CHECK(ToPinmameSwitch(241) == -1);
+  CHECK(ToPinmameSwitch(239) == 239);
+  for (int number = -15; number <= 0; ++number) CHECK(ToPinmameSwitch(FromPinmameSwitch(number)) == number);
 }
 
 TEST_CASE("Board-local switches never reach the ROM")
 {
-  CHECK(IsBoardLocal(200));
-  CHECK(IsBoardLocal(207));
-  CHECK(IsBoardLocal(241));
-  CHECK_FALSE(IsBoardLocal(199));
-  CHECK_FALSE(IsBoardLocal(242));
+  CHECK(IsLocalSwitch(200));
+  CHECK(IsLocalSwitch(207));
+  CHECK(IsLocalSwitch(239));
+  CHECK_FALSE(IsLocalSwitch(199));
+  CHECK_FALSE(IsLocalSwitch(240));
+  CHECK_FALSE(IsLocalSwitch(241));
 }
 
 TEST_CASE("Negative PinMAME switches survive the uint32 mappingId round-trip")

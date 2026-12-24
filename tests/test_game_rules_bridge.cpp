@@ -173,6 +173,7 @@ TEST_CASE("a switch reaches the engine only if the assist and the rules both let
   CHECK_FALSE(ProcessSwitchForRules(parts, 14, 1));   // a tilt warning
   CHECK_FALSE(ProcessSwitchForRules(parts, 205, 1));  // an io-boards custom switch
   CHECK(ProcessSwitchForRules(parts, 243, 1));        // a ROM's negative switch
+  CHECK(ProcessSwitchForRules(parts, 240, 1));        // a ROM's switch 0
   CHECK(ProcessSwitchForRules(RulesParts{}, 25, 1));  // nothing attached: straight through
 }
 

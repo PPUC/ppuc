@@ -30,6 +30,8 @@ The stack is six independent repositories:
 
 Companion documents in this directory:
 
+- [`PLATFORMS.md`](PLATFORMS.md) — the numbers PinMAME gives each vendor's
+  system, and the design for lamp levels and RGB lamps (SAM, SPIKE 1)
 - [`PLUGIN_MIGRATION.md`](PLUGIN_MIGRATION.md) — **in progress**: moving PPUC
   onto the VPX pinball plugin bus. Replaces libpinmame with PinMAME-as-a-plugin,
   makes PPUC a CTLPI provider, and decomposes the DMD stack into plugins. Also
@@ -109,8 +111,9 @@ an event and delta model:
 - lamps and GI are drained as **deltas** (`PinmameGetChangedLamps`,
   `PinmameGetChangedGIs`)
 - physical switches are **pushed in** with `PinmameSetSwitch`; original-matrix
-  switch numbers pass through directly, numbers ≥ 241 map into PinMAME's
-  negative special-switch space
+  switch numbers pass through directly, 240 to 255 map to PinMAME's 0 to -15
+  (cabinet switches), 200 to 239 never reach the ROM. Every platform's numbers:
+  [`PLATFORMS.md`](PLATFORMS.md)
 
 This pairs deliberately with the wire protocol: libpinmame emits deltas,
 `libppuc` folds them into a snapshot, and the snapshot goes out at constant

@@ -1,11 +1,15 @@
 #include "CoinDoor.h"
 
+#include "SwitchNumbers.h"
+
 #include <cstdlib>
 #include <sstream>
 #include <vector>
 
 // libppuc's platform numbering (PLATFORM_WPC in io-boards' PPUCPlatforms.h).
 static constexpr uint8_t kPlatformWpc = 1;
+static constexpr uint8_t kPlatformSam = 51;
+static constexpr uint8_t kPlatformSpike1 = 52;
 
 int CoinDoorButtons::ButtonFor(int number) const
 {
@@ -23,6 +27,16 @@ CoinDoorButtons CoinDoorButtons::ForPlatform(uint8_t platform)
   if (platform == kPlatformWpc)
   {
     buttons.numbers = {5, 6, 7, 8};
+  }
+  else if (platform == kPlatformSam)
+  {
+    // Back, Minus, Plus, Select (sam.vbs).
+    buttons.numbers = {FromPinmameSwitch(-3), FromPinmameSwitch(-2), FromPinmameSwitch(-1), FromPinmameSwitch(0)};
+  }
+  else if (platform == kPlatformSpike1)
+  {
+    // Service Back, Minus, Plus, Select (spike1.vbs).
+    buttons.numbers = {112, 111, 110, 109};
   }
   return buttons;
 }
@@ -44,12 +58,13 @@ bool CoinDoorButtons::Parse(const std::string& text, CoinDoorButtons* out, std::
     item = item.substr(begin, end - begin + 1);
     char* parsedEnd = nullptr;
     const long value = std::strtol(item.c_str(), &parsedEnd, 10);
-    if (parsedEnd == item.c_str() || *parsedEnd != '\0' || value < 0 || value > 255)
+    if (parsedEnd == item.c_str() || *parsedEnd != '\0' || value < -15 || value > 255)
     {
       if (error) *error = "'" + item + "' is not a switch number";
       return false;
     }
-    values.push_back(static_cast<int>(value));
+    // 0 is "none" here, so a SAM's Select is 240.
+    values.push_back(value < 0 ? FromPinmameSwitch(static_cast<int>(value)) : static_cast<int>(value));
   }
   if (values.size() != Count)
   {

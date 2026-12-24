@@ -478,9 +478,15 @@ UP and DOWN still change the volume on a WPC with the door open. A game without
 a ROM has nobody to do that, so there PPUC does it (*The open coin door, high
 power and the volume*, below).
 
-The buttons are known for WPC (switches 5 to 8). Other machines name them in
-`ppuc.ini`, as `escape, down, up, enter` — the switch numbers from
-`io-boards.yaml`, 0 for a button the door does not have:
+The buttons are known for these machines:
+
+- **WPC**: switches 5 to 8
+- **Stern SAM**: switches -3 to 0 (Back, Minus, Plus, Select)
+- **Stern SPIKE 1**: switches 112 to 109 (Back, Minus, Plus, Select)
+
+Other machines name them in `ppuc.ini`, as `escape, down, up, enter` — the
+switch numbers from `io-boards.yaml`, 0 for a button the door does not have.
+PinMAME's switch 0, a SAM's Select, is written 240 here:
 
 ```ini
 [Runtime]

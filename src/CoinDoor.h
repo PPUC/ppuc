@@ -46,8 +46,9 @@ struct CoinDoorButtons
   int ButtonFor(int number) const;
 
   // What a platform's coin door has. WPC's dedicated switches 5 to 8 are
-  // Escape, Down, Up and Enter (Begin Test). Others have no four-button door or
-  // number it differently, and get nothing: their config names the buttons.
+  // Escape, Down, Up and Enter (Begin Test). A SAM's
+  // and a SPIKE 1's are Back, Minus, Plus and Select. Others have no
+  // four-button door, and get nothing: their config names the buttons.
   static CoinDoorButtons ForPlatform(uint8_t platform);
   // "escape,down,up,enter" as four numbers, 0 for none.
   static bool Parse(const std::string& text, CoinDoorButtons* out, std::string* error);

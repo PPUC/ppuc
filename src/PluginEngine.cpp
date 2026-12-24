@@ -10,6 +10,7 @@
 #include "DmdSampler.h"
 #include "PinmameNvramMapLoader.h"
 #include "SegmentDigitDecode.h"
+#include "SwitchNumbers.h"
 #include "pinmame/PinMAMEPlugin.h"
 #include "plugins/ControllerPlugin.h"
 #include "plugins/SerumPlugin.h"
@@ -955,13 +956,11 @@ void PluginEngine::SendSwitch(int number, uint8_t state)
   {
     SendSwitch(upper, state);
   }
-  // Preserved from PinmameEngine: 200..241 are board-local and never reach the
-  // ROM, and >=241 maps into PinMAME's negative cabinet-switch space.
-  if (number >= 200 && number <= 241)
+  if (IsLocalSwitch(number))
   {
     return;
   }
-  const int sw = (number < 241) ? number : 240 - number;
+  const int sw = ToPinmameSwitch(number);
   const uint8_t value = state == 0 ? 0 : 1;
   std::lock_guard<std::mutex> lock(m_switchMutex);
   // The ledger records what the engine was told, not what the machine is

@@ -321,6 +321,8 @@ TEST_CASE("Coin door buttons: WPC has them, a config can name them")
 {
   CHECK(CoinDoorButtons::ForPlatform(1).numbers == std::array<int, 4>{5, 6, 7, 8});
   CHECK_FALSE(CoinDoorButtons::ForPlatform(11).Any());
+  CHECK(CoinDoorButtons::ForPlatform(51).numbers == std::array<int, 4>{243, 242, 241, 240});
+  CHECK(CoinDoorButtons::ForPlatform(52).numbers == std::array<int, 4>{112, 111, 110, 109});
 
   CoinDoorButtons buttons;
   std::string error;
@@ -328,6 +330,8 @@ TEST_CASE("Coin door buttons: WPC has them, a config can name them")
   CHECK(buttons.numbers == std::array<int, 4>{245, 246, 0, 247});
   CHECK(buttons.ButtonFor(247) == CoinDoorButtons::Enter);
   CHECK(buttons.ButtonFor(0) == -1);
+  REQUIRE(CoinDoorButtons::Parse("-3, -2, -1, 240", &buttons, &error));
+  CHECK(buttons.numbers == std::array<int, 4>{243, 242, 241, 240});
   CHECK_FALSE(CoinDoorButtons::Parse("1,2,3", &buttons, &error));
   CHECK_FALSE(CoinDoorButtons::Parse("1,2,x,4", &buttons, &error));
 }
