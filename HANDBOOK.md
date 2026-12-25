@@ -1567,6 +1567,16 @@ LEDs are configured as GI (not as lamps) for the string the game colors. If only
 part of a string changes color, the rest of its LEDs belong to another GI string
 in `io-boards.yaml`.
 
+**A ball stays in a lock, or in the outhole after a tilt or the game.** The
+boards block every coil while the game-on solenoid is off, but the ROM kicks
+balls then too. Such a coil needs `ignoreGameOn: true` in `io-boards.yaml`
+(*Runs without game on* in the config tool):
+
+- **Every coil the ROM fires itself** gets it: trough, outhole, poppers, locks,
+  autoplunger, diverters.
+- **Not flippers, slings and jets.** They wait for a running game.
+- **The open coin door** still cuts all of them. Close it for the test.
+
 **An RGB insert stays dark, although its three lamps are configured.** An LED
 that mixes three lamps of the ROM (`red`, `green` and `blue` in
 `io-boards.yaml`) needs firmware 0.5.16 on its board. The log names the board
