@@ -117,11 +117,19 @@ numbers in a byte, so libppuc gives the lamps above 255 free numbers on the bus
 
 | Bytes | Content |
 | --- | --- |
-| 0 | domain: lamps, or coils for flashers |
-| 1 | number of entries, at most 24 |
-| 2 ... | per entry: number (1 byte), level 0-255 (1 byte) |
+| 0 | index of the first level in the board's list |
+| 1 ... | levels 0-255, one byte each, at most 24 |
 
-- **Which lamps:** those a board declares with `levels: true`. All others stay as they are, and a
+- **One board per chain** has levels (decided 2026-12-25). libppuc and the config tool refuse a
+  second one. The frame names that board, as admin frames do, and the others ignore it.
+- **No lamp numbers on the bus.** The board's lamps with levels, and its flashers, form one list in
+  the order of the configuration. The three channels of an RGB insert stand side by side in it.
+- **Firmware:** still every board needs a version that knows the command, once. All boards hear
+  every frame, and one that does not know a command resyncs its parser.
+- **Not limited to it:** RGB inserts by on and off (A) and colors set by rules work on any board, as
+  they do not add this load.
+
+- **Which lamps:** those the board declares with `levels: true`. All others stay as they are, and a
   machine without such lamps never sees the frame.
 - **On and off** stay in the output frame. A lost level frame leaves a lamp at an old brightness,
   never stuck on or off; the host repeats levels that have settled.
@@ -134,13 +142,13 @@ The matrix lamps stay on/off.
 
 ### What it costs on the bus
 
-At 250000 baud a byte takes 40 µs. A level frame is 11 bytes plus 2 per entry.
+At 250000 baud a byte takes 40 µs. A level frame is 10 bytes plus one per level.
 
-| Lamps that changed | Frame | Time |
+| Levels in a frame | Frame | Time |
 | --- | --- | --- |
-| 1 | 13 bytes | 0.5 ms |
-| 8 | 27 bytes | 1.1 ms |
-| 24 | 59 bytes | 2.4 ms |
+| 1 | 11 bytes | 0.4 ms |
+| 8 | 18 bytes | 0.7 ms |
+| 24 | 34 bytes | 1.4 ms |
 
 - **Reactivity comes first** (decided 2026-12-25): switches and coils always go before levels. Levels
   only use bus time that is free, and the smallest limit per pass that still looks smooth is taken.
@@ -148,13 +156,13 @@ At 250000 baud a byte takes 40 µs. A level frame is 11 bytes plus 2 per entry.
   this gets into the firmware.
 - **Few lamps need levels:** most SAM and SPIKE 1 games change colors on a small number of lamps
   only. Levels go out for the marked lamps alone, and only when they change. 8 entries per pass
-  (27 bytes, 1.1 ms) are the starting point, not 24. How many lamps a machine has is still to be
+  (18 bytes, 0.7 ms) are the starting point, not 24. How many lamps a machine has is still to be
   checked per machine.
 - One frame per pass at most, behind the output frame's trigger events, so a switch waits no more
-  than 2.4 ms longer. A config value lowers the 24 where latency matters more.
-- A pass is about 7.5 ms on five boards. With the 2.4 ms that is about 100 frames, or 2400 levels
-  a second: 96 lamps fading at once at 25 levels a second. More fading at once gets coarser, not
-  slower: each lamp's newest level wins.
+  than 1.4 ms longer. A config value lowers the 24 where latency matters more.
+- A pass is about 7.5 ms on five boards. With 8 levels each that is about 120 frames, or 970 levels
+  a second: 39 channels (13 RGB inserts) fading at once at 25 levels a second. With 24 it is about
+  108 channels. More fading at once gets coarser, not slower: each lamp's newest level wins.
 - These are calculated, not measured. Measure on the board simulator before the firmware is
   released.
 
