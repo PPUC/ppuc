@@ -148,8 +148,25 @@ measured: measure a switch's delay on the board simulator with and without color
 **Firmware:** none to write. Every board needs 0.5.11, which `ppuc.setLampColor()` needs already.
 Any number of boards may have such inserts.
 
-**Not known yet:** which mixed colors the machines use, and how often they change. Record it from a
-ROM with RGB inserts before the 4 steps are fixed.
+**Measured on Star Trek LE** (`st_161h` in PinMAME, 50 s of attract mode and three games of 56 s
+with random hits; the bus is computed with passes of 7.5 ms). The machine has 60 RGB inserts:
+
+| 4 steps, one color per pass | In play | Attract mode |
+| --- | --- | --- |
+| Color changes the ROM makes | 11 to 12 a second | about 290 a second |
+| Color frames sent | 9 a second, 0.5 % of the bus | 116 a second, 7 % |
+| A color is late by (median, 95 %, longest) | 8 to 15, 90, 165 ms | 203, 405, 443 ms |
+| Lit time in a color not up to date | about 2 % | 60 % |
+
+- **In play the command is enough.** Colors shown, by lit time: red 48 %, green 14 %, orange 13 %,
+  white 10 %, blue 6 %, turquoise 3 %, light blue 3 %, yellow 2 %. So 17 % are mixed colors that A
+  cannot show, on 15 of the 60 inserts often.
+- **In the attract mode it is not:** all inserts run through the rainbow at once. Their on and off
+  stays right, the colors trail by up to half a second. Nothing is played then.
+- **If that disturbs:** a frame with up to 8 lamps and their colors in 2 bytes each would need 9
+  bytes plus 2 per lamp. It would be late by 30 ms at most and use less of the bus (4.5 %). It needs
+  new firmware on every board, so only after the simple way was seen on a machine.
+- **Not covered:** most modes and multiballs, and other machines.
 
 **Dropped:** a frame for levels of all marked lamps (`kAdminLampLevels`), with it the rule of one
 board per chain, and modulated flashers. Should a machine need true fades, that design is in this
@@ -172,7 +189,7 @@ set per coil. Checked against PinMAME's SAM driver:
 
 1. A and C, with the config tool's fields and tests. **Done**, tested on the board simulator, not
    yet on a machine.
-2. B: record the colors of a ROM with RGB inserts, then build it, measured on the board simulator.
+2. B: the colors of Star Trek LE are recorded. Build it, measured on the board simulator.
 
 ### To decide
 
