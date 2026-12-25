@@ -146,6 +146,10 @@ At 250000 baud a byte takes 40 µs. A level frame is 11 bytes plus 2 per entry.
   only use bus time that is free, and the smallest limit per pass that still looks smooth is taken.
   The delay of a switch is measured on the board simulator, with and without levels, before any of
   this gets into the firmware.
+- **Few lamps need levels:** most SAM and SPIKE 1 games change colors on a small number of lamps
+  only. Levels go out for the marked lamps alone, and only when they change. 8 entries per pass
+  (27 bytes, 1.1 ms) are the starting point, not 24. How many lamps a machine has is still to be
+  checked per machine.
 - One frame per pass at most, behind the output frame's trigger events, so a switch waits no more
   than 2.4 ms longer. A config value lowers the 24 where latency matters more.
 - A pass is about 7.5 ms on five boards. With the 2.4 ms that is about 100 frames, or 2400 levels
