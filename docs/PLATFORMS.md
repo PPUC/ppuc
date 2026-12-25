@@ -1,8 +1,8 @@
 # Platforms: PinMAME's Numbers, Lamp Levels and Colors
 
 What the vendors' systems have in common for PPUC, and where they differ. Part 1 describes what is
-built. Part 2 is about lamps: **LEDs that mix three lamps and lamp numbers above 255 are built,
-mixed colors for RGB inserts are a design** that needs no change to the wire protocol.
+built. Part 2 is about lamps: LEDs that mix three lamps, lamp numbers above 255 and mixed colors for
+RGB inserts. All three are built, without a change to the wire protocol.
 
 ## 1. Numbers
 
@@ -71,10 +71,10 @@ to 255, so these fold into the top of that range:
 - **Flashers (SAM)** are bulbs on solenoid outputs. On a Star Trek LE: 17-21, 23 and 25-32.
   PinMAME can report their brightness.
 
-### What PPUC loses today
+### What PPUC does not pass on
 
-- `PluginEngine::SampleOutputs()` turns every level into 0 or 1, so a fade is a step, and a color
-  mixed of levels is one of eight.
+- `PluginEngine::SampleOutputs()` turns a level into 0 or 1, so a fade is a step. Only the lamps of
+  an insert with mixed colors (B) keep theirs.
 - `kAdminLampColor` sets one lamp's color per bus pass. That suits a rule that changes a color now
   and then, not a ROM that fades dozens.
 
@@ -111,11 +111,11 @@ numbers in a byte, so libppuc gives the lamps above 255 free numbers on the bus
   number. With `debug: true` libppuc lists which lamp has which.
 - **A B2S backglass** of a game without a ROM still gets lamps 1 to 255 only.
 
-### Proposal: a few more colors for RGB inserts (B)
+### Built: mixed colors for RGB inserts (B)
 
 What matters is an insert that lights in different colors. General brightness is PPUC's own setting
-and needs nothing from the ROM. So no level frame, only the color of marked inserts, over the
-command that is there already (`kAdminLampColor`).
+and needs nothing from the ROM. So there is no level frame, only the color of marked inserts, over
+the command that is there already (`kAdminLampColor`).
 
 **What the ROMs send** (read in PinMAME, `sam.c` and `spike1_devices.cpp`):
 
@@ -129,27 +129,48 @@ command that is there already (`kAdminLampColor`).
   that switches from red to orange is a change of the green channel.
 - **GI strings and flashers** of SPIKE 1 are LED channels as well. They stay out of this.
 
+**The setting,** beside the three lamps:
+
+```yaml
+lamps:
+  - { description: 'Warp insert', ledNumber: 12, red: 101, green: 102, blue: 103, mixColors: true }
+```
+
 **How it works:**
 
-- An LED with `red`, `green` and `blue` gets one more setting for mixed colors. To its board it is an
-  ordinary lamp with one number: on when any channel is on.
-- libppuc makes the color of the three levels: scaled so that the brightest channel is full, then
-  each channel rounded to one of 4 steps. That gives orange, pink, turquoise and white besides the
-  pure colors. A change near the edge of a step must not flicker between two colors.
+- **One lamp on the bus.** To its board such an LED is an ordinary lamp: on when any channel is on.
+  libppuc gives it a free number, so 60 inserts need 60 lamps of the 256, not 180. The three lamps
+  are on the bus only if one of them starts an effect.
+- **The color** comes from the three levels: scaled so that the brightest channel is full, then each
+  channel in one of 4 steps. That gives orange, pink, turquoise and white besides the pure colors. A
+  step is only left when the level is clearly in the next one, so nothing flickers at an edge.
 - **A fade up or down costs no color frame**, as the scaled color stays the same. The board's heat-up
-  and afterglow soften it.
-- The color goes out before the lamp lights, so it does not flash up in the old one.
+  and afterglow soften it. Up to level 8 of 255 the insert is dark.
+- **On and off never wait for a color.** They are in the output frame as for every lamp. The color of
+  a dark insert is held back, and those that wait longest go first.
+- **The path:** `PluginEngine` passes the levels of these lamps only (`PPUC::GetMixedLamps()`),
+  `InterceptorOutputs` lets a rule take a lamp over as before, `ppuc::LampMixer` in libppuc makes
+  the color. The Lua rules still see on and off, and get no event when only a level changes.
 - **Without the setting** nothing changes: eight colors by on and off (A), without any color frame.
+- **Firmware:** 0.5.11 on every board of the machine. With an older one among them the inserts stay
+  white and the log says so.
 
-**What it costs on the bus:** 15 bytes, 0.6 ms at 250000 baud, for an insert that changes its color.
-At most one per pass, as today; switches and coils go first (decided 2026-12-25). Calculated, not
-measured: measure a switch's delay on the board simulator with and without color changes.
+**What it costs,** measured on the board simulator with Star Trek LE's recorded lamps: 3 boards,
+60 inserts, 12 s each. Median in ms, 95 % in brackets:
 
-**Firmware:** none to write. Every board needs 0.5.11, which `ppuc.setLampColor()` needs already.
-Any number of boards may have such inserts.
+| | Without lamps | A, in play | B, in play | A, attract | B, attract |
+| --- | --- | --- | --- | --- | --- |
+| A switch reaches the host | 5.0 (8.3) | 5.2 (8.2) | 5.2 (7.7) | 5.0 (8.3) | 4.9 (7.7) |
+| An insert goes off | - | 18 (30) | 18 (30) | 19 (30) | 18 (29) |
+| An insert goes on | - | 18 (31) | 18 (29) | 18 (30) | 16 (29) |
 
-**Measured on Star Trek LE** (`st_161h` in PinMAME, 50 s of attract mode and three games of 56 s
-with random hits; the bus is computed with passes of 7.5 ms). The machine has 60 RGB inserts:
+- **Neither switches nor lamps get slower.** The differences are within what one run varies.
+- **The ROM itself** (`st_161h`, attract mode, 50 s through ppuc and the simulator) shows 26 colors on
+  the LEDs; with A there are 7 at most.
+- **Not yet seen on a machine.**
+
+**How late a color is,** computed from recordings of the ROM (50 s of attract mode and three games
+of 56 s with random hits, one color per pass of 7.5 ms):
 
 | 4 steps, one color per pass | In play | Attract mode |
 | --- | --- | --- |
@@ -189,10 +210,9 @@ set per coil. Checked against PinMAME's SAM driver:
 
 1. A and C, with the config tool's fields and tests. **Done**, tested on the board simulator, not
    yet on a machine.
-2. B: the colors of Star Trek LE are recorded. Build it, measured on the board simulator.
+2. B. **Done** as well, measured on the board simulator.
+3. All of it on a machine.
 
 ### To decide
 
-- Whether A alone is enough to start with. That depends on the machine: a Star Trek LE has the
-  four LED boards above; what the other models use has to be checked on the machine or its manual.
 - Whether SPIKE 1 needs more than 256 lamps in one machine. If so, C is not enough.

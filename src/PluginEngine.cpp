@@ -283,6 +283,7 @@ void PluginEngine::OnStateSrcChanged()
   //
   // So the next sample announces every output whatever it reads.
   m_lastLamp.assign(m_lamps.size(), 0);
+  m_lampTop.assign(m_lamps.size(), 0);
   m_lastGi.assign(m_gis.size(), 0);
   m_announceAllOutputs = true;
 
@@ -659,11 +660,25 @@ void PluginEngine::SampleOutputs()
   for (size_t i = 0; i < m_lamps.size(); ++i)
   {
     m_lamps[i].Get(m_lamps[i].context, &value);
-    const uint8_t level = value != 0 ? 1 : 0;
+    const uint8_t on = value != 0 ? 1 : 0;
+    if (m_options.levelLamps.count(m_lamps[i].number) == 0)
+    {
+      if (announceAll || on != m_lastLamp[i])
+      {
+        m_lastLamp[i] = on;
+        m_lampChanges.push_back({m_lamps[i].number, on});
+      }
+      continue;
+    }
+    // PinMAME says 1 for a lamp of the matrix that is on, and a level for one
+    // of an LED board. Until a lamp has shown more than 1 it is full.
+    m_lampTop[i] = std::max(m_lampTop[i], value);
+    const uint8_t level = on != 0 && m_lampTop[i] == 1 ? 255 : value;
     if (announceAll || level != m_lastLamp[i])
     {
+      const bool levelOnly = !announceAll && (m_lastLamp[i] != 0) == (level != 0);
       m_lastLamp[i] = level;
-      m_lampChanges.push_back({m_lamps[i].number, level});
+      m_lampChanges.push_back({m_lamps[i].number, on, level, levelOnly});
     }
   }
   // Skipped entirely where the host cannot use it. Outside WPC, PinMAME's GI is

@@ -35,6 +35,11 @@ struct GameEngineOutputChange
 {
   uint16_t number = 0;
   uint8_t value = 0;
+  // A lamp's level, for the lamps an RGB insert mixes its color of. 0 with a
+  // value of 1: the engine knows no level.
+  uint8_t level = 0;
+  // Only the level changed; the lamp is on or off as before.
+  bool levelOnly = false;
 };
 
 class GameEngineHost

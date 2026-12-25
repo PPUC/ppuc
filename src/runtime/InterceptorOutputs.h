@@ -32,6 +32,9 @@ class InterceptorOutputs
     virtual ~Sink() = default;
     virtual void DriveSolenoid(int number, uint8_t state) const = 0;
     virtual void SetLamp(int number, uint8_t state) const = 0;
+    // The engine's level for a lamp, 0 to 255: for a host whose LEDs mix a
+    // color of it. Elsewhere a lamp is on or off.
+    virtual void SetLampLevel(int number, uint8_t level) const { SetLamp(number, level == 0 ? 0 : 1); }
   };
 
   using Clock = std::function<std::chrono::steady_clock::time_point()>;
@@ -61,6 +64,8 @@ class InterceptorOutputs
   // intent and a stale one would restore the wrong thing.
   void ApplyEngineCoil(const Sink& sink, int number, uint8_t state, bool drive = true);
   void ApplyEngineLamp(const Sink& sink, int number, uint8_t state);
+  // The same for an engine that knows the lamp's level.
+  void ApplyEngineLampLevel(const Sink& sink, int number, uint8_t level);
   void PulseCoil(const Sink& sink, int number, uint32_t durationMs);
   // A held coil stays on until released, whatever the engine or a pulse ends
   // in the meantime. Releasing ends a running pulse too: the rule said off.
@@ -100,12 +105,12 @@ class InterceptorOutputs
   std::chrono::steady_clock::time_point Now() const;
   std::chrono::steady_clock::time_point PulseNow() const;
   uint8_t EngineCoil(int number) const;
-  uint8_t EngineLamp(int number) const;
+  uint8_t EngineLampLevel(int number) const;
   // What a lamp shows without a blink: the rule's steady state, else the engine's.
-  uint8_t SteadyLamp(int number) const;
+  void ShowSteadyLamp(const Sink& sink, int number) const;
 
   std::unordered_map<int, uint8_t> m_engineCoils;
-  std::unordered_map<int, uint8_t> m_engineLamps;
+  std::unordered_map<int, uint8_t> m_engineLamps;  // levels
   std::unordered_map<int, CoilPulse> m_coilPulses;
   // Coils a rule holds on (ppuc.setCoil) until it releases them.
   std::unordered_set<int> m_coilHolds;

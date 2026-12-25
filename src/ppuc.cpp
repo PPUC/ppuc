@@ -883,12 +883,13 @@ struct PpucInterceptorSink final : InterceptorOutputs::Sink
       pMediaPluginHost->SetSolenoidState(number, state);
     }
   }
-  void SetLamp(int number, uint8_t state) const override
+  void SetLamp(int number, uint8_t state) const override { SetLampLevel(number, state == 0 ? 0 : 255); }
+  void SetLampLevel(int number, uint8_t level) const override
   {
-    pPpuc->SetLampState(number, state);
+    pPpuc->SetLampLevel(number, level);
     if (pMediaPluginHost != nullptr)
     {
-      pMediaPluginHost->SetLampState(number, state);
+      pMediaPluginHost->SetLampState(number, level == 0 ? 0 : 1);
     }
   }
 };
@@ -8609,10 +8610,19 @@ static void PollEngineOutputs(GameEngine* pEngine, std::vector<GameEngineOutputC
                               std::vector<GameEngineOutputChange>& giChanges, bool pollGis)
 {
   pEngine->PollChangedLamps(lampChanges);
+  // The three lamps of an RGB insert belong together, or its color would go
+  // out once for each of them.
+  pPpuc->BeginLamps();
   for (const GameEngineOutputChange& change : lampChanges)
   {
     const uint16_t lampNo = change.number;
     const uint8_t lampState = change.value == 0 ? 0 : 1;
+    const uint8_t lampLevel = change.level != 0 ? change.level : (lampState != 0 ? 255 : 0);
+    if (change.levelOnly)
+    {
+      g_interceptorOutputs.ApplyEngineLampLevel(g_ppucSink, static_cast<int>(lampNo), lampLevel);
+      continue;
+    }
 
     if (opt_debug || opt_debug_lamps)
     {
@@ -8624,7 +8634,7 @@ static void PollEngineOutputs(GameEngine* pEngine, std::vector<GameEngineOutputC
       pMediaPluginHost->QueueEvent('L', lampNo, lampState);
     }
 
-    g_interceptorOutputs.ApplyEngineLamp(g_ppucSink, static_cast<int>(lampNo), lampState);
+    g_interceptorOutputs.ApplyEngineLampLevel(g_ppucSink, static_cast<int>(lampNo), lampLevel);
 
     if (pLuaRulesEngine)
     {
@@ -8636,6 +8646,7 @@ static void PollEngineOutputs(GameEngine* pEngine, std::vector<GameEngineOutputC
       }
     }
   }
+  pPpuc->EndLamps();
 
   if (pollGis)
   {
@@ -11495,6 +11506,7 @@ int main(int argc, char** argv)
     engineOptions.platform = pPpuc->GetPlatform();
     engineOptions.gameOnSolenoid = pPpuc->GetGameOnSolenoid();
     engineOptions.romSpeedCoils = pPpuc->GetRomSpeedCoils();
+    engineOptions.levelLamps = pPpuc->GetMixedLamps();
     for (const auto& ppucSwitch : pPpuc->GetSwitches())
     {
       engineOptions.configuredSwitches.push_back(ppucSwitch.number);

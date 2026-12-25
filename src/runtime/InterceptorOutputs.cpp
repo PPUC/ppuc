@@ -30,16 +30,23 @@ uint8_t InterceptorOutputs::EngineCoil(int number) const
   return it == m_engineCoils.end() ? 0 : it->second;
 }
 
-uint8_t InterceptorOutputs::EngineLamp(int number) const
+uint8_t InterceptorOutputs::EngineLampLevel(int number) const
 {
   const auto it = m_engineLamps.find(number);
   return it == m_engineLamps.end() ? 0 : it->second;
 }
 
-uint8_t InterceptorOutputs::SteadyLamp(int number) const
+void InterceptorOutputs::ShowSteadyLamp(const Sink& sink, int number) const
 {
   const auto it = m_lampOverrides.find(number);
-  return it == m_lampOverrides.end() ? EngineLamp(number) : it->second;
+  if (it == m_lampOverrides.end())
+  {
+    sink.SetLampLevel(number, EngineLampLevel(number));
+  }
+  else
+  {
+    sink.SetLamp(number, it->second);
+  }
 }
 
 void InterceptorOutputs::ApplyEngineCoil(const Sink& sink, int number, uint8_t state, bool drive)
@@ -62,13 +69,18 @@ void InterceptorOutputs::ApplyEngineCoil(const Sink& sink, int number, uint8_t s
 
 void InterceptorOutputs::ApplyEngineLamp(const Sink& sink, int number, uint8_t state)
 {
+  ApplyEngineLampLevel(sink, number, state == 0 ? 0 : 255);
+}
+
+void InterceptorOutputs::ApplyEngineLampLevel(const Sink& sink, int number, uint8_t level)
+{
   std::lock_guard<std::mutex> lock(m_mutex);
-  m_engineLamps[number] = state == 0 ? 0 : 1;
+  m_engineLamps[number] = level;
   if (m_lampBlinks.find(number) != m_lampBlinks.end() || m_lampOverrides.find(number) != m_lampOverrides.end())
   {
     return;
   }
-  sink.SetLamp(number, state == 0 ? 0 : 1);
+  sink.SetLampLevel(number, level);
 }
 
 void InterceptorOutputs::PulseCoil(const Sink& sink, int number, uint32_t durationMs)
@@ -123,7 +135,7 @@ void InterceptorOutputs::StopBlinkLamp(const Sink& sink, int number)
 {
   std::lock_guard<std::mutex> lock(m_mutex);
   m_lampBlinks.erase(number);
-  sink.SetLamp(number, SteadyLamp(number));
+  ShowSteadyLamp(sink, number);
 }
 
 void InterceptorOutputs::SetLamp(const Sink& sink, int number, uint8_t state)
@@ -139,7 +151,7 @@ void InterceptorOutputs::ReleaseLamp(const Sink& sink, int number)
   std::lock_guard<std::mutex> lock(m_mutex);
   m_lampBlinks.erase(number);
   m_lampOverrides.erase(number);
-  sink.SetLamp(number, EngineLamp(number));
+  ShowSteadyLamp(sink, number);
 }
 
 void InterceptorOutputs::Service(const Sink& sink)
@@ -184,11 +196,11 @@ void InterceptorOutputs::Service(const Sink& sink)
 void InterceptorOutputs::Reassert(const Sink& sink)
 {
   std::lock_guard<std::mutex> lock(m_mutex);
-  for (const auto& [number, state] : m_engineLamps)
+  for (const auto& [number, level] : m_engineLamps)
   {
     if (m_lampBlinks.find(number) == m_lampBlinks.end() && m_lampOverrides.find(number) == m_lampOverrides.end())
     {
-      sink.SetLamp(number, state);
+      sink.SetLampLevel(number, level);
     }
   }
   for (const auto& [number, state] : m_lampOverrides)

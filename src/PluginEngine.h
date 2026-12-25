@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <memory>
 #include <mutex>
+#include <set>
 #include <string>
 #include <thread>
 #include <unordered_map>
@@ -53,6 +54,9 @@ class PluginEngine final : public GameEngine
     uint8_t gameOnSolenoid = 0;
     // Motors whose speed the ROM sets, measured through a mech each.
     std::vector<uint16_t> romSpeedCoils;
+    // Lamps whose level counts, not only their on and off: those an RGB insert
+    // mixes its color of (PPUC::GetMixedLamps).
+    std::set<uint16_t> levelLamps;
     // Switches the machine reports, so a Fliptronic button input the cabinet
     // does not wire separately can follow the lower button on its side.
     std::vector<uint16_t> configuredSwitches;
@@ -198,7 +202,8 @@ class PluginEngine final : public GameEngine
   // off". The boards hold their outputs across a restart of ppuc, so a lamp the
   // ROM has off has to be said out loud or it stays as the last session left it.
   bool m_announceAllOutputs = true;
-  std::vector<uint8_t> m_lastLamp;
+  std::vector<uint8_t> m_lastLamp;  // levels for levelLamps, else 0 or 1
+  std::vector<uint8_t> m_lampTop;   // the highest value seen
   std::vector<uint8_t> m_lastGi;
   std::vector<GameEngineOutputChange> m_lampChanges;
   std::vector<GameEngineOutputChange> m_giChanges;

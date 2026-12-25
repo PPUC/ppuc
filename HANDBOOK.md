@@ -1581,6 +1581,18 @@ the other:
 - **All three stay dark:** look at the LED itself, with the LED string test
   above.
 
+**An RGB insert shows yellow where the original shows orange.** Without
+`mixColors: true` (*Mixed colors* in the config tool) each of its three lamps is
+only on or off, which makes seven colors. With it the ROM's levels make the
+color.
+
+**An insert with mixed colors is always white.** One board of the machine runs
+firmware older than 0.5.11. The log says so once:
+
+```
+PPUC: LEDs with mixColors need io-boards firmware 0.5.11 on every board; they are white until it is updated
+```
+
 **The screen flickers between two things.** Something is presenting twice. On a
 machine with a B2S or PUP pack, check you did not also configure a translite.
 

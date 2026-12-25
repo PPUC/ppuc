@@ -256,3 +256,26 @@ TEST_CASE("actions whose host callback is missing are ignored")
   f.io.HandleAction(f.sink, {RulesActionType::HoldBallSearch, 0, 1});
   CHECK(f.sink.out.empty());
 }
+
+TEST_CASE("an engine lamp's level reaches a host that wants it, and comes back after a rule")
+{
+  struct Levels final : InterceptorOutputs::Sink
+  {
+    mutable std::vector<int> out;
+    void DriveSolenoid(int, uint8_t) const override {}
+    void SetLamp(int, uint8_t state) const override { out.push_back(state != 0 ? 255 : 0); }
+    void SetLampLevel(int, uint8_t level) const override { out.push_back(level); }
+  } levels;
+  InterceptorOutputs io;
+  io.ApplyEngineLampLevel(levels, 102, 90);
+  io.SetLamp(levels, 102, 1);
+  io.ApplyEngineLampLevel(levels, 102, 40);  // the rule has it
+  io.ReleaseLamp(levels, 102);
+  io.Reassert(levels);
+  CHECK(levels.out == std::vector<int>{90, 255, 40, 40});
+
+  // A host without levels sees on and off, and a dim lamp is on.
+  Fixture f;
+  f.io.ApplyEngineLampLevel(f.sink, 102, 40);
+  CHECK(f.sink.Last() == std::make_tuple('L', 102, uint8_t{1}));
+}
