@@ -2,7 +2,7 @@
 
 What the vendors' systems have in common for PPUC, and where they differ. Part 1 describes what is
 built. Part 2 is about lamps: **LEDs that mix three lamps and lamp numbers above 255 are built,
-brightness levels are a design** and would change the wire protocol.
+mixed colors for RGB inserts are a design** that needs no change to the wire protocol.
 
 ## 1. Numbers
 
@@ -111,60 +111,49 @@ numbers in a byte, so libppuc gives the lamps above 255 free numbers on the bus
   number. With `debug: true` libppuc lists which lamp has which.
 - **A B2S backglass** of a game without a ROM still gets lamps 1 to 255 only.
 
-### Proposal: levels
+### Proposal: a few more colors for RGB inserts (B)
 
-**B. A level frame.** A new admin command, `kAdminLampLevels`, carries levels that changed:
+What matters is an insert that lights in different colors. General brightness is PPUC's own setting
+and needs nothing from the ROM. So no level frame, only the color of marked inserts, over the
+command that is there already (`kAdminLampColor`).
 
-| Bytes | Content |
+**What the ROMs send** (read in PinMAME, `sam.c` and `spike1_devices.cpp`):
+
+| System | Per LED channel |
 | --- | --- |
-| 0 | index of the first level in the board's list |
-| 1 ... | levels 0-255, one byte each, at most 24 |
+| SAM, AC/DC LE and Metallica | 0-100, 48 channels for 16 RGB LEDs; GI strings 0-50 |
+| SAM, Star Trek, Mustang, The Walking Dead | 0-255; The Walking Dead adds a fade mode, which PinMAME ignores |
+| SPIKE 1 | 0-255 and a fade time; PinMAME computes the levels in between |
 
-- **One board per chain** has levels (decided 2026-12-25). libppuc and the config tool refuse a
-  second one. The frame names that board, as admin frames do, and the others ignore it.
-- **No lamp numbers on the bus.** The board's lamps with levels, and its flashers, form one list in
-  the order of the configuration. The three channels of an RGB insert stand side by side in it.
-- **Firmware:** still every board needs a version that knows the command, once. All boards hear
-  every frame, and one that does not know a command resyncs its parser.
-- **Not limited to it:** RGB inserts by on and off (A) and colors set by rules work on any board, as
-  they do not add this load.
+- **No color command** in any of them: a color is always three separate channel levels. An insert
+  that switches from red to orange is a change of the green channel.
+- **GI strings and flashers** of SPIKE 1 are LED channels as well. They stay out of this.
 
-- **Which lamps:** those the board declares with `levels: true`. All others stay as they are, and a
-  machine without such lamps never sees the frame.
-- **On and off** stay in the output frame. A lost level frame leaves a lamp at an old brightness,
-  never stuck on or off; the host repeats levels that have settled.
-- **Smoothness:** the board fades from the old level to the new one over the host's interval,
-  so 25 levels a second look continuous.
-- **Heat-up and afterglow** are off for these lamps: the ROM's levels are the curve.
+**How it works:**
 
-**D. ppuc passes levels through** (`SetLampLevel()`) and asks PinMAME for modulated flashers.
-The matrix lamps stay on/off.
+- An LED with `red`, `green` and `blue` gets one more setting for mixed colors. To its board it is an
+  ordinary lamp with one number: on when any channel is on.
+- libppuc makes the color of the three levels: scaled so that the brightest channel is full, then
+  each channel rounded to one of 4 steps. That gives orange, pink, turquoise and white besides the
+  pure colors. A change near the edge of a step must not flicker between two colors.
+- **A fade up or down costs no color frame**, as the scaled color stays the same. The board's heat-up
+  and afterglow soften it.
+- The color goes out before the lamp lights, so it does not flash up in the old one.
+- **Without the setting** nothing changes: eight colors by on and off (A), without any color frame.
 
-### What it costs on the bus
+**What it costs on the bus:** 15 bytes, 0.6 ms at 250000 baud, for an insert that changes its color.
+At most one per pass, as today; switches and coils go first (decided 2026-12-25). Calculated, not
+measured: measure a switch's delay on the board simulator with and without color changes.
 
-At 250000 baud a byte takes 40 µs. A level frame is 10 bytes plus one per level.
+**Firmware:** none to write. Every board needs 0.5.11, which `ppuc.setLampColor()` needs already.
+Any number of boards may have such inserts.
 
-| Levels in a frame | Frame | Time |
-| --- | --- | --- |
-| 1 | 11 bytes | 0.4 ms |
-| 8 | 18 bytes | 0.7 ms |
-| 24 | 34 bytes | 1.4 ms |
+**Not known yet:** which mixed colors the machines use, and how often they change. Record it from a
+ROM with RGB inserts before the 4 steps are fixed.
 
-- **Reactivity comes first** (decided 2026-12-25): switches and coils always go before levels. Levels
-  only use bus time that is free, and the smallest limit per pass that still looks smooth is taken.
-  The delay of a switch is measured on the board simulator, with and without levels, before any of
-  this gets into the firmware.
-- **Few lamps need levels:** most SAM and SPIKE 1 games change colors on a small number of lamps
-  only. Levels go out for the marked lamps alone, and only when they change. 8 entries per pass
-  (18 bytes, 0.7 ms) are the starting point, not 24. How many lamps a machine has is still to be
-  checked per machine.
-- One frame per pass at most, behind the output frame's trigger events, so a switch waits no more
-  than 1.4 ms longer. A config value lowers the 24 where latency matters more.
-- A pass is about 7.5 ms on five boards. With 8 levels each that is about 120 frames, or 970 levels
-  a second: 39 channels (13 RGB inserts) fading at once at 25 levels a second. With 24 it is about
-  108 channels. More fading at once gets coarser, not slower: each lamp's newest level wins.
-- These are calculated, not measured. Measure on the board simulator before the firmware is
-  released.
+**Dropped:** a frame for levels of all marked lamps (`kAdminLampLevels`), with it the rule of one
+board per chain, and modulated flashers. Should a machine need true fades, that design is in this
+file's history (commit 6d1932c).
 
 ### Coils: the decision stands
 
@@ -177,13 +166,13 @@ set per coil. Checked against PinMAME's SAM driver:
   `holdPower` do what the ROM's PWM did.
 - PWM on a flipper only makes it release later: PinMAME waits 14 ms to be sure. PPUC's flippers
   are fired by the boards from the buttons and do not see this.
-- Flashers are the exception. They are lamps on solenoid outputs and follow part 2 (B).
+- Flashers are the exception. They are lamps on solenoid outputs, and on or off is enough for them.
 
 ### Order of work
 
 1. A and C, with the config tool's fields and tests. **Done**, tested on the board simulator, not
    yet on a machine.
-2. B and D, first on the board simulator, then measured on a machine.
+2. B: record the colors of a ROM with RGB inserts, then build it, measured on the board simulator.
 3. Firmware that does not know the command resyncs its parser on it, as with `kAdminLampColor`:
    the host sends it only when every board reports a version that has it.
 
