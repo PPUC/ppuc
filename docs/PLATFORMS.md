@@ -173,8 +173,6 @@ set per coil. Checked against PinMAME's SAM driver:
 1. A and C, with the config tool's fields and tests. **Done**, tested on the board simulator, not
    yet on a machine.
 2. B: record the colors of a ROM with RGB inserts, then build it, measured on the board simulator.
-3. Firmware that does not know the command resyncs its parser on it, as with `kAdminLampColor`:
-   the host sends it only when every board reports a version that has it.
 
 ### To decide
 
