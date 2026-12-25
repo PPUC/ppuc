@@ -142,6 +142,10 @@ At 250000 baud a byte takes 40 µs. A level frame is 11 bytes plus 2 per entry.
 | 8 | 27 bytes | 1.1 ms |
 | 24 | 59 bytes | 2.4 ms |
 
+- **Reactivity comes first** (decided 2026-12-25): switches and coils always go before levels. Levels
+  only use bus time that is free, and the smallest limit per pass that still looks smooth is taken.
+  The delay of a switch is measured on the board simulator, with and without levels, before any of
+  this gets into the firmware.
 - One frame per pass at most, behind the output frame's trigger events, so a switch waits no more
   than 2.4 ms longer. A config value lowers the 24 where latency matters more.
 - A pass is about 7.5 ms on five boards. With the 2.4 ms that is about 100 frames, or 2400 levels
