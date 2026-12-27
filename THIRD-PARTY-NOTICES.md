@@ -496,7 +496,7 @@ written authorization of the copyright holder.
 ## libppuc
 
 - Upstream: https://github.com/PPUC/libppuc
-- Revision: 7d9d279f11c03ece43ac70399af6a90de5ab618c
+- Revision: dc570e2f74af417fda1dfa09ef25a34bdc06400a
 - License: GPL-3.0 (`LICENSE`)
 - Copyright: the PPUC contributors
 - Use: shared library `libppuc` (`ppuc64.dll` on Windows).
