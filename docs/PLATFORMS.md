@@ -26,6 +26,10 @@ where they are entered.
 | `STERN` | Stern MPU-100/200 | 19 | (column - 1) x 8 + row | none: Self Test -7 |
 | `NUOVA` | Nuova Bell | 19 | (column - 1) x 8 + row | none: Self Test -7 |
 | `HANKIN` | Hankin | 19 | (column - 1) x 8 + row | none: Self Test -7 |
+| `GAMEPLAN` | Game Plan | 16 | (column - 1) x 8 + row | none: Self Test 26 |
+| `ATARI2` | Atari Generation 2 | 16 | (column - 1) x 8 + row - 1, from 0 | none: Self Test 0 |
+| `ALVING` | Alvin G. | 27 | (column - 1) x 8 + row | none: Test -7, Enter -6 |
+| `SPINBALL` | Spinball | 25 (Bushido 5) | the manual's switch number, 30 to 97 | none: tests 35 to 37 |
 | `GTS1` | Gottlieb System 1 | 17 | row x 10 + column - 1 | none: Test 0 |
 | `GTS80` | Gottlieb System 80 | 10 | row x 10 + column - 1 | none: Test 7 |
 | `GTS3` | Gottlieb System 3 | 32 | strobe x 10 + return, from 0 | none: Diagnostic -8 |
@@ -51,7 +55,8 @@ by reading only, not with a ROM. `SYS11` includes System 9, `BALLY35` the MPU-17
 
 ### Where a platform's games differ
 
-- **Flipper buttons** are 82 and 84 (`GTS80` 112 and 114, `GTS3` 141 and 143), whatever the manual's
+- **Flipper buttons** are 82 and 84 (`GTS80` 112 and 114, `GTS3` 141 and 143, `ATARI2` 81 and 83,
+  `ALVING` 114 and 116, `SPINBALL` 131 and 133), whatever the manual's
   matrix says. PinMAME copies them to the switches the ROM reads (`FLIP_SWNO`, `core.c`) and
   overwrites those. The scripts' 81 and 83 for the upper buttons are PinMAME's end-of-stroke bits:
   they reach no ROM.
@@ -63,6 +68,13 @@ by reading only, not with a ROM. `SYS11` includes System 9, `BALLY35` the MPU-17
 - **`HANKIN`** runs on Bally's driver with the switch returns reversed (`BY35HW_REVSW`), so tilt is 2,
   start 3, slam tilt 9 and coin 16. The CPU diagnostic button is -6 as `by35.c` reads it, not the
   -4 of `Hankin.vbs`.
+- **`ATARI2`** is Superman, Hercules and Road Runner. The first generation has no game-on solenoid:
+  PinMAME keeps its flippers live all the time (`core_updateSw(TRUE)`, `atari.c`).
+- **`SPINBALL`:** the game-on is 25 on Mach 2, Jolly Park and Verne's World, 5 on Bushido (`spinb.c`).
+- **Switches beside the matrix of `GTS80` and `SPINBALL`** are not the VPX script's. libpinmame offers
+  each switch once, by the driver's `m2sw`, and that numbers them as column 0: a System 80's slam
+  tilt is 69 (-1 in `sys80.vbs`), its sound test 39 (-4), a Spinball's contact test 20 (-8). ppuc
+  has no other way to reach them.
 - **`GTS3`:** Start is 3 on alphanumeric games and 4 with a DMD. Later ones have a coin door switch, 6.
 - **`WHITESTAR`:** Apollo 13 and GoldenEye have Tilt 1, Start 3, Slam Tilt 8 and the flipper buttons
   63 and 64 (`sega2.vbs`).
