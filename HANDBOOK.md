@@ -1567,6 +1567,15 @@ LEDs are configured as GI (not as lamps) for the string the game colors. If only
 part of a string changes color, the rest of its LEDs belong to another GI string
 in `io-boards.yaml`.
 
+**The GI does not go off with the game.** Only WPC and Sega/Stern Whitestar ROMs
+switch it in PPUC:
+
+- **WPC:** five GI strings, dimmed by the ROM.
+- **Whitestar:** one relay for all of the GI. Its LEDs belong to GI string 1; the
+  strings 2 to 5 stay dark. The GI is on while the ROM boots.
+- **Every other system:** string 1 is always on. Where a coil switches the GI
+  relay, as on Williams System 11, a coil-GI mapping follows it.
+
 **A ball stays in a lock, or in the outhole after a tilt or the game.** The
 boards block every coil while the game-on solenoid is off, but the ROM kicks
 balls then too. Such a coil needs `ignoreGameOn: true` in `io-boards.yaml`

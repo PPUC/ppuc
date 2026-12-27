@@ -127,6 +127,9 @@
 #include <windows.h>
 #endif
 
+static_assert(kGiPlatformWpc == PLATFORM_WPC && kGiPlatformWhitestar == PLATFORM_WHITESTAR,
+              "GiString.h mirrors io-boards' platform numbers");
+
 #define MAIN_LOOP_SLEEP_US 20  // Main loop sleep time in microseconds
 // The switch thread's. libppuc polls the boards every few milliseconds, so a
 // tenth of one adds nothing a player can feel, and on a Pi it is a fifth of the

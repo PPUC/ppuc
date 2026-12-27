@@ -12,6 +12,7 @@
 #include <vector>
 
 #include "GameEngine.h"
+#include "GiString.h"
 #include "PinmameNvramTracking.h"
 #include "RomSpeedTracker.h"
 #include "ScriptObject.h"
@@ -204,7 +205,7 @@ class PluginEngine final : public GameEngine
   bool m_announceAllOutputs = true;
   std::vector<uint8_t> m_lastLamp;  // levels for levelLamps, else 0 or 1
   std::vector<uint8_t> m_lampTop;   // the highest value seen
-  std::vector<uint8_t> m_lastGi;
+  std::vector<GiString> m_giStrings;
   std::vector<GameEngineOutputChange> m_lampChanges;
   std::vector<GameEngineOutputChange> m_giChanges;
   uint64_t m_nextOutputSampleMs = 0;

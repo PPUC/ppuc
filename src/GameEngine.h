@@ -173,9 +173,9 @@ class GameEngine
 
   enum class Capability
   {
-    // PollChangedGis returns anything. PinmameEngine reports false for non-WPC
-    // platforms, where PinMAME's GI is unusable and libppuc forces GI on
-    // instead. This replaces the PLATFORM_WPC test in the main loop.
+    // PollChangedGis returns anything. PluginEngine reports false where the ROM
+    // does not drive the GI (RomDrivesGi in GiString.h) and libppuc keeps it on
+    // instead.
     ChangedGis,
     // The engine reports ball/player. PinmameEngine only once an NVRAM map was
     // found for the ROM; ScriptEngine always.

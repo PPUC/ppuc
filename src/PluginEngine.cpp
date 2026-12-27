@@ -33,7 +33,6 @@ uint64_t NowMs()
           .count());
 }
 
-constexpr int kPlatformWpc = 1;  // PLATFORM_WPC, mirrored to avoid a libppuc include
 // PINMAME_HARDWARE_GEN_WPCFLIPTRON through PINMAME_HARDWARE_GEN_WPC95, mirrored
 // to avoid a libpinmame include: every WPC generation whose flippers the ROM
 // drives through a Fliptronic board.
@@ -155,8 +154,7 @@ bool PluginEngine::HasCapability(Capability capability) const
   switch (capability)
   {
     case Capability::ChangedGis:
-      // PinMAME's GI is unusable outside WPC; libppuc forces GI on there.
-      return m_options.platform == kPlatformWpc;
+      return RomDrivesGi(m_options.platform);
     case Capability::TracksBallAndPlayer:
       return m_tracking.loaded && (m_tracking.currentBall.available || m_tracking.currentPlayer.available);
     case Capability::AudioStream:
@@ -284,7 +282,7 @@ void PluginEngine::OnStateSrcChanged()
   // So the next sample announces every output whatever it reads.
   m_lastLamp.assign(m_lamps.size(), 0);
   m_lampTop.assign(m_lamps.size(), 0);
-  m_lastGi.assign(m_gis.size(), 0);
+  m_giStrings.assign(m_gis.size(), GiString());
   m_announceAllOutputs = true;
 
   m_coilPlan = std::move(plan);
@@ -681,17 +679,17 @@ void PluginEngine::SampleOutputs()
       m_lampChanges.push_back({m_lamps[i].number, on, level, levelOnly});
     }
   }
-  // Skipped entirely where the host cannot use it. Outside WPC, PinMAME's GI is
-  // not the machine's: on a System 4 or 6 game the general illumination is wired
-  // on and the ROM knows nothing about it, and PollChangedGis drops these anyway.
+  // Skipped entirely where PinMAME's GI is not the machine's (RomDrivesGi);
+  // PollChangedGis drops these anyway. After a source change the strings are
+  // new, so each is announced.
   const bool giUsable = HasCapability(Capability::ChangedGis);
   for (size_t i = 0; giUsable && i < m_gis.size(); ++i)
   {
     m_gis[i].Get(m_gis[i].context, &value);
-    if (announceAll || value != m_lastGi[i])
+    const uint8_t level = m_giStrings[i].Level(m_options.platform, value);
+    if (m_giStrings[i].Changed(level))
     {
-      m_lastGi[i] = value;
-      m_giChanges.push_back({m_gis[i].number, value});
+      m_giChanges.push_back({m_gis[i].number, level});
     }
   }
 }
