@@ -223,8 +223,12 @@ set(PPUC_REQUIRED_VPINBALL_PLUGIN_FILES
    "${PPUC_VPINBALL_DIR}/plugins/plugins/ScriptablePlugin.h"
    "${PPUC_VPINBALL_DIR}/plugins/plugins/LoggingPlugin.h"
    "${PPUC_VPINBALL_DIR}/plugins/plugins/VPXPlugin.h"
-   "${PPUC_VPINBALL_DIR}/plugins/plugins/LedStripPlugin.h"
 )
+# Only in PPUC's vpinball fork, and only the executables use it (CpuLedBridge.h).
+# VPX's plugin also builds against VPX's own repository, as vpinball-web does.
+if(NOT PPUC_ONLY_VPX_PLUGIN)
+   list(APPEND PPUC_REQUIRED_VPINBALL_PLUGIN_FILES "${PPUC_VPINBALL_DIR}/plugins/plugins/LedStripPlugin.h")
+endif()
 foreach(PPUC_REQUIRED_VPINBALL_PLUGIN_FILE IN LISTS PPUC_REQUIRED_VPINBALL_PLUGIN_FILES)
    if(NOT EXISTS "${PPUC_REQUIRED_VPINBALL_PLUGIN_FILE}")
       message(FATAL_ERROR
