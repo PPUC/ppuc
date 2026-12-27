@@ -127,7 +127,8 @@
 #include <windows.h>
 #endif
 
-static_assert(kGiPlatformWpc == PLATFORM_WPC && kGiPlatformWhitestar == PLATFORM_WHITESTAR,
+static_assert(kGiPlatformWpc == PLATFORM_WPC && kGiPlatformWhitestar == PLATFORM_WHITESTAR &&
+                  kGiPlatformSam == PLATFORM_SAM,
               "GiString.h mirrors io-boards' platform numbers");
 
 #define MAIN_LOOP_SLEEP_US 20  // Main loop sleep time in microseconds

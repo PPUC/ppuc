@@ -260,10 +260,11 @@ and check whether `../config-tool` should export the new key.
 - Bench test modes (`--switch-test`, `--coil-test`, `--lamp-test`, `--gi-test`,
   `--flasher-test`) depend on `libppuc` behavior. If a regression appears there,
   inspect `../libppuc/src/PPUC.cpp` and `../libppuc/src/RS485Comm.cpp` first.
-- GI follows PinMAME on WPC and Whitestar (`RomDrivesGi` in `src/GiString.h`).
+- GI follows PinMAME on WPC, Whitestar and SAM (`RomDrivesGi` in
+  `src/GiString.h`).
   On the other platforms it is forced on from `libppuc` — older systems such as
-  System 6 do not report usable GI. On Whitestar `libppuc` turns it on as well,
-  and the ROM's relay takes over from there.
+  System 6 do not report usable GI. On Whitestar and SAM `libppuc` turns it on as
+  well, and the ROM's relay takes over from there.
 - Host-side ball search lives here, not in `libppuc`. It is **disabled by
   default** (`--ball-search` / `Runtime.BallSearch`) because newer ROMs
   implement their own search, and it only pulses coils marked

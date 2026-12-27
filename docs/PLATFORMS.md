@@ -60,10 +60,10 @@ by reading only, not with a ROM. `SYS11` includes System 9, `BALLY35` the MPU-17
 - **`WHITESTAR`:** Apollo 13 and GoldenEye have Tilt 1, Start 3, Slam Tilt 8 and the flipper buttons
   63 and 64 (`sega2.vbs`).
 - **`CAPCOM`:** Breakshot has no switch board. Its slam tilt, tilt and buy-in are 29 to 31.
-- **GI on `WHITESTAR`** is one relay, GI string 1, on or off as the ROM switches it. It is on until
+- **GI on `WHITESTAR` and `SAM`** is one relay, GI string 1, on or off as the ROM switches it. It is on until
   the ROM has turned it on once (`src/GiString.h`).
-- **GI elsewhere beside WPC** is always on. PinMAME reports a GI string for `SAM` and `GTS80`, which
-  is not used. On `SYS11`, `DE` and `GTS3` the GI relays are solenoids: `coilGiMappings`
+- **GI elsewhere beside WPC** is always on. PinMAME reports a GI string for `GTS80`, its tilt relay,
+  which is not used. On `SYS11`, `DE` and `GTS3` the GI relays are solenoids: `coilGiMappings`
   follows them, on `SYS11` mostly inverted (the relay turns the GI off).
 
 ### Switches 0 and below
