@@ -1,4 +1,7 @@
 #include "../src/GiString.h"
+
+#include <initializer_list>
+
 #include "doctest.h"
 
 namespace
