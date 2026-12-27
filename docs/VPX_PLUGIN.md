@@ -589,17 +589,25 @@ switchMap: 112:11, 114:12         # optional: table switch -> game switch (a pre
                                   # PinMAME hands them to the ROM as 11/12)
 ```
 
-VPX loads plugins per table session, after loading the table and before
+VPX loads plugins with its player, after loading the table and before
 starting its script, and it rewrites the script's `CreateObject` calls for the
 COM overrides set at that moment. So the plugin looks for the file when it
 loads (`VPXPI_EVT_ON_GAME_START` comes after the script started, too late).
+
+Since December 2026 VPX also goes from its frontend to a table, and from table
+to table, in the same player, without loading its plugins again. No event says
+so before the script starts, but VPX asks for the renderers of its windows
+(`VPXPI_MSG_GET_AUX_RENDERER`) then, with the new table in place: when the
+table is another one, or its session is over, the plugin looks for the file
+again.
+
 If the file is there, it sets itself as the COM override of
 `VPinMAME.Controller` and of `B2S.Server`, since B2S's server binds straight
 to PinMAME's class by name. When PinMAME or B2S load after it and set their
 own, it claims them back on `MSGPI_EVT_ON_PLUGIN_LOADED`. The table's own
 `CreateObject("VPinMAME.Controller")`, `.GameName = "dh_lx2"` and `.Run` then
-start the PPUC game. A table asking for another ROM gets a script error. On
-`VPXPI_EVT_ON_GAME_END` and at unload the overrides go back to PinMAME's and
+start the PPUC game. A table asking for another ROM gets a script error. When
+VPX goes on to another table and at unload the overrides go back to PinMAME's and
 B2S's classes, or to none when their plugins are not loaded. Without the
 file, nothing changes for the table.
 

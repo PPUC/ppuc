@@ -67,6 +67,10 @@ static unsigned int onGameEndMsgId = 0;
 // answers its VPinMAME.Controller and B2S.Server until the table ends.
 static SideLoad sideLoad;
 static bool tookOver = false;
+// The table the side-load was last looked up for, and whether its session is
+// over since. See FollowTable.
+static string checkedTable;
+static bool sessionEnded = false;
 
 LPI_IMPLEMENT_CPP
 
@@ -1848,8 +1852,11 @@ static void AddRenderer(GetAncillaryRendererMsg* msg, const AncillaryRendererDef
 // shows what a DMD would (its video modes among it), and a DMD standing in
 // while the scoreboard is elsewhere or not drawn yet would show a game that
 // is not there.
+static void FollowTable();
+
 static void MSGPIAPI OnGetAuxRenderer(const unsigned int, void*, void* msgData)
 {
+  FollowTable();
   auto* msg = static_cast<GetAncillaryRendererMsg*>(msgData);
   if (controller == nullptr || !controller->GetRunning())
   {
@@ -1932,8 +1939,8 @@ static string TablePath()
 
 // Claims the table's controllers. VPX rewrites the script's CreateObject calls
 // for the overrides set when it loads the script, so this has to happen before
-// that: at plugin load, which VPX does per table session, after the table and
-// before its script. (VPXPI_EVT_ON_GAME_START comes after the script started.)
+// that: at plugin load, and in FollowTable when VPX goes on to another table.
+// (VPXPI_EVT_ON_GAME_START comes after the script started.)
 static void ClaimControllers()
 {
   scriptApi->SetCOMObjectOverride("VPinMAME.Controller", PPUC_Controller_SCD);
@@ -1944,7 +1951,9 @@ static void ClaimControllers()
 // ours for this session.
 static void CheckSideLoad()
 {
-  const string file = SideLoadFileFor(TablePath());
+  checkedTable = TablePath();
+  sessionEnded = false;
+  const string file = SideLoadFileFor(checkedTable);
   std::error_code ec;
   if (file.empty() || !std::filesystem::is_regular_file(file, ec))
   {
@@ -1986,7 +1995,23 @@ static void MSGPIAPI OnPluginLoaded(const unsigned int, void*, void*)
   }
 }
 
-static void MSGPIAPI OnGameEnd(const unsigned int, void*, void*) { GiveBackControllers(); }
+// The controllers stay claimed: VPX's live editor plays the same table again
+// without a word to its plugins before the script. Another table gets them back
+// in FollowTable, and the end of the player in PPUCPluginUnload.
+static void MSGPIAPI OnGameEnd(const unsigned int, void*, void*) { sessionEnded = true; }
+
+// VPX goes from its frontend to a table, and from table to table, without
+// loading its plugins again. No event says so before the script starts, but VPX
+// asks for the renderers of its windows then, with the new table in place.
+static void FollowTable()
+{
+  if (controller != nullptr || (!sessionEnded && TablePath() == checkedTable))
+  {
+    return;
+  }
+  GiveBackControllers();
+  CheckSideLoad();
+}
 
 }  // namespace PPUCPlugin
 

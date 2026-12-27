@@ -253,8 +253,25 @@ int main(int argc, char** argv)
   tableController.Release();
 
   bus.Api().BroadcastMsg(bus.HostEndpointId(), gameEndId, nullptr);
+  Check(bus.ComOverride("VPinMAME.Controller") == ppucClass,
+        "when the table ends, its controllers stay claimed: VPX's live editor plays it again");
+
+  // VPX goes from its frontend to a table and on to the next one without
+  // loading its plugins again; it asks for the renderers before the script.
+  const unsigned int getAuxRendererId = bus.Api().GetMsgID(VPXPI_NAMESPACE, VPXPI_MSG_GET_AUX_RENDERER);
+  auto goToTable = [&](const char* name)
+  {
+    tablePath = (games / "tables" / name).string();
+    GetAncillaryRendererMsg msg{VPXWINDOW_Backglass, 0, 0, nullptr};
+    bus.Api().BroadcastMsg(bus.HostEndpointId(), getAuxRendererId, &msg);
+  };
+  goToTable("Plain Table.vpx");
   Check(bus.ComOverride("VPinMAME.Controller") == nullptr && bus.ComOverride("B2S.Server") == nullptr,
-        "when the table ends, the controllers are handed back");
+        "a table without <table>.ppuc.yaml gets its controllers back");
+  goToTable("Some Table.vpx");
+  Check(bus.ComOverride("VPinMAME.Controller") == ppucClass && bus.ComOverride("B2S.Server") == ppucClass,
+        "a table launched from the frontend is taken over before its script");
+  bus.Api().ReleaseMsgID(getAuxRendererId);
   bus.Api().ReleaseMsgID(gameEndId);
   bus.Api().ReleaseMsgID(getVpxApiId);
 
