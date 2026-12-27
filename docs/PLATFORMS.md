@@ -32,6 +32,8 @@ where they are entered.
 | `SPINBALL` | Spinball | 25 (Bushido 5) | the manual's switch number, 30 to 97 | none: tests 35 to 37 |
 | `TAITO` | Taito do Brasil | 18 | row x 10 + column - 1 | none: Test/Reset 40 |
 | `PLAYMATIC1` | Playmatic, first generation | 17 | (column - 1) x 10 + row | none: Self Test 61 |
+| `PLAYMATIC2` | Playmatic, second generation | 8 | (column - 1) x 10 + row | none: Self Test 6 |
+| `PLAYMATIC4` | Playmatic, fourth generation | 1 | (column - 1) x 10 + row | none: Advance 5 and 8 |
 | `GTS1` | Gottlieb System 1 | 17 | row x 10 + column - 1 | none: Test 0 |
 | `GTS80` | Gottlieb System 80 | 10 | row x 10 + column - 1 | none: Test 7 |
 | `GTS3` | Gottlieb System 3 | 32 | strobe x 10 + return, from 0 | none: Diagnostic -8 |
@@ -59,7 +61,7 @@ by reading only, not with a ROM. `SYS11` includes System 9, `BALLY35` the MPU-17
 ### Where a platform's games differ
 
 - **Flipper buttons** are 82 and 84 (`GTS80` 112 and 114, `GTS3` 141 and 143, `ATARI2` 81 and 83,
-  `ALVING` 114 and 116, `SPINBALL` 131 and 133, `PLAYMATIC1` 102 and 104), whatever the manual's
+  `ALVING` 114 and 116, `SPINBALL` 131 and 133, `PLAYMATIC1`, `2` and `4` 102 and 104), whatever the manual's
   matrix says. PinMAME copies them to the switches the ROM reads (`FLIP_SWNO`, `core.c`) and
   overwrites those. The scripts' 81 and 83 for the upper buttons are PinMAME's end-of-stroke bits:
   they reach no ROM.
@@ -80,11 +82,15 @@ by reading only, not with a ROM. `SYS11` includes System 9, `BALLY35` the MPU-17
   flippers need nothing from it.
 - **`PLAYMATIC1`** is the 1978/79 games (`gl_mPLAYMATIC1`, `1A`). `Play1.vbs`'s self test 59 is
   61 to libpinmame (`play_m2sw`).
-- **Later Playmatic games have no platform yet.** Their game-on is 8 (`Play2.vbs`, "jittery") or 1
-  (`Play4.vbs`), and `play.c` clears its solenoids every second frame and sets each again when the
-  ROM strobes it. A coil strobed before it leaves the game-on off meanwhile. ppuc polls the coils
-  at 1 kHz or so, takes that for the end of the game and cuts the high power. It needs a hold time
-  for the game-on first, tried with a ROM. Spain 82 and Meg-Aaton have no script of their own.
+- **`PLAYMATIC2` and `PLAYMATIC4`** have a game-on with gaps ("jittery", `Play2.vbs`). `play.c` clears
+  its solenoids every second frame and sets each again when the ROM strobes it, so a coil strobed
+  earlier leaves the game-on off meanwhile.
+  - ppuc takes it for off only after 200 ms (`src/GameOnHold.h`). On is on at once. The flippers stay
+    live that much longer after a game or a tilt; the coin door cuts them on the boards at once.
+  - The 200 ms are the driver's longest strobe pass (8 x 20 ms) and a margin, not measured with a ROM.
+  - The other coils have the same gaps and no hold: a coil the ROM keeps on may arrive as several
+    pulses. To be looked at with a ROM.
+- **Spain 82 and Meg-Aaton** (`gl_mPLAYMATIC3*`) have no platform: no script names their game-on.
 - **Switches beside the matrix of `GTS80` and `SPINBALL`** are not the VPX script's. libpinmame offers
   each switch once, by the driver's `m2sw`, and that numbers them as column 0: a System 80's slam
   tilt is 69 (-1 in `sys80.vbs`), its sound test 39 (-4), a Spinball's contact test 20 (-8). ppuc

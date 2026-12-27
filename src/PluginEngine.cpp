@@ -8,6 +8,7 @@
 
 #include "DebugTime.h"
 #include "DmdSampler.h"
+#include "GameOnHold.h"
 #include "PinmameNvramMapLoader.h"
 #include "SegmentDigitDecode.h"
 #include "SwitchNumbers.h"
@@ -415,6 +416,8 @@ void PluginEngine::PollThreadMain()
   std::vector<uint16_t> numbers;
   std::vector<uint8_t> last;
   std::vector<uint8_t> raw;
+  const uint32_t gameOnHoldMs = GameOnHoldMs(m_options.platform);
+  GameOnHold gameOnHold(gameOnHoldMs);
 
   uint64_t ticks = 0;
   uint64_t fetches = 0;
@@ -443,6 +446,7 @@ void PluginEngine::PollThreadMain()
         }
         last.assign(plan.entries.size(), 0);
         raw.assign(plan.entries.size(), 0);
+        gameOnHold.Reset();
         syncAll = true;
       }
       for (size_t i = 0; i < plan.entries.size(); ++i)
@@ -453,6 +457,14 @@ void PluginEngine::PollThreadMain()
       ++fetches;
 
       // --- dispatch phase: outside the gate, PPUC-owned memory only ---
+      if (gameOnHoldMs != 0 && m_options.gameOnSolenoid != 0)
+      {
+        const uint64_t nowMs = NowMs();
+        for (size_t i = 0; i < numbers.size(); ++i)
+        {
+          if (numbers[i] == m_options.gameOnSolenoid) raw[i] = gameOnHold.Filter(raw[i], nowMs);
+        }
+      }
       if (syncAll)
       {
         // States, not changes. No game-running edge either: nothing has
