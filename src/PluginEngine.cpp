@@ -9,6 +9,7 @@
 #include "DebugTime.h"
 #include "DmdSampler.h"
 #include "GameOnHold.h"
+#include "MadeGameOn.h"
 #include "PinmameNvramMapLoader.h"
 #include "SegmentDigitDecode.h"
 #include "SwitchNumbers.h"
@@ -254,6 +255,15 @@ void PluginEngine::OnStateSrcChanged()
         }
       });
 
+  if (MakesGameOn(m_options.platform))
+  {
+    const bool fromLamp = m_options.platform == kGameOnPlatformZac2;
+    for (const OutputEntry& e : fromLamp ? lamps : plan->entries)
+    {
+      if (e.number == (fromLamp ? kZac2GameOnLamp : kZac1GameOverSolenoid)) plan->gameOnSource = e;
+    }
+  }
+
   m_lamps = std::move(lamps);
   m_gis = std::move(gis);
   // The accessors were all just replaced. Whatever the engine believed about
@@ -418,6 +428,7 @@ void PluginEngine::PollThreadMain()
   std::vector<uint8_t> raw;
   const uint32_t gameOnHoldMs = GameOnHoldMs(m_options.platform);
   GameOnHold gameOnHold(gameOnHoldMs);
+  MadeGameOn madeGameOn(m_options.platform);
 
   uint64_t ticks = 0;
   uint64_t fetches = 0;
@@ -444,14 +455,26 @@ void PluginEngine::PollThreadMain()
         {
           numbers.push_back(e.number);
         }
-        last.assign(plan.entries.size(), 0);
-        raw.assign(plan.entries.size(), 0);
+        // A solenoid PinMAME does not have goes behind its own.
+        if (plan.gameOnSource.Get != nullptr)
+        {
+          numbers.push_back(kMadeGameOnSolenoid);
+        }
+        last.assign(numbers.size(), 0);
+        raw.assign(numbers.size(), 0);
         gameOnHold.Reset();
+        madeGameOn.Reset();
         syncAll = true;
       }
       for (size_t i = 0; i < plan.entries.size(); ++i)
       {
         plan.entries[i].Get(plan.entries[i].context, &raw[i]);
+      }
+      if (plan.gameOnSource.Get != nullptr)
+      {
+        uint8_t source = 0;
+        plan.gameOnSource.Get(plan.gameOnSource.context, &source);
+        raw.back() = madeGameOn.State(source, NowMs());
       }
       m_gateActive.fetch_sub(1, std::memory_order_release);
       ++fetches;

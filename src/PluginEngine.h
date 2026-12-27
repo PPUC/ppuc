@@ -126,6 +126,11 @@ class PluginEngine final : public GameEngine
   {
     uint32_t generation = 0;
     std::vector<OutputEntry> entries;
+    // What a made up game-on solenoid follows (MadeGameOn.h). No accessor
+    // where the platform has a real one. The poll thread reads a lamp here that
+    // the main thread reads as well: libpinmame publishes its matrix lamps as
+    // plain bits, so that is a read of a copy and integrates nothing.
+    OutputEntry gameOnSource;
   };
 
   void OnStateSrcAboutToChange();

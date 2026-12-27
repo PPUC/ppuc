@@ -1390,6 +1390,7 @@ if(PPUC_BUILD_TESTS)
       tests/test_bench_balls.cpp
       tests/test_switch_hold.cpp
       tests/test_game_on_hold.cpp
+      tests/test_made_game_on.cpp
       tests/test_gi_string.cpp
       tests/test_service_test_pause.cpp
       tests/test_led_string_walk.cpp
