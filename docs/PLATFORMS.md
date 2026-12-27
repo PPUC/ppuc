@@ -29,6 +29,41 @@ where they are entered.
 | `GTS3` | Gottlieb System 3 | 32 | strobe x 10 + return, from 0 | none: Diagnostic -8 |
 | `CAPCOM` | Capcom | 51 | column x 8 + row + 8 | none: Diagnostic 8 |
 
+Checked in December 2026 against the VPX scripts and PinMAME's drivers (`src/wpc/*.c`), all but SAM
+by reading only, not with a ROM. `SYS11` includes System 9, `BALLY35` the MPU-17 and Nuova Bell,
+`GTS80` the 80A and 80B.
+
+### Lamps
+
+| Platform | Lamp number |
+| --- | --- |
+| `WPC` | column x 10 + row |
+| `GTS80` | (column - 1) x 8 + row, from 0. 0 is the game-on relay, 1 the tilt relay |
+| `GTS3` | strobe x 10 + return, both from 0 |
+| `SPIKE1` | the manual's light number |
+| all others | (column - 1) x 8 + row, from 1 |
+
+- **Lamp 0** of `GTS80` and `GTS3` is a lamp. On a lamp matrix or an output of its own the board
+  takes 0 for none, so libppuc gives it a free number on the bus. Elsewhere 0 is refused.
+- **Bally 6803** has two halves on one matrix: 1 to 48 and 49 to 96, by the phase of the AC.
+
+### Where a platform's games differ
+
+- **Flipper buttons** are 82 and 84 (`GTS80` 112 and 114, `GTS3` 141 and 143), whatever the manual's
+  matrix says. PinMAME copies them to the switches the ROM reads (`FLIP_SWNO`, `core.c`) and
+  overwrites those. The scripts' 81 and 83 for the upper buttons are PinMAME's end-of-stroke bits:
+  they reach no ROM.
+- **Game-on exists for some ROM versions only** on `WHITESTAR` (15, `se.c`) and `CAPCOM` (51,
+  `capgames.c`: `pmv112`, `pmv112r`, `abv106`, `bsv103`, `ffv104`, `bbb109`, `kpb105`), as on `SAM`.
+- **`STERN`:** an MPU-100 has coins at 9 to 11 and slam tilt at 16, an MPU-200 at 1 to 3 and 8.
+- **`GTS3`:** Start is 3 on alphanumeric games and 4 with a DMD. Later ones have a coin door switch, 6.
+- **`WHITESTAR`:** Apollo 13 and GoldenEye have Tilt 1, Start 3, Slam Tilt 8 and the flipper buttons
+  63 and 64 (`sega2.vbs`).
+- **`CAPCOM`:** Breakshot has no switch board. Its slam tilt, tilt and buy-in are 29 to 31.
+- **GI beside WPC** is always on. PinMAME reports a GI string for `WHITESTAR`, `SAM` and `GTS80`,
+  which is not used. On `SYS11`, `DE` and `GTS3` the GI relays are solenoids: `coilGiMappings`
+  follows them, on `SYS11` mostly inverted (the relay turns the GI off).
+
 ### Switches 0 and below
 
 PinMAME numbers what a machine has beside its matrix 0 and below. The bus and PPUC's rules know 0
