@@ -24,14 +24,16 @@ where they are entered.
 | `BALLY35` | Bally AS-2518 | 19 | (column - 1) x 8 + row | none: Self Test -7 |
 | `BALLY6803` | Bally 6803 | 19 | (column - 1) x 8 + row | none |
 | `STERN` | Stern MPU-100/200 | 19 | (column - 1) x 8 + row | none: Self Test -7 |
+| `NUOVA` | Nuova Bell | 19 | (column - 1) x 8 + row | none: Self Test -7 |
+| `HANKIN` | Hankin | 19 | (column - 1) x 8 + row | none: Self Test -7 |
 | `GTS1` | Gottlieb System 1 | 17 | row x 10 + column - 1 | none: Test 0 |
 | `GTS80` | Gottlieb System 80 | 10 | row x 10 + column - 1 | none: Test 7 |
 | `GTS3` | Gottlieb System 3 | 32 | strobe x 10 + return, from 0 | none: Diagnostic -8 |
 | `CAPCOM` | Capcom | 51 | column x 8 + row + 8 | none: Diagnostic 8 |
 
 Checked in December 2026 against the VPX scripts and PinMAME's drivers (`src/wpc/*.c`), all but SAM
-by reading only, not with a ROM. `SYS11` includes System 9, `BALLY35` the MPU-17 and Nuova Bell,
-`GTS80` the 80A and 80B.
+by reading only, not with a ROM. `SYS11` includes System 9, `BALLY35` the MPU-17, `GTS80` the
+80A and 80B.
 
 ### Lamps
 
@@ -56,6 +58,11 @@ by reading only, not with a ROM. `SYS11` includes System 9, `BALLY35` the MPU-17
 - **Game-on exists for some ROM versions only** on `WHITESTAR` (15, `se.c`) and `CAPCOM` (51,
   `capgames.c`: `pmv112`, `pmv112r`, `abv106`, `bsv103`, `ffv104`, `bbb109`, `kpb105`), as on `SAM`.
 - **`STERN`:** an MPU-100 has coins at 9 to 11 and slam tilt at 16, an MPU-200 at 1 to 3 and 8.
+- **`NUOVA`** is `BALLY35` under its own name: the same MPU and the same driver (`nuova.c`, `GEN_BY35`).
+  A libppuc that does not know the name takes it for `SYS11`, which works the same.
+- **`HANKIN`** runs on Bally's driver with the switch returns reversed (`BY35HW_REVSW`), so tilt is 2,
+  start 3, slam tilt 9 and coin 16. The CPU diagnostic button is -6 as `by35.c` reads it, not the
+  -4 of `Hankin.vbs`.
 - **`GTS3`:** Start is 3 on alphanumeric games and 4 with a DMD. Later ones have a coin door switch, 6.
 - **`WHITESTAR`:** Apollo 13 and GoldenEye have Tilt 1, Start 3, Slam Tilt 8 and the flipper buttons
   63 and 64 (`sega2.vbs`).
