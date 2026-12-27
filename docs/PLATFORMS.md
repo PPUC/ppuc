@@ -30,6 +30,8 @@ where they are entered.
 | `ATARI2` | Atari Generation 2 | 16 | (column - 1) x 8 + row - 1, from 0 | none: Self Test 0 |
 | `ALVING` | Alvin G. | 27 | (column - 1) x 8 + row | none: Test -7, Enter -6 |
 | `SPINBALL` | Spinball | 25 (Bushido 5) | the manual's switch number, 30 to 97 | none: tests 35 to 37 |
+| `TAITO` | Taito do Brasil | 18 | row x 10 + column - 1 | none: Test/Reset 40 |
+| `PLAYMATIC1` | Playmatic, first generation | 17 | (column - 1) x 10 + row | none: Self Test 61 |
 | `GTS1` | Gottlieb System 1 | 17 | row x 10 + column - 1 | none: Test 0 |
 | `GTS80` | Gottlieb System 80 | 10 | row x 10 + column - 1 | none: Test 7 |
 | `GTS3` | Gottlieb System 3 | 32 | strobe x 10 + return, from 0 | none: Diagnostic -8 |
@@ -46,17 +48,18 @@ by reading only, not with a ROM. `SYS11` includes System 9, `BALLY35` the MPU-17
 | `WPC` | column x 10 + row |
 | `GTS80` | (column - 1) x 8 + row, from 0. 0 is the game-on relay, 1 the tilt relay |
 | `GTS3` | strobe x 10 + return, both from 0 |
+| `TAITO` | strobe x 10 + line (L0 to L3), both from 0, up to 153 |
 | `SPIKE1` | the manual's light number |
 | all others | (column - 1) x 8 + row, from 1 |
 
-- **Lamp 0** of `GTS80` and `GTS3` is a lamp. On a lamp matrix or an output of its own the board
+- **Lamp 0** of `GTS80`, `GTS3` and `TAITO` is a lamp. On a lamp matrix or an output of its own the board
   takes 0 for none, so libppuc gives it a free number on the bus. Elsewhere 0 is refused.
 - **Bally 6803** has two halves on one matrix: 1 to 48 and 49 to 96, by the phase of the AC.
 
 ### Where a platform's games differ
 
 - **Flipper buttons** are 82 and 84 (`GTS80` 112 and 114, `GTS3` 141 and 143, `ATARI2` 81 and 83,
-  `ALVING` 114 and 116, `SPINBALL` 131 and 133), whatever the manual's
+  `ALVING` 114 and 116, `SPINBALL` 131 and 133, `PLAYMATIC1` 102 and 104), whatever the manual's
   matrix says. PinMAME copies them to the switches the ROM reads (`FLIP_SWNO`, `core.c`) and
   overwrites those. The scripts' 81 and 83 for the upper buttons are PinMAME's end-of-stroke bits:
   they reach no ROM.
@@ -71,6 +74,17 @@ by reading only, not with a ROM. `SYS11` includes System 9, `BALLY35` the MPU-17
 - **`ATARI2`** is Superman, Hercules and Road Runner. The first generation has no game-on solenoid:
   PinMAME keeps its flippers live all the time (`core_updateSw(TRUE)`, `atari.c`).
 - **`SPINBALL`:** the game-on is 25 on Mach 2, Jolly Park and Verne's World, 5 on Bushido (`spinb.c`).
+- **`TAITO`** is every game of `taito.c` but the Mr. Black with a Z80 (`mrblkz80`): its game-on is 17
+  and its switches count (column - 1) x 8 + row. libpinmame offers a Taito's flipper buttons as 1089
+  and 1091 (`TAITO_m2sw`), which a bus number cannot name. No ROM reads them, so the board's
+  flippers need nothing from it.
+- **`PLAYMATIC1`** is the 1978/79 games (`gl_mPLAYMATIC1`, `1A`). `Play1.vbs`'s self test 59 is
+  61 to libpinmame (`play_m2sw`).
+- **Later Playmatic games have no platform yet.** Their game-on is 8 (`Play2.vbs`, "jittery") or 1
+  (`Play4.vbs`), and `play.c` clears its solenoids every second frame and sets each again when the
+  ROM strobes it. A coil strobed before it leaves the game-on off meanwhile. ppuc polls the coils
+  at 1 kHz or so, takes that for the end of the game and cuts the high power. It needs a hold time
+  for the game-on first, tried with a ROM. Spain 82 and Meg-Aaton have no script of their own.
 - **Switches beside the matrix of `GTS80` and `SPINBALL`** are not the VPX script's. libpinmame offers
   each switch once, by the driver's `m2sw`, and that numbers them as column 0: a System 80's slam
   tilt is 69 (-1 in `sys80.vbs`), its sound test 39 (-4), a Spinball's contact test 20 (-8). ppuc
