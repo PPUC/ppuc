@@ -3,7 +3,7 @@
 #include <cstdint>
 
 // Bridges the gaps PinMAME makes in the game-on solenoid of the later Playmatic
-// games.
+// games and may make in that of the later Inder games.
 //
 // play.c clears all solenoids every second frame and sets each again when the
 // ROM strobes it. Whenever another coil comes first, the game-on is off until
@@ -13,6 +13,7 @@
 // libppuc's platform numbers (its src/Platforms.h, not installed for ppuc).
 inline constexpr int kGameOnPlatformPlaymatic2 = 46;
 inline constexpr int kGameOnPlatformPlaymatic4 = 47;
+inline constexpr int kGameOnPlatformInder2 = 54;
 
 // How long the solenoid must be off to count as off. The gap is one pass of the
 // ROM's lamp and solenoid strobe: 8 columns, one per interrupt, which play.c
@@ -23,9 +24,16 @@ inline constexpr int kGameOnPlatformPlaymatic4 = 47;
 // coin door cuts them on the boards, without this.
 inline constexpr uint32_t kPlaymaticGameOnHoldMs = 200;
 
+// inder.c clears its solenoids every fourth frame and shows what the ROM wrote
+// again within the next one, 17 ms. How often the ROM writes them is not known.
+// Once per pass of its 8 display digits, one per interrupt at 180 to 250 Hz,
+// would be up to 44 ms. The Playmatics' time covers that well.
+inline constexpr uint32_t kInderGameOnHoldMs = kPlaymaticGameOnHoldMs;
+
 // 0 where PinMAME reports the solenoid steadily: everywhere else.
 inline constexpr uint32_t GameOnHoldMs(int platform)
 {
+  if (platform == kGameOnPlatformInder2) return kInderGameOnHoldMs;
   return platform == kGameOnPlatformPlaymatic2 || platform == kGameOnPlatformPlaymatic4 ? kPlaymaticGameOnHoldMs : 0;
 }
 

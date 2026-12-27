@@ -258,9 +258,12 @@ void PluginEngine::OnStateSrcChanged()
   if (MakesGameOn(m_options.platform))
   {
     const bool fromLamp = m_options.platform == kGameOnPlatformZac2;
+    const bool mac = m_options.platform == kGameOnPlatformMac;
+    const uint16_t source = fromLamp ? kZac2GameOnLamp : mac ? kMacGameOnSolenoid : kZac1GameOverSolenoid;
     for (const OutputEntry& e : fromLamp ? lamps : plan->entries)
     {
-      if (e.number == (fromLamp ? kZac2GameOnLamp : kZac1GameOverSolenoid)) plan->gameOnSource = e;
+      if (e.number == source) plan->gameOnSource = e;
+      if (mac && e.number == kMacGameOnSolenoid2) plan->gameOnSource2 = e;
     }
   }
 
@@ -474,7 +477,9 @@ void PluginEngine::PollThreadMain()
       {
         uint8_t source = 0;
         plan.gameOnSource.Get(plan.gameOnSource.context, &source);
-        raw.back() = madeGameOn.State(source, NowMs());
+        uint8_t source2 = 0;
+        if (plan.gameOnSource2.Get != nullptr) plan.gameOnSource2.Get(plan.gameOnSource2.context, &source2);
+        raw.back() = madeGameOn.State(source, source2, NowMs());
       }
       m_gateActive.fetch_sub(1, std::memory_order_release);
       ++fetches;

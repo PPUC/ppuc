@@ -1,13 +1,16 @@
 #include "../src/GameOnHold.h"
 #include "doctest.h"
 
-TEST_CASE("Only the later Playmatic games hold their game-on solenoid")
+TEST_CASE("Only the later Playmatic and Inder games hold their game-on solenoid")
 {
   CHECK(GameOnHoldMs(kGameOnPlatformPlaymatic2) == kPlaymaticGameOnHoldMs);
   CHECK(GameOnHoldMs(kGameOnPlatformPlaymatic4) == kPlaymaticGameOnHoldMs);
+  CHECK(GameOnHoldMs(kGameOnPlatformInder2) == kInderGameOnHoldMs);
   for (int platform = 0; platform < 256; ++platform)
   {
-    if (platform == kGameOnPlatformPlaymatic2 || platform == kGameOnPlatformPlaymatic4) continue;
+    if (platform == kGameOnPlatformPlaymatic2 || platform == kGameOnPlatformPlaymatic4 ||
+        platform == kGameOnPlatformInder2)
+      continue;
     CAPTURE(platform);
     CHECK(GameOnHoldMs(platform) == 0);
   }

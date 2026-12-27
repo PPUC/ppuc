@@ -36,6 +36,12 @@ where they are entered.
 | `PLAYMATIC4` | Playmatic, fourth generation | 1 | (column - 1) x 10 + row | none: Advance 5 and 8 |
 | `ZAC1` | Zaccaria, first generation | 33, made by ppuc | (column - 1) x 8 + row - 1, from 0 | none: Diagnostics 0, Programming -2 |
 | `ZAC2` | Zaccaria, second generation | 33, made by ppuc | (column - 1) x 8 + row - 1, from 0 | none: Advance 0, Return 1 |
+| `INDER1` | Inder, 1979 and 1980 | 9 | (column + 2) x 10 + row - 1, from 30 | none |
+| `INDER2` | Inder, from 1985 | 5 | (column + 4) x 10 + row - 1, from 50 | none: Economic Adjusts 56, Self Test 57 |
+| `PEYPER` | Peyper, Sonic, Video Dens | 30 | (column - 1) x 10 + row - 1, from 0 | none |
+| `MAC` | MAC | 33, made by ppuc | (column - 1) x 8 + row | none: SW1 -1, Reset RAM 7 |
+| `CICPLAY` | CICPlay | 9 | (column - 1) x 8 + row | none: SW1 -1 |
+| `LTD3` | LTD System III | 17 | (column - 1) x 8 + row | none |
 | `GTS1` | Gottlieb System 1 | 17 | row x 10 + column - 1 | none: Test 0 |
 | `GTS80` | Gottlieb System 80 | 10 | row x 10 + column - 1 | none: Test 7 |
 | `GTS3` | Gottlieb System 3 | 32 | strobe x 10 + return, from 0 | none: Diagnostic -8 |
@@ -63,7 +69,8 @@ by reading only, not with a ROM. `SYS11` includes System 9, `BALLY35` the MPU-17
 ### Where a platform's games differ
 
 - **Flipper buttons** are 82 and 84 (`GTS80` 112 and 114, `GTS3` 141 and 143, `ATARI2` 81 and 83,
-  `ALVING` 114 and 116, `SPINBALL` 131 and 133, `PLAYMATIC1`, `2` and `4` 102 and 104, `ZAC1` and `ZAC2` 81 and 83), whatever the manual's
+  `ALVING` 114 and 116, `SPINBALL` 131 and 133, `PLAYMATIC1`, `2` and `4` 102 and 104, `ZAC1` and `ZAC2` 81 and 83,
+  `INDER1` 131 and 133, `INDER2` 151 and 153, `PEYPER` 101 and 103), whatever the manual's
   matrix says. PinMAME copies them to the switches the ROM reads (`FLIP_SWNO`, `core.c`) and
   overwrites those. The scripts' 81 and 83 for the upper buttons are PinMAME's end-of-stroke bits:
   they reach no ROM.
@@ -100,6 +107,21 @@ by reading only, not with a ROM. `SYS11` includes System 9, `BALLY35` the MPU-17
   - `ZAC2`: on while lamp 20 is on.
   - The three prototype games (`zacproto.c`, game-on 17) and Tecnoplay's (`tecnoplay.vbs`) have other
     numbers and no platform.
+- **`INDER1` and `INDER2`** are two drivers with a game-on each (`inderp.c` 9, `inder.c` 5).
+  - `inder_centaur.vbs` and `inder_skateboard.vbs` have the flipper buttons at 151 and 153. The
+    driver of these games numbers them 131 and 133 (`INDERP_m2sw`).
+  - `inder.c` clears its solenoids every fourth frame and relies on the ROM writing them again within
+    the next. How often it does is not known, so ppuc holds this game-on for 200 ms as well
+    (`src/GameOnHold.h`). The other coils have no hold.
+- **`PEYPER`:** `peyper.vbs`, `solarwars.vbs` and the driver disagree. PPUC follows the driver:
+  - Game-on is 30, which `peyper.c` makes of a lamp and releases the flippers with. The scripts have 17.
+  - The flipper buttons are 101 and 103 (`PEYPER_m2sw`). The scripts' 81 and 83 are other switches.
+  - Sir Lancelot (`lancelot.c`) is other hardware and has no platform.
+- **`MAC` and `CICPLAY`** share `mac.c`, which releases the flippers with solenoids 9 and 15 together on
+  a MAC and with 9 on a CICPlay. The boards know one game-on solenoid, so ppuc makes 33 of the two
+  (`src/MadeGameOn.h`). `mac.vbs` has 10, which the driver does not use for it.
+- **`LTD3`** is System III. System 4 has no platform: `ltd.c` calls `core_updateSw(0)`, the ROM drives
+  the flipper coils itself, and nothing says that a game runs. The boards would cut every coil.
 - **Switches beside the matrix of `GTS80` and `SPINBALL`** are not the VPX script's. libpinmame offers
   each switch once, by the driver's `m2sw`, and that numbers them as column 0: a System 80's slam
   tilt is 69 (-1 in `sys80.vbs`), its sound test 39 (-4), a Spinball's contact test 20 (-8). ppuc

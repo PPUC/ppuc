@@ -131,6 +131,8 @@ class PluginEngine final : public GameEngine
     // the main thread reads as well: libpinmame publishes its matrix lamps as
     // plain bits, so that is a read of a copy and integrates nothing.
     OutputEntry gameOnSource;
+    // The second one a MAC has.
+    OutputEntry gameOnSource2;
   };
 
   void OnStateSrcAboutToChange();
