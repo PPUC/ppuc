@@ -90,7 +90,7 @@ source of PPUC itself is https://github.com/PPUC/ppuc at the commit a release is
 | AppImage runtime (type2-runtime) | 20251108 | MIT; statically links libfuse 3 (LGPL-2.1), squashfuse (BSD-2-Clause), zstd, zlib, musl | the start of each Linux AppImage |
 | GCC runtime library (libstdc++) | the build's, from Ubuntu's toolchain PPA | GPL-3.0-or-later WITH GCC-exception-3.1 | `compat/libstdc++.so.6` (Linux AppImage) |
 | libgpiod | 1.6.3, Ubuntu 22.04's | LGPL-2.1-or-later | `libgpiod.so.2` (Linux aarch64 AppImage, shared) |
-| io-boards firmware | c5505f44 | GPL-3.0 | `firmware/*.uf2`, `sim/` |
+| io-boards firmware | 2538c826 | GPL-3.0 | `firmware/*.uf2`, `sim/` |
 | arduino-pico, Pico SDK, TinyUSB | 6.3.2, 079c6f39, 86ad6e56 | LGPL-2.1-or-later, BSD-3-Clause, MIT | compiled into the firmware |
 | Adafruit_NeoPixel, WS2812FX, Bounce2, WavePWM | b1dc07a3, 0f992434, 6545c10e, 76b1f1fe | LGPL-3.0, MIT, MIT, CC-BY-4.0 | compiled into the firmware |
 
@@ -496,7 +496,7 @@ written authorization of the copyright holder.
 ## libppuc
 
 - Upstream: https://github.com/PPUC/libppuc
-- Revision: dc570e2f74af417fda1dfa09ef25a34bdc06400a
+- Revision: 0deefbf5048bb8aa6e2915aa3d146e2ba1ace16d
 - License: GPL-3.0 (`LICENSE`)
 - Copyright: the PPUC contributors
 - Use: shared library `libppuc` (`ppuc64.dll` on Windows).
@@ -2178,7 +2178,7 @@ are in it, and its NeoPixel stand-in is under Adafruit_NeoPixel's LGPL-3.0.
 ### io-boards
 
 - Upstream: https://github.com/PPUC/io-boards
-- Revision: c5505f44ef191005e9d6e67a6f355d4232a42bc8 (libppuc's `IO_BOARDS_SHA`)
+- Revision: 2538c826781fc97b1b9eadc0b2f13e7c1ac6b482 (libppuc's `IO_BOARDS_SHA`)
 - License: GPL-3.0 (`LICENSE`)
 - Copyright: the PPUC contributors
 
