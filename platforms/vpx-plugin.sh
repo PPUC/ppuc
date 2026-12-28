@@ -131,7 +131,7 @@ fetch_vpx_sdl_headers() {
       mkdir "${repo}"
       (
          cd "${repo}"
-         curl -sfL "https://github.com/libsdl-org/${repo}/archive/${sha}.tar.gz" -o source.tar.gz
+         curl -sSfL --retry 3 "https://github.com/libsdl-org/${repo}/archive/${sha}.tar.gz" -o source.tar.gz
          # Only what is used: the whole archive has symlinks (Xcode's
          # frameworks) that Git's tar on Windows cannot make.
          tar xzf source.tar.gz "${repo}-${sha}/include" ${extra:+"${repo}-${sha}/${extra}"}
@@ -201,7 +201,7 @@ if [ "$(cat SDL3_image_dll/cache.txt 2>/dev/null)" != "${SDL_IMAGE_KEY}" ] ||
    mkdir SDL3_image_dll
    (
       cd SDL3_image_dll
-      curl -sfL "https://github.com/libsdl-org/SDL/archive/${VPX_SDL_SHA}.tar.gz" -o SDL.tar.gz
+      curl -sSfL --retry 3 "https://github.com/libsdl-org/SDL/archive/${VPX_SDL_SHA}.tar.gz" -o SDL.tar.gz
       tar xzf SDL.tar.gz --exclude='*/Xcode/*'
       mv "SDL-${VPX_SDL_SHA}" SDL
       if [ "${ARCH}" = "x64" ]; then
@@ -211,7 +211,7 @@ if [ "$(cat SDL3_image_dll/cache.txt 2>/dev/null)" != "${SDL_IMAGE_KEY}" ] ||
          -DSDL_SHARED=ON -DSDL_STATIC=OFF -DSDL_TEST_LIBRARY=OFF
       cmake --build SDL/build --config "${BUILD_TYPE}"
 
-      curl -sfL "https://github.com/libsdl-org/SDL_image/archive/${VPX_SDL_IMAGE_SHA}.tar.gz" -o SDL_image.tar.gz
+      curl -sSfL --retry 3 "https://github.com/libsdl-org/SDL_image/archive/${VPX_SDL_IMAGE_SHA}.tar.gz" -o SDL_image.tar.gz
       tar xzf SDL_image.tar.gz --exclude='*/Xcode/*'
       mv "SDL_image-${VPX_SDL_IMAGE_SHA}" SDL_image
       if [ "${ARCH}" = "x64" ]; then
@@ -241,7 +241,7 @@ fi
 DR_MP3="SDL3_mixer/SDL_mixer/src/dr_libs/dr_mp3.h"
 if [ "$(cat SDL3_mixer/dr_mp3.txt 2>/dev/null)" != "${SDL_MIXER_SHA}" ] || [ ! -f "${DR_MP3}" ]; then
    mkdir -p "$(dirname "${DR_MP3}")"
-   curl -sfL "https://raw.githubusercontent.com/libsdl-org/SDL_mixer/${SDL_MIXER_SHA}/src/dr_libs/dr_mp3.h" -o "${DR_MP3}"
+   curl -sSfL --retry 3 "https://raw.githubusercontent.com/libsdl-org/SDL_mixer/${SDL_MIXER_SHA}/src/dr_libs/dr_mp3.h" -o "${DR_MP3}"
    echo "${SDL_MIXER_SHA}" > SDL3_mixer/dr_mp3.txt
 fi
 
@@ -252,7 +252,7 @@ fi
 if [ -n "${LIBPPUC_SOURCE_DIR:-}" ]; then
    LIBPPUC_CONFIG="$(cat "${LIBPPUC_SOURCE_DIR}/platforms/config.sh")"
 else
-   LIBPPUC_CONFIG="$(curl -sfL "https://raw.githubusercontent.com/PPUC/libppuc/${LIBPPUC_SHA}/platforms/config.sh")"
+   LIBPPUC_CONFIG="$(curl -sSfL --retry 3 "https://raw.githubusercontent.com/PPUC/libppuc/${LIBPPUC_SHA}/platforms/config.sh")"
 fi
 YAML_CPP_SHA="$(printf '%s\n' "${LIBPPUC_CONFIG}" | sed -n 's/^YAML_CPP_SHA=//p' | head -1)"
 if [ -z "${YAML_CPP_SHA}" ]; then
@@ -315,7 +315,7 @@ rm -f "${RUNTIME_LIBS}"/*yaml-cpp*
 # (the PinMAME plugin's messages, which the plugin answers in PinMAME's place).
 fetch_header() { # $1 URL, $2 file
    mkdir -p "$(dirname "$2")"
-   curl -sfL "$1" -o "$2.new" || { echo "Cannot fetch $1" >&2; exit 1; }
+   curl -sSfL --retry 3 "$1" -o "$2.new" || { echo "Cannot fetch $1" >&2; exit 1; }
    mv "$2.new" "$2"
 }
 IO_BOARDS_SHA="$(printf '%s\n' "${LIBPPUC_CONFIG}" | sed -n 's/^IO_BOARDS_SHA=//p' | head -1)"
