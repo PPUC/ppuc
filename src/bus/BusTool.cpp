@@ -696,7 +696,8 @@ class BusTool
     {
       for (const YAML::Node& output : yaml["pwmOutput"])
       {
-        if (output["number"])
+        // A GI string's output: its number is the string's.
+        if (output["number"] && output["type"].as<std::string>("") != "gi")
         {
           m_maxPulse[output["number"].as<int>()] = output["maxPulseTime"] ? output["maxPulseTime"].as<int>(0) : 0;
         }
@@ -756,6 +757,17 @@ class BusTool
     if (m_ppuc->GetGameOnSolenoid() != 0)
     {
       m_ppuc->SetSolenoidState(m_ppuc->GetGameOnSolenoid(), 1);
+    }
+
+    // A flipper the boards drive takes no coil command, so its test would do
+    // nothing: with its fast-flip off it is a coil like any other. Its button
+    // is an input here; no game runs that would enable it.
+    for (const PPUCCoil& coil : m_ppuc->GetCoils())
+    {
+      if (m_ppuc->IsBoardFlipperCoil(coil.number))
+      {
+        m_ppuc->SetFastFlipEnabled(coil.number, false);
+      }
     }
 
     std::string coils = "[";

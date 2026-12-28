@@ -3392,9 +3392,44 @@ static void AllTestOutputsOff()
     }
 }
 
+// A flipper the boards drive takes no coil command: a coil test of it did
+// nothing, without a word. For as long as a test is open its fast-flip is off,
+// which hands the coil to the host; one the rules had off already stays off.
+static std::vector<int> g_testBoardFlippers;
+
+static bool TakeBoardFlippersForTest()
+{
+    if (pPpuc == nullptr || !g_testBoardFlippers.empty())
+    {
+        return false;
+    }
+    for (const PPUCCoil& coil : pPpuc->GetCoils())
+    {
+        if (pPpuc->IsBoardFlipperCoil(coil.number) && pPpuc->IsFastFlipEnabled(coil.number) &&
+            pPpuc->SetFastFlipEnabled(coil.number, false))
+        {
+            g_testBoardFlippers.push_back(coil.number);
+        }
+    }
+    return !g_testBoardFlippers.empty();
+}
+
+static void ReturnBoardFlippersAfterTest()
+{
+    for (const int coil : g_testBoardFlippers)
+    {
+        if (pPpuc != nullptr)
+        {
+            pPpuc->SetFastFlipEnabled(coil, true);
+        }
+    }
+    g_testBoardFlippers.clear();
+}
+
 static void CloseServiceTest()
 {
     AllTestOutputsOff();
+    ReturnBoardFlippersAfterTest();
     g_serviceTest.walking = false;
     // The test left every lamp it lit off, whatever the game had there. Back
     // to what the game and the rules show, before the game runs again.
@@ -3466,6 +3501,13 @@ static bool OpenServiceTest(TestKind kind)
             row.port = step.port;
             row.description = step.description;
             g_serviceTest.rows.push_back(row);
+        }
+
+        if (kind == TestKind::Coils && TakeBoardFlippersForTest())
+        {
+            // Switching a fast-flip drops its coil: it has to reach the boards
+            // before the first pulse does.
+            std::this_thread::sleep_for(std::chrono::milliseconds(100));
         }
 
         // Coils and flashers need high power. During a game it is already up,
@@ -4117,6 +4159,7 @@ static void MonitorReleaseGameOn()
         g_monitorRaisedGameOn = false;
     }
     g_monitorPowerReadyMs = 0;
+    ReturnBoardFlippersAfterTest();
 }
 
 static void FireSelectedCoil()
@@ -4145,6 +4188,13 @@ static void FireSelectedCoil()
 
     const int index = std::clamp(g_coilSelection, 0, static_cast<int>(g_coilMonitorEntries.size()) - 1);
     const MonitorEntry& entry = g_coilMonitorEntries[index];
+    // Only once a flipper is asked for: during a game they are the player's.
+    if (pPpuc->IsBoardFlipperCoil(entry.number) && TakeBoardFlippersForTest())
+    {
+        g_monitorPowerReadyMs = SDL_GetTicks() + 150;
+        printf("PPUC: monitor took the flippers from the boards; press again to fire\n");
+        return;
+    }
     printf("PPUC: monitor firing coil %d (%s)\n", entry.number, entry.description.c_str());
     // Through the interceptor, so the pulse behaves exactly like one a rule
     // asks for: the engine's own state for this coil is restored afterwards.

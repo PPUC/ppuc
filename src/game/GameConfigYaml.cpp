@@ -114,6 +114,8 @@ MachineDevices CollectDeclaredDevices(const YAML::Node& root)
       if (!item["number"]) continue;
       const int number = item["number"].as<int>();
       const std::string type = item["type"] ? item["type"].as<std::string>() : "coil";
+      // An output of a GI string: its number is the string's, no coil's.
+      if (type == "gi") continue;
       if (type == "lamp")
       {
         devices.lamps.push_back(number);

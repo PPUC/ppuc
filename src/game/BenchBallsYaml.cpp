@@ -163,6 +163,8 @@ bool LoadDevices(const std::string& path, std::vector<Device>* pSwitches, std::v
       for (const auto& node : list)
       {
         if (!node["number"]) continue;
+        // A GI string's output: its number is the string's.
+        if (output && node["type"] && node["type"].as<std::string>() == "gi") continue;
         Device device;
         device.number = node["number"].as<int>();
         device.board = node["board"] ? node["board"].as<int>() : 0;

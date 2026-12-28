@@ -53,6 +53,7 @@ platform: WPC
 debug: false
 coinDoorClosedSwitch: 22
 gameOnSolenoid: 25
+boardFlippers: true
 boards:
   -
     number: 1
@@ -102,6 +103,18 @@ pwmOutput:
     holdPowerActivationTime: 0
     fastFlipSwitch: 0
     type: solenoid
+  -
+    description: 'Left Flipper'
+    board: 1
+    port: 22
+    number: 9
+    power: 176
+    minPulseTime: 0
+    maxPulseTime: 40
+    holdPower: 51
+    holdPowerActivationTime: 30
+    fastFlipSwitch: 11
+    type: coil
   -
     description: 'Game On'
     board: 1
@@ -218,6 +231,13 @@ time.sleep(0.6)
 pins = [json.loads(l) for l in events[mark:] if b'"ev":"pin"' in l]
 coil_pin = [e for e in pins if e.get("board") == 1 and e.get("pin") == 19 and e.get("value", 0) > 0]
 check("the board drove the coil's pin", len(coil_pin) >= 1)
+# The boards take no coil command for a flipper of their own; a coil test has to.
+mark = len(events)
+ask({"cmd": "coil", "number": 9})
+time.sleep(0.4)
+flipper = [json.loads(l) for l in events[mark:] if b'"ev":"pin"' in l]
+check("the bench fires a flipper the boards drive",
+      any(e.get("pin") == 22 and e.get("value", 0) > 0 for e in flipper))
 ask({"cmd": "close"})
 p.stdin.close()
 p.wait(timeout=10)

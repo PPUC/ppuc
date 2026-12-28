@@ -75,6 +75,17 @@ TEST_CASE("a game-on solenoid of 0 declares no coil 0")
   CHECK(config.gameOnCoil == 0);
 }
 
+TEST_CASE("an output of a GI string is no coil of the game")
+{
+  std::string yaml = Machine("30");
+  const std::string coil = "  - {number: 1, board: 1, port: 3, type: coil}\n";
+  yaml.replace(yaml.find(coil), coil.size(), coil + "  - {number: 30, board: 1, port: 4, type: gi}\n");
+  GameConfig config;
+  std::string error;
+  CHECK_FALSE(Load(yaml, &config, &error));
+  CHECK(error.find("emGame.gameOnCoil references coil 30") != std::string::npos);
+}
+
 TEST_CASE("the coils the boards fire from a switch are the ones whose fast-flip the rules may switch")
 {
   std::string yaml = Machine("31");

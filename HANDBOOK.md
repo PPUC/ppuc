@@ -594,6 +594,9 @@ High power is raised for the coil and flasher tests when no game is running,
 and lowered again on the way out — but only if the test raised it, so leaving a
 test during a game never cuts power to the game.
 
+**Flippers the boards drive themselves** (`boardFlippers`) go to the coil test while it
+is open: it fires them, their buttons do not. Leaving the test gives them back.
+
 ### Volume
 
 The four levels and the music duck, for this session. See section 4. From the
@@ -1575,6 +1578,17 @@ and Stern SAM switch it in PPUC:
   strings 2 to 5 stay dark. The GI is on while the ROM boots.
 - **Every other system:** string 1 is always on. Where a coil switches the GI
   relay, as on Williams System 11, a coil-GI mapping follows it.
+
+**The GI is bulbs or an LED strip on an output, not LEDs of a string.** Such an
+output has the type `gi` and the number of its GI string:
+
+- **Several circuits** may follow one string: four outputs with the number 1 are the
+  four circuits behind a Stern SAM's one relay.
+- **On or off only:** an output is on at any brightness but 0. How bright it is, is its
+  power.
+- **Direct current only:** a board cannot switch the alternating current a machine's
+  transformer supplies its GI with.
+- **To try it:** the GI test switches it, the lamp and coil tests do not list it.
 
 **A ball stays in a lock, or in the outhole after a tilt or the game.** The
 boards block every coil while the game-on solenoid is off, but the ROM kicks
