@@ -51,7 +51,7 @@ source of PPUC itself is https://github.com/PPUC/ppuc at the commit a release is
 | mINI | as vendored by vpinball 75972c0f | MIT | compiled into `ppuc-pinmame` and the plugins |
 | flite | 6c9f20dc | BSD-style (flite) | compiled into `ppuc-pinmame` (macOS, Linux) |
 | eSpeak NG | 1.52.0 | GPL-3.0-or-later | `libespeak-ng`, `espeak-ng-data/` (macOS, Linux) |
-| libppuc | acee0f43 | GPL-3.0 | `libppuc` / `ppuc64.dll` |
+| libppuc | 815eb1d1 | GPL-3.0 | `libppuc` / `ppuc64.dll` |
 | yaml-cpp | fce6a3c2 | MIT | `libyaml-cpp` |
 | libserialport | 21b3dfe5 | LGPL-3.0-or-later | `libserialport` (shared) |
 | SDL3 | 4efb4a0d | Zlib | `libSDL3` / `SDL364.dll` |
@@ -496,7 +496,7 @@ written authorization of the copyright holder.
 ## libppuc
 
 - Upstream: https://github.com/PPUC/libppuc
-- Revision: 0deefbf5048bb8aa6e2915aa3d146e2ba1ace16d
+- Revision: 815eb1d1cd2a214a135d0440391f1c1795c2e894
 - License: GPL-3.0 (`LICENSE`)
 - Copyright: the PPUC contributors
 - Use: shared library `libppuc` (`ppuc64.dll` on Windows).
