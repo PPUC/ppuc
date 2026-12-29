@@ -51,7 +51,7 @@ source of PPUC itself is https://github.com/PPUC/ppuc at the commit a release is
 | mINI | as vendored by vpinball 75972c0f | MIT | compiled into `ppuc-pinmame` and the plugins |
 | flite | 6c9f20dc | BSD-style (flite) | compiled into `ppuc-pinmame` (macOS, Linux) |
 | eSpeak NG | 1.52.0 | GPL-3.0-or-later | `libespeak-ng`, `espeak-ng-data/` (macOS, Linux) |
-| libppuc | 815eb1d1 | GPL-3.0 | `libppuc` / `ppuc64.dll` |
+| libppuc | 2d8fd9ea | GPL-3.0 | `libppuc` / `ppuc64.dll` |
 | yaml-cpp | fce6a3c2 | MIT | `libyaml-cpp` |
 | libserialport | 21b3dfe5 | LGPL-3.0-or-later | `libserialport` (shared) |
 | SDL3 | 4efb4a0d | Zlib | `libSDL3` / `SDL364.dll` |
@@ -90,7 +90,7 @@ source of PPUC itself is https://github.com/PPUC/ppuc at the commit a release is
 | AppImage runtime (type2-runtime) | 20251108 | MIT; statically links libfuse 3 (LGPL-2.1), squashfuse (BSD-2-Clause), zstd, zlib, musl | the start of each Linux AppImage |
 | GCC runtime library (libstdc++) | the build's, from Ubuntu's toolchain PPA | GPL-3.0-or-later WITH GCC-exception-3.1 | `compat/libstdc++.so.6` (Linux AppImage) |
 | libgpiod | 1.6.3, Ubuntu 22.04's | LGPL-2.1-or-later | `libgpiod.so.2` (Linux aarch64 AppImage, shared) |
-| io-boards firmware | 2538c826 | GPL-3.0 | `firmware/*.uf2`, `sim/` |
+| io-boards firmware | 1c51f43b | GPL-3.0 | `firmware/*.uf2`, `sim/` |
 | arduino-pico, Pico SDK, TinyUSB | 6.3.2, 079c6f39, 86ad6e56 | LGPL-2.1-or-later, BSD-3-Clause, MIT | compiled into the firmware |
 | Adafruit_NeoPixel, WS2812FX, Bounce2, WavePWM | b1dc07a3, 0f992434, 6545c10e, 76b1f1fe | LGPL-3.0, MIT, MIT, CC-BY-4.0 | compiled into the firmware |
 
@@ -496,7 +496,7 @@ written authorization of the copyright holder.
 ## libppuc
 
 - Upstream: https://github.com/PPUC/libppuc
-- Revision: 815eb1d1cd2a214a135d0440391f1c1795c2e894
+- Revision: 2d8fd9ea05d89049267cb07ff6857a2a14c14e4a
 - License: GPL-3.0 (`LICENSE`)
 - Copyright: the PPUC contributors
 - Use: shared library `libppuc` (`ppuc64.dll` on Windows).
@@ -2178,7 +2178,7 @@ are in it, and its NeoPixel stand-in is under Adafruit_NeoPixel's LGPL-3.0.
 ### io-boards
 
 - Upstream: https://github.com/PPUC/io-boards
-- Revision: 2538c826781fc97b1b9eadc0b2f13e7c1ac6b482 (libppuc's `IO_BOARDS_SHA`)
+- Revision: 1c51f43bf805119c27ff09097f134a6dd332d19f (libppuc's `IO_BOARDS_SHA`)
 - License: GPL-3.0 (`LICENSE`)
 - Copyright: the PPUC contributors
 
