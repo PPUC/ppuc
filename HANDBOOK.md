@@ -404,6 +404,19 @@ That is the knob to reach for when the music cannot be heard during a game.
 Turning *Music* up instead makes it loud in every quiet moment as well, which
 is how a service test that silences the ROM ends up hurting somebody's ears.
 
+### A PUP pack without its sound
+
+Many PUP packs bring music and speech of their own, over the game's. To keep the
+videos and lose their sound, set this in `ppuc.ini`:
+
+```ini
+[Runtime]
+PUPSound = false
+```
+
+- The game's own sound, an AltSound pack and the music stay as they are.
+- `--no-pup-sound` does the same for one start.
+
 ### AltSound packs
 
 An AltSound pack replaces the game's own sound with recorded samples. It lives

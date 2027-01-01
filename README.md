@@ -427,6 +427,7 @@ Common media options live in `[Runtime]`:
 [Runtime]
 Rules = true
 PUP = true
+PUPSound = true
 B2S = true
 B2SSegmentAngleDegrees = 9.0
 B2SSegmentGlow = 1.4
@@ -434,6 +435,9 @@ B2SSegmentSmoothing = true
 AltSound = true
 AltColor = true
 ```
+
+`PUPSound = false` (or `--no-pup-sound`) plays the PUP pack silent and leaves the ROM's sound
+and an AltSound pack as they are.
 
 `Rules` is a boolean. When it is true and `--game` is used, the rules loader
 scans `<game>/rules/*.lua` in filename order. `AltColor` is the user-facing DMD

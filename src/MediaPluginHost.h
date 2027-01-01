@@ -25,6 +25,9 @@ class MediaPluginHost
   struct Options
   {
     bool enablePup = false;
+    // PUP's videos and sound files are heard. Off, the pack plays silent; the ROM's
+    // sound and an AltSound pack are untouched.
+    bool pupSound = true;
     bool enableAltSound = false;
     bool enableB2S = false;
     // Scorbit's VPX plugin (scorbit-io/vpx-scorbit-plugin), when it is in the

@@ -633,6 +633,7 @@ const char* opt_speech_pitch_arg = NULL;
 bool opt_interactive = false;
 bool opt_serum = false;
 bool opt_pup = false;
+bool opt_pup_sound = true;
 bool opt_scorbit = false;
 bool opt_altsound = false;
 bool opt_b2s = false;
@@ -7867,6 +7868,10 @@ static struct cag_option options[] = {
      .access_name = "pup",
      .value_name = NULL,
      .description = "Enable PUP backglass videos through the plugin host (optional)"},
+    {.identifier = '\x0f',
+     .access_name = "no-pup-sound",
+     .value_name = NULL,
+     .description = "The PUP pack plays silent, the game's own sound stays ([Runtime] PUPSound, optional)"},
     {.identifier = '9',
      .access_name = "altsound",
      .value_name = NULL,
@@ -9337,6 +9342,8 @@ int main(int argc, char** argv)
           opt_serum_skip_frames = static_cast<uint8_t>(atoi(value.c_str()));
         else if (key == "PUP")
           opt_pup = ParseIniBool(value);
+        else if (key == "PUPSound")
+          opt_pup_sound = ParseIniBool(value);
         else if (key == "AltSound")
           opt_altsound = ParseIniBool(value);
         else if (key == "B2S")
@@ -9638,6 +9645,9 @@ int main(int argc, char** argv)
         break;
       case 'p':
         opt_pup = true;
+        break;
+      case '\x0f':
+        opt_pup_sound = false;
         break;
       case '9':
         opt_altsound = true;
@@ -10471,6 +10481,7 @@ int main(int argc, char** argv)
 #endif
     MediaPluginHost::Options mediaOptions;
     mediaOptions.enablePup = opt_pup;
+    mediaOptions.pupSound = opt_pup_sound;
     mediaOptions.enableAltSound = opt_altsound;
     mediaOptions.enableB2S = opt_b2s;
     mediaOptions.enableScorbit = opt_scorbit;

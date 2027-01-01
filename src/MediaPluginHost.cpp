@@ -625,6 +625,9 @@ private:
 
   AudioOutput* audioOutput_ = nullptr;
   bool debugAudio_ = false;
+  // PUP's, with its sound switched off; 0 mutes nobody.
+  unsigned int mutedEndpoint_ = 0;
+  bool IsMuted(const CtlResId& source) const { return mutedEndpoint_ != 0 && source.endpointId == mutedEndpoint_; }
   uint64_t lastAudioDebugMs_ = 0;
   PluginBus& bus_;
   std::mutex pendingMutex_;
@@ -858,6 +861,11 @@ bool MediaPluginHost::Impl::Initialize(const Options& options,
       bus_.SetSettingOverride("PUP", "PUPFolder", pupFolder_);
     }
     bus_.LoadPluginById("PUP");
+    if (!options.pupSound)
+    {
+      mutedEndpoint_ = api.GetPluginEndpoint("PUP");
+      printf("PUP: the pack's sound is off ([Runtime] PUPSound)\n");
+    }
   }
   if (options.enableAltSound)
   {
@@ -1660,7 +1668,7 @@ void MediaPluginHost::Impl::OnAudioUpdate(unsigned int, void* userData,
   auto* self = static_cast<Impl*>(userData);
   auto* msg = static_cast<AudioUpdateMsg*>(msgData);
   if (self == nullptr || msg == nullptr || self->audioOutput_ == nullptr ||
-      msg->sourceId.endpointId == self->bus_.HostEndpointId())
+      msg->sourceId.endpointId == self->bus_.HostEndpointId() || self->IsMuted(msg->sourceId))
   {
     return;
   }
@@ -1696,12 +1704,17 @@ void MediaPluginHost::Impl::OnAudioSrcChanged()
   }
 
   std::vector<AudioLanes::Source> lanes = audioSources_->With(
-      [](const std::vector<AudioSrcId>& items)
+      [this](const std::vector<AudioSrcId>& items)
       {
         std::vector<AudioLanes::Source> out;
         out.reserve(items.size());
         for (const AudioSrcId& item : items)
         {
+          // A muted source is not there at all: it must not silence one it overrides.
+          if (IsMuted(item.id))
+          {
+            continue;
+          }
           // The name is copied, not borrowed: it points into the publishing
           // plugin and is only guaranteed valid until the next change event.
           out.push_back({item.id.id, item.overrideId.id,
